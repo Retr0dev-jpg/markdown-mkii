@@ -12,6 +12,15 @@ public class ResourceParityTests
         Assert.Equal(italian, english);
     }
 
+    [Fact]
+    public void Every_Formula_And_Diagram_Error_Code_Is_Localized()
+    {
+        var keys = ReadKeys(Path.Combine(FindRepoRoot(), "src", "MarkdownMkII.App", "Strings", "it", "Resources.resw"));
+        var expected = Enum.GetNames<MkTeX.MathErrorCode>().Select(code => "MathError_" + code)
+            .Concat(Enum.GetNames<MkMermaid.MermaidErrorCode>().Select(code => "DiagramError_" + code));
+        Assert.All(expected, key => Assert.Contains(key, keys));
+    }
+
     private static HashSet<string> ReadKeys(string path)
     {
         var xml = System.Xml.Linq.XDocument.Load(path);

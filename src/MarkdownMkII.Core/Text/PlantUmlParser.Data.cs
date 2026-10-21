@@ -8,9 +8,9 @@ public static partial class PlantUmlParser
         => code.Contains("@startjson", StringComparison.OrdinalIgnoreCase) ||
            code.Contains("startjson", StringComparison.OrdinalIgnoreCase);
 
-    private static bool TryParseJson(string code, out MermaidDiagram diagram)
+    private static bool TryParseJson(string code, out GraphDiagram diagram)
     {
-        diagram = new MermaidDiagram(false, [], [], MermaidKind.Flow);
+        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
         var json = ExtractJson(code);
         if (json is null)
         {
@@ -29,8 +29,8 @@ public static partial class PlantUmlParser
 
         using (doc)
         {
-            var nodes = new List<MermaidNode>();
-            var edges = new List<MermaidEdge>();
+            var nodes = new List<GraphNode>();
+            var edges = new List<GraphEdge>();
             var index = 0;
             var root = doc.RootElement;
             if (root.ValueKind == JsonValueKind.Object)
@@ -50,7 +50,7 @@ public static partial class PlantUmlParser
                 return false;
             }
 
-            diagram = new MermaidDiagram(false, nodes, edges, MermaidKind.Flow);
+            diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
             return true;
         }
     }
@@ -78,18 +78,18 @@ public static partial class PlantUmlParser
         JsonElement element,
         string? parentId,
         string label,
-        List<MermaidNode> nodes,
-        List<MermaidEdge> edges,
+        List<GraphNode> nodes,
+        List<GraphEdge> edges,
         ref int index)
     {
         var id = "j" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
         index++;
         if (element.ValueKind == JsonValueKind.Object)
         {
-            nodes.Add(new MermaidNode(id, label));
+            nodes.Add(new GraphNode(id, label));
             if (parentId is not null)
             {
-                edges.Add(new MermaidEdge(parentId, id, null));
+                edges.Add(new GraphEdge(parentId, id, null));
             }
 
             foreach (var prop in element.EnumerateObject())
@@ -102,8 +102,8 @@ public static partial class PlantUmlParser
                 {
                     var childId = "j" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
                     index++;
-                    nodes.Add(new MermaidNode(childId, prop.Name + ": " + JsonPrimitive(prop.Value)));
-                    edges.Add(new MermaidEdge(id, childId, null));
+                    nodes.Add(new GraphNode(childId, prop.Name + ": " + JsonPrimitive(prop.Value)));
+                    edges.Add(new GraphEdge(id, childId, null));
                 }
             }
 
@@ -112,10 +112,10 @@ public static partial class PlantUmlParser
 
         if (element.ValueKind == JsonValueKind.Array)
         {
-            nodes.Add(new MermaidNode(id, label));
+            nodes.Add(new GraphNode(id, label));
             if (parentId is not null)
             {
-                edges.Add(new MermaidEdge(parentId, id, null));
+                edges.Add(new GraphEdge(parentId, id, null));
             }
 
             var itemIndex = 0;
@@ -131,10 +131,10 @@ public static partial class PlantUmlParser
             return;
         }
 
-        nodes.Add(new MermaidNode(id, label.Length > 0 ? label : JsonPrimitive(element)));
+        nodes.Add(new GraphNode(id, label.Length > 0 ? label : JsonPrimitive(element)));
         if (parentId is not null)
         {
-            edges.Add(new MermaidEdge(parentId, id, null));
+            edges.Add(new GraphEdge(parentId, id, null));
         }
     }
 
@@ -153,11 +153,11 @@ public static partial class PlantUmlParser
         => code.Contains("@startyaml", StringComparison.OrdinalIgnoreCase) ||
            code.Contains("startyaml", StringComparison.OrdinalIgnoreCase);
 
-    private static bool TryParseYaml(string code, out MermaidDiagram diagram)
+    private static bool TryParseYaml(string code, out GraphDiagram diagram)
     {
-        diagram = new MermaidDiagram(false, [], [], MermaidKind.Flow);
-        var nodes = new List<MermaidNode>();
-        var edges = new List<MermaidEdge>();
+        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
+        var nodes = new List<GraphNode>();
+        var edges = new List<GraphEdge>();
         var stack = new List<(int Indent, string Id)>();
         var index = 0;
         foreach (var raw in Split(code))
@@ -198,7 +198,7 @@ public static partial class PlantUmlParser
             var label = value.Length == 0 ? key : key + ": " + value;
             var id = "y" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
             index++;
-            nodes.Add(new MermaidNode(id, label));
+            nodes.Add(new GraphNode(id, label));
             while (stack.Count > 0 && stack[^1].Indent >= indent)
             {
                 stack.RemoveAt(stack.Count - 1);
@@ -206,7 +206,7 @@ public static partial class PlantUmlParser
 
             if (stack.Count > 0)
             {
-                edges.Add(new MermaidEdge(stack[^1].Id, id, null));
+                edges.Add(new GraphEdge(stack[^1].Id, id, null));
             }
 
             stack.Add((indent, id));
@@ -217,7 +217,7 @@ public static partial class PlantUmlParser
             return false;
         }
 
-        diagram = new MermaidDiagram(false, nodes, edges, MermaidKind.Flow);
+        diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
         return true;
     }
 
@@ -225,11 +225,11 @@ public static partial class PlantUmlParser
         => code.Contains("@startmindmap", StringComparison.OrdinalIgnoreCase) ||
            code.Contains("startmindmap", StringComparison.OrdinalIgnoreCase);
 
-    private static bool TryParseMindmap(string code, out MermaidDiagram diagram)
+    private static bool TryParseMindmap(string code, out GraphDiagram diagram)
     {
-        diagram = new MermaidDiagram(false, [], [], MermaidKind.Flow);
-        var nodes = new List<MermaidNode>();
-        var edges = new List<MermaidEdge>();
+        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
+        var nodes = new List<GraphNode>();
+        var edges = new List<GraphEdge>();
         var stack = new List<(int Level, string Id)>();
         var index = 0;
         foreach (var raw in Split(code))
@@ -265,7 +265,7 @@ public static partial class PlantUmlParser
 
             var id = "m" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
             index++;
-            nodes.Add(new MermaidNode(id, label));
+            nodes.Add(new GraphNode(id, label));
             while (stack.Count > 0 && stack[^1].Level >= level)
             {
                 stack.RemoveAt(stack.Count - 1);
@@ -273,7 +273,7 @@ public static partial class PlantUmlParser
 
             if (stack.Count > 0)
             {
-                edges.Add(new MermaidEdge(stack[^1].Id, id, null));
+                edges.Add(new GraphEdge(stack[^1].Id, id, null));
             }
 
             stack.Add((level, id));
@@ -284,7 +284,7 @@ public static partial class PlantUmlParser
             return false;
         }
 
-        diagram = new MermaidDiagram(false, nodes, edges, MermaidKind.Flow);
+        diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
         return true;
     }
 }

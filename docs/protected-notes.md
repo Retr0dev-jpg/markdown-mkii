@@ -51,7 +51,7 @@ Memory protection (`SecretMemory`, `ProcessHardening`):
 
 If saving fails, the latest edit is sealed with the note key before the session closes, and is also written to disk (`sealed-draft.json`: AES-GCM ciphertext bound to the note and the version only, no key). The draft therefore survives a crash or a forced close; a voluntary exit is allowed once the draft is on disk. After unlock the edit returns to the editor; the file is deleted only after the restored text has been saved. If the persisted version changed in the meantime, a new protected note is created with "(recovered edit)" in the name, and both versions are kept. If the note was deleted, the draft can no longer be decrypted and is discarded with a warning. Before clearing the editor, lock also reads from the control any text not yet synchronized, including an IME composition in progress.
 
-Lock always runs to completion: even if sealing the draft fails, in-memory keys and the catalog are wiped, and the interface becomes responsive again as soon as no key remains in memory. Unsealed text stays only in the editor model, hidden and unsaved, and reappears on the next unlock. Lock also clears the sidebar search and the attachment cache.
+Lock always runs to completion: even if sealing the draft fails, in-memory keys and the catalog are wiped, and the interface becomes responsive again as soon as no key remains in memory. Unsealed text stays only in the editor model, hidden and unsaved, and reappears on the next unlock. Lock also clears the sidebar search and the attachment cache, and `PreviewCaches.Clear` empties the formula, diagram, and text-measurement caches, which are keyed by note text and live only in memory; this happens before the memory release, so the compaction collects them too. Formula and diagram sources are never logged: error boxes show them only in the preview.
 
 ## Search, resources, and data leaving the app
 
@@ -112,6 +112,7 @@ Backups include encrypted data, the password and recovery wrappers, the integrit
 - Idle lock, and locking or suspending Windows during an edit.
 - The **Protected notes integrity check** dialog, for example by replacing `notes.db` with an earlier copy while the app is closed.
 - Rendering of private attachments, print, share, and export with confirmation.
+- Formulas and diagrams in a protected note, then lock: `PreviewChecks` (in `tests/MarkdownMkII.App.RuntimeChecks`) draws them again from empty caches.
 - The interface in Italian and English at different widths and text scales.
 
 ## References

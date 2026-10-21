@@ -257,18 +257,17 @@ public sealed partial class EditorPage
         if (tab?.NoteId is not { } id) { GraphHost.Content = null; GraphList.ItemsSource = null; return; }
         var incoming = await NoteArchive.Database.BacklinksAsync(id, tab.Title);
         var nodes = new Dictionary<string,string> { [id] = tab.Title };
-        var edges = new List<(string,string,string?)>();
-        foreach (var link in incoming.Take(30)) { nodes[link.Id] = link.Title; edges.Add((link.Id,id,null)); }
+        var edges = new List<(string,string)>();
+        foreach (var link in incoming.Take(30)) { nodes[link.Id] = link.Title; edges.Add((link.Id,id)); }
         foreach (var link in MarkdownMkII.Storage.NoteDatabase.ExtractLinks(tab.Text).Take(30))
         {
             var matches = await NoteArchive.Database.ResolveAsync(link.Target);
             if (matches.Count != 1) continue;
-            nodes[matches[0].Id] = matches[0].Title; edges.Add((id,matches[0].Id,null));
+            nodes[matches[0].Id] = matches[0].Title; edges.Add((id,matches[0].Id));
         }
         if (version != graphRefreshVersion || !ReferenceEquals(tab,ViewModel.CurrentNote)) return;
         GraphList.ItemsSource = nodes.Select(n => new BacklinkRow(n.Key,1,n.Value)).ToArray();
-        var layout = GraphLayoutEngine.Layered(nodes.Select(n => (n.Key,n.Value)).ToList(),edges,horizontal:true,nodeWidth:110,nodeHeight:28,gap:20);
-        GraphHost.Content = PreviewRenderer.RenderGraph(layout,target => _ = ViewModel.OpenNoteAsync(target));
+        GraphHost.Content = NoteGraphView.Render(nodes,edges,target => _ = ViewModel.OpenNoteAsync(target));
     }
     private void OnLibraryChanged(object? sender, ArchiveChangedEventArgs e)
     {

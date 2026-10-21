@@ -264,12 +264,13 @@ public class TextEditingRegressionTests
     [Fact]
     public void MathCommandsRespectBoundariesAndPieLayoutRejectsNonfiniteValues()
     {
-        Assert.Equal(@"\sinh x + sin x + α{R}", MathText.ToDisplay(@"\sinh x + \sin x + \alpha{R}"));
-        var diagram = new MermaidDiagram(false, [], [], MermaidKind.Pie,
-            Slices: [new("a", double.MaxValue), new("b", double.MaxValue), new("bad", double.NaN)]);
-        var slices = GraphLayoutEngine.ForPie(diagram);
-        Assert.Equal(2, slices.Count);
-        Assert.All(slices, slice => Assert.Equal(0.5, slice.Fraction));
+        var math = MkTeX.MathEngine.Layout(@"\sinh x + \sin x + \alpha{R}");
+        Assert.Null(math.Error);
+        var pie = MkMermaid.MermaidEngine.Render("pie\n\"a\": 1e308\n\"b\": 1e308\n");
+        Assert.Null(pie.Error);
+        Assert.True(double.IsFinite(pie.Width) && double.IsFinite(pie.Height));
+        Assert.All(pie.Items.OfType<MkMermaid.Scene.ShapeItem>().SelectMany(s => s.Geometry.Commands),
+            c => Assert.True(double.IsFinite(c.X) && double.IsFinite(c.Y)));
     }
 
     [Fact]

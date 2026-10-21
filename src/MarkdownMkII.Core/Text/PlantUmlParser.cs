@@ -20,9 +20,9 @@ public static partial class PlantUmlParser
         @"^\s*:([^;]+);\s*$",
         RegexOptions.CultureInvariant);
 
-    public static bool TryParse(string code, out MermaidDiagram diagram)
+    public static bool TryParse(string code, out GraphDiagram diagram)
     {
-        diagram = new MermaidDiagram(false, [], [], MermaidKind.Sequence);
+        diagram = new GraphDiagram(false, [], [], GraphKind.Sequence);
         code ??= string.Empty;
         if (LooksLikeClass(code) && TryParseClass(code, out diagram))
         {
@@ -203,11 +203,11 @@ public static partial class PlantUmlParser
         @"^\s*([A-Za-z][\w]*)\s+is\s+(.+)$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private static bool TryParseTiming(string code, out MermaidDiagram diagram)
+    private static bool TryParseTiming(string code, out GraphDiagram diagram)
     {
-        diagram = new MermaidDiagram(true, [], [], MermaidKind.Sequence);
+        diagram = new GraphDiagram(true, [], [], GraphKind.Sequence);
         var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var edges = new List<MermaidEdge>();
+        var edges = new List<GraphEdge>();
         string? previous = null;
         foreach (var raw in Split(code))
         {
@@ -236,7 +236,7 @@ public static partial class PlantUmlParser
                 nodes.TryAdd(id, string.IsNullOrWhiteSpace(label) ? id : label);
                 if (previous is not null)
                 {
-                    edges.Add(new MermaidEdge(previous, id, null));
+                    edges.Add(new GraphEdge(previous, id, null));
                 }
 
                 previous = id;
@@ -258,22 +258,22 @@ public static partial class PlantUmlParser
             return false;
         }
 
-        diagram = new MermaidDiagram(
+        diagram = new GraphDiagram(
             true,
-            nodes.Select(pair => new MermaidNode(pair.Key, pair.Value)).ToList(),
+            nodes.Select(pair => new GraphNode(pair.Key, pair.Value)).ToList(),
             edges,
-            MermaidKind.Sequence);
+            GraphKind.Sequence);
         return true;
     }
 
     private static bool LooksLikeNwdiag(string code)
         => code.Contains("nwdiag", StringComparison.OrdinalIgnoreCase);
 
-    private static bool TryParseNwdiag(string code, out MermaidDiagram diagram)
+    private static bool TryParseNwdiag(string code, out GraphDiagram diagram)
     {
-        diagram = new MermaidDiagram(false, [], [], MermaidKind.Flow);
+        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
         var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var edges = new List<MermaidEdge>();
+        var edges = new List<GraphEdge>();
         string? previousInNetwork = null;
         foreach (var raw in Split(code))
         {
@@ -304,7 +304,7 @@ public static partial class PlantUmlParser
             nodes.TryAdd(id, name);
             if (previousInNetwork is not null)
             {
-                edges.Add(new MermaidEdge(previousInNetwork, id, null));
+                edges.Add(new GraphEdge(previousInNetwork, id, null));
             }
 
             previousInNetwork = id;
@@ -315,11 +315,11 @@ public static partial class PlantUmlParser
             return false;
         }
 
-        diagram = new MermaidDiagram(
+        diagram = new GraphDiagram(
             false,
-            nodes.Select(pair => new MermaidNode(pair.Key, pair.Value)).ToList(),
+            nodes.Select(pair => new GraphNode(pair.Key, pair.Value)).ToList(),
             edges,
-            MermaidKind.Flow);
+            GraphKind.Flow);
         return true;
     }
 
@@ -331,11 +331,11 @@ public static partial class PlantUmlParser
         @"\[([^\]]+)\]",
         RegexOptions.CultureInvariant);
 
-    private static bool TryParseSalt(string code, out MermaidDiagram diagram)
+    private static bool TryParseSalt(string code, out GraphDiagram diagram)
     {
-        diagram = new MermaidDiagram(false, [], [], MermaidKind.Flow);
+        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
         var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var edges = new List<MermaidEdge>();
+        var edges = new List<GraphEdge>();
         string? previous = null;
         var index = 0;
         foreach (Match match in SaltWidget.Matches(code ?? string.Empty))
@@ -351,7 +351,7 @@ public static partial class PlantUmlParser
             nodes.TryAdd(id, label);
             if (previous is not null)
             {
-                edges.Add(new MermaidEdge(previous, id, null));
+                edges.Add(new GraphEdge(previous, id, null));
             }
 
             previous = id;
@@ -362,11 +362,11 @@ public static partial class PlantUmlParser
             return false;
         }
 
-        diagram = new MermaidDiagram(
+        diagram = new GraphDiagram(
             false,
-            nodes.Select(pair => new MermaidNode(pair.Key, pair.Value)).ToList(),
+            nodes.Select(pair => new GraphNode(pair.Key, pair.Value)).ToList(),
             edges,
-            MermaidKind.Flow);
+            GraphKind.Flow);
         return true;
     }
 
@@ -374,11 +374,11 @@ public static partial class PlantUmlParser
         => code.Contains("@startwbs", StringComparison.OrdinalIgnoreCase) ||
            code.Contains("startwbs", StringComparison.OrdinalIgnoreCase);
 
-    private static bool TryParseWbs(string code, out MermaidDiagram diagram)
+    private static bool TryParseWbs(string code, out GraphDiagram diagram)
     {
-        diagram = new MermaidDiagram(false, [], [], MermaidKind.Flow);
-        var nodes = new List<MermaidNode>();
-        var edges = new List<MermaidEdge>();
+        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
+        var nodes = new List<GraphNode>();
+        var edges = new List<GraphEdge>();
         var stack = new List<(int Level, string Id)>();
         var index = 0;
         foreach (var raw in Split(code))
@@ -414,7 +414,7 @@ public static partial class PlantUmlParser
 
             var id = "b" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
             index++;
-            nodes.Add(new MermaidNode(id, label));
+            nodes.Add(new GraphNode(id, label));
             while (stack.Count > 0 && stack[^1].Level >= level)
             {
                 stack.RemoveAt(stack.Count - 1);
@@ -422,7 +422,7 @@ public static partial class PlantUmlParser
 
             if (stack.Count > 0)
             {
-                edges.Add(new MermaidEdge(stack[^1].Id, id, null));
+                edges.Add(new GraphEdge(stack[^1].Id, id, null));
             }
 
             stack.Add((level, id));
@@ -433,7 +433,7 @@ public static partial class PlantUmlParser
             return false;
         }
 
-        diagram = new MermaidDiagram(false, nodes, edges, MermaidKind.Flow);
+        diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
         return true;
     }
 
@@ -445,11 +445,11 @@ public static partial class PlantUmlParser
         @"\[([^\]]+)\]",
         RegexOptions.CultureInvariant);
 
-    private static bool TryParseGantt(string code, out MermaidDiagram diagram)
+    private static bool TryParseGantt(string code, out GraphDiagram diagram)
     {
-        diagram = new MermaidDiagram(false, [], [], MermaidKind.Flow);
+        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
         var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var edges = new List<MermaidEdge>();
+        var edges = new List<GraphEdge>();
         string? previous = null;
         var index = 0;
         foreach (Match match in GanttTask.Matches(code ?? string.Empty))
@@ -465,7 +465,7 @@ public static partial class PlantUmlParser
             nodes.TryAdd(id, label);
             if (previous is not null)
             {
-                edges.Add(new MermaidEdge(previous, id, null));
+                edges.Add(new GraphEdge(previous, id, null));
             }
 
             previous = id;
@@ -476,11 +476,11 @@ public static partial class PlantUmlParser
             return false;
         }
 
-        diagram = new MermaidDiagram(
+        diagram = new GraphDiagram(
             false,
-            nodes.Select(pair => new MermaidNode(pair.Key, pair.Value)).ToList(),
+            nodes.Select(pair => new GraphNode(pair.Key, pair.Value)).ToList(),
             edges,
-            MermaidKind.Flow);
+            GraphKind.Flow);
         return true;
     }
 
@@ -500,11 +500,11 @@ public static partial class PlantUmlParser
         => code.Contains("@startproject", StringComparison.OrdinalIgnoreCase) ||
            code.Contains("startproject", StringComparison.OrdinalIgnoreCase);
 
-    private static bool TryParseFiles(string code, out MermaidDiagram diagram)
+    private static bool TryParseFiles(string code, out GraphDiagram diagram)
     {
-        diagram = new MermaidDiagram(false, [], [], MermaidKind.Flow);
-        var nodes = new List<MermaidNode>();
-        var edges = new List<MermaidEdge>();
+        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
+        var nodes = new List<GraphNode>();
+        var edges = new List<GraphEdge>();
         string? previous = null;
         var index = 0;
         foreach (var raw in Split(code))
@@ -542,10 +542,10 @@ public static partial class PlantUmlParser
 
             var id = "z" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
             index++;
-            nodes.Add(new MermaidNode(id, line));
+            nodes.Add(new GraphNode(id, line));
             if (previous is not null)
             {
-                edges.Add(new MermaidEdge(previous, id, null));
+                edges.Add(new GraphEdge(previous, id, null));
             }
 
             previous = id;
@@ -556,15 +556,15 @@ public static partial class PlantUmlParser
             return false;
         }
 
-        diagram = new MermaidDiagram(false, nodes, edges, MermaidKind.Flow);
+        diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
         return true;
     }
 
-    private static bool TryParseJcckit(string code, out MermaidDiagram diagram)
+    private static bool TryParseJcckit(string code, out GraphDiagram diagram)
     {
-        diagram = new MermaidDiagram(false, [], [], MermaidKind.Flow);
-        var nodes = new List<MermaidNode>();
-        var edges = new List<MermaidEdge>();
+        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
+        var nodes = new List<GraphNode>();
+        var edges = new List<GraphEdge>();
         string? previous = null;
         var index = 0;
         foreach (var raw in Split(code))
@@ -595,10 +595,10 @@ public static partial class PlantUmlParser
 
             var id = "q" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
             index++;
-            nodes.Add(new MermaidNode(id, line));
+            nodes.Add(new GraphNode(id, line));
             if (previous is not null)
             {
-                edges.Add(new MermaidEdge(previous, id, null));
+                edges.Add(new GraphEdge(previous, id, null));
             }
 
             previous = id;
@@ -609,15 +609,15 @@ public static partial class PlantUmlParser
             return false;
         }
 
-        diagram = new MermaidDiagram(false, nodes, edges, MermaidKind.Flow);
+        diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
         return true;
     }
 
-    private static bool TryParseWireviz(string code, out MermaidDiagram diagram)
+    private static bool TryParseWireviz(string code, out GraphDiagram diagram)
     {
-        diagram = new MermaidDiagram(false, [], [], MermaidKind.Flow);
-        var nodes = new List<MermaidNode>();
-        var edges = new List<MermaidEdge>();
+        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
+        var nodes = new List<GraphNode>();
+        var edges = new List<GraphEdge>();
         string? previous = null;
         var index = 0;
         foreach (var raw in Split(code))
@@ -648,10 +648,10 @@ public static partial class PlantUmlParser
 
             var id = "y" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
             index++;
-            nodes.Add(new MermaidNode(id, line));
+            nodes.Add(new GraphNode(id, line));
             if (previous is not null)
             {
-                edges.Add(new MermaidEdge(previous, id, null));
+                edges.Add(new GraphEdge(previous, id, null));
             }
 
             previous = id;
@@ -662,15 +662,15 @@ public static partial class PlantUmlParser
             return false;
         }
 
-        diagram = new MermaidDiagram(false, nodes, edges, MermaidKind.Flow);
+        diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
         return true;
     }
 
-    private static bool TryParseProject(string code, out MermaidDiagram diagram)
+    private static bool TryParseProject(string code, out GraphDiagram diagram)
     {
-        diagram = new MermaidDiagram(false, [], [], MermaidKind.Flow);
-        var nodes = new List<MermaidNode>();
-        var edges = new List<MermaidEdge>();
+        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
+        var nodes = new List<GraphNode>();
+        var edges = new List<GraphEdge>();
         string? previous = null;
         var index = 0;
         foreach (var raw in Split(code))
@@ -701,10 +701,10 @@ public static partial class PlantUmlParser
 
             var id = "o" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
             index++;
-            nodes.Add(new MermaidNode(id, line));
+            nodes.Add(new GraphNode(id, line));
             if (previous is not null)
             {
-                edges.Add(new MermaidEdge(previous, id, null));
+                edges.Add(new GraphEdge(previous, id, null));
             }
 
             previous = id;
@@ -715,7 +715,7 @@ public static partial class PlantUmlParser
             return false;
         }
 
-        diagram = new MermaidDiagram(false, nodes, edges, MermaidKind.Flow);
+        diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
         return true;
     }
 

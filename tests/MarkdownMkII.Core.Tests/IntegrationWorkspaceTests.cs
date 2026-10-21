@@ -291,8 +291,8 @@ public partial class FoldGitSnippetTests
         var custom = FrontMatter.EnsureStatus("# Note\n", "wip");
         Assert.Contains("status: wip", custom, StringComparison.Ordinal);
 
-        Assert.Contains("∧", MathText.ToDisplay(@"\wedge"), StringComparison.Ordinal);
-        Assert.Contains("∴", MathText.ToDisplay(@"\therefore"), StringComparison.Ordinal);
+        Assert.Null(MkTeX.MathEngine.Layout(@"\wedge").Error);
+        Assert.Null(MkTeX.MathEngine.Layout(@"\therefore").Error);
         Assert.Equal(LanguageId.CSharp, LanguageCatalog.FromInfo("swift"));
         Assert.Equal(LanguageId.Diff, LanguageCatalog.FromInfo("status"));
         Assert.Equal(LanguageId.Java, LanguageCatalog.FromInfo("dart"));
@@ -466,12 +466,12 @@ public partial class FoldGitSnippetTests
 
         Assert.True(PlantUmlParser.TryParse("artifact App\nnode Server\n[App] --> [Server]\n", out var deploy));
         Assert.Contains(deploy.Nodes, node => node.Label.Contains("App", StringComparison.Ordinal));
-        Assert.Equal(MermaidKind.Flow, deploy.Kind);
+        Assert.Equal(GraphKind.Flow, deploy.Kind);
         var sample = MarkdownEditing.InsertMermaid("", 0, 0, "deployment");
         Assert.Contains("artifact App", sample.Text, StringComparison.Ordinal);
 
-        Assert.Contains("ι", MathText.ToDisplay("\\iota"), StringComparison.Ordinal);
-        Assert.Contains("↔", MathText.ToDisplay("\\leftrightarrow"), StringComparison.Ordinal);
+        Assert.Null(MkTeX.MathEngine.Layout("\\iota").Error);
+        Assert.Null(MkTeX.MathEngine.Layout("\\leftrightarrow").Error);
         Assert.Equal(LanguageId.Markdown, LanguageCatalog.FromInfo("mdx"));
         Assert.Equal(LanguageId.Bash, LanguageCatalog.FromInfo("nix"));
         Assert.Equal(LanguageId.CSharp, LanguageCatalog.FromInfo("prisma"));
@@ -532,9 +532,9 @@ public partial class FoldGitSnippetTests
         var source = FrontMatter.EnsureSource("# Note\n", "https://example.com");
         Assert.Contains("source: https://example.com", source, StringComparison.Ordinal);
 
-        Assert.True(MermaidParser.TryParse("mindmap\n  root((Idea))\n    Topic\n    Other\n", out var mind));
-        Assert.Contains(mind.Nodes, node => node.Label.Contains("Idea", StringComparison.Ordinal));
-        Assert.True(mind.Edges.Count >= 2);
+        var mind = DiagramAssert.Renders("mindmap\n  root((Idea))\n    Topic\n    Other\n", MkMermaid.DiagramKind.Mindmap);
+        Assert.Contains("Idea", mind);
+        Assert.Contains("Other", mind);
 
         var dir = Path.Combine(Path.GetTempPath(), "mkii-empty-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -585,9 +585,9 @@ public partial class FoldGitSnippetTests
         Assert.Contains("alpha", keywords, StringComparison.Ordinal);
         Assert.Equal(keywords, FrontMatter.EnsureKeywords(keywords, "ALPHA"));
 
-        Assert.True(MermaidParser.TryParse("gitGraph\n    commit\n    commit id: \"A\"\n    commit id: \"B\"\n", out var graph));
-        Assert.True(graph.Nodes.Count >= 3);
-        Assert.True(graph.Edges.Count >= 2);
+        var graph = DiagramAssert.Renders("gitGraph\n    commit\n    commit id: \"A\"\n    commit id: \"B\"\n", MkMermaid.DiagramKind.GitGraph);
+        Assert.Contains("A", graph);
+        Assert.Contains("B", graph);
 
         var dir = Path.Combine(Path.GetTempPath(), "mkii-regex-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -628,9 +628,8 @@ public partial class FoldGitSnippetTests
         var version = FrontMatter.EnsureVersion("# Note\n");
         Assert.Contains("version: 1.0.0", version, StringComparison.Ordinal);
 
-        Assert.True(MermaidParser.TryParse("timeline\n    title History\n    2020 : Start\n    2024 : Now\n", out var timeline));
-        Assert.True(timeline.Nodes.Count >= 2);
-        Assert.Contains(timeline.Nodes, node => node.Label.Contains("Start", StringComparison.Ordinal));
+        var timeline = DiagramAssert.Renders("timeline\n    title History\n    2020 : Start\n    2024 : Now\n", MkMermaid.DiagramKind.Timeline);
+        Assert.Contains("Start", timeline);
 
         var dir = Path.Combine(Path.GetTempPath(), "mkii-between-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -681,9 +680,8 @@ public partial class FoldGitSnippetTests
         var copyright = FrontMatter.EnsureCopyright("# Note\n");
         Assert.Contains("copyright: All rights reserved", copyright, StringComparison.Ordinal);
 
-        Assert.True(MermaidParser.TryParse("journey\n    title Day\n    section Home\n      Wake: 5: Me\n      Coffee: 3: Me\n", out var journey));
-        Assert.True(journey.Nodes.Count >= 2);
-        Assert.Contains(journey.Nodes, node => node.Label.Contains("Wake", StringComparison.Ordinal));
+        var journey = DiagramAssert.Renders("journey\n    title Day\n    section Home\n      Wake: 5: Me\n      Coffee: 3: Me\n", MkMermaid.DiagramKind.Journey);
+        Assert.Contains(journey, t => t.Contains("Wake", StringComparison.Ordinal));
 
         var dir = Path.Combine(Path.GetTempPath(), "mkii-isnum-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -729,9 +727,8 @@ public partial class FoldGitSnippetTests
         var revision = FrontMatter.EnsureRevision("# Note\n");
         Assert.Contains("revision: 1", revision, StringComparison.Ordinal);
 
-        Assert.True(MermaidParser.TryParse("quadrantChart\n    title Reach\n    Campaign A: [0.3, 0.6]\n    Campaign B: [0.45, 0.23]\n", out var quadrant));
-        Assert.True(quadrant.Nodes.Count >= 2);
-        Assert.Contains(quadrant.Nodes, node => node.Label.Contains("Campaign A", StringComparison.Ordinal));
+        var quadrant = DiagramAssert.Renders("quadrantChart\n    title Reach\n    Campaign A: [0.3, 0.6]\n    Campaign B: [0.45, 0.23]\n", MkMermaid.DiagramKind.Quadrant);
+        Assert.Contains("Campaign A", quadrant);
 
         var dir = Path.Combine(Path.GetTempPath(), "mkii-bool-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -772,10 +769,8 @@ public partial class FoldGitSnippetTests
         var identifier = FrontMatter.EnsureIdentifier("# Note\n", "ISBN-1");
         Assert.Contains("identifier: ISBN-1", identifier, StringComparison.Ordinal);
 
-        Assert.True(MermaidParser.TryParse("sankey-beta\nA,B,10\nB,C,5\n", out var sankey));
-        Assert.True(sankey.Nodes.Count >= 3);
-        Assert.Contains(sankey.Edges, edge => edge.Label == "10");
-        Assert.Contains(sankey.Nodes, node => node.Label == "A");
+        var sankey = DiagramAssert.Renders("sankey-beta\nA,B,10\nB,C,5\n", MkMermaid.DiagramKind.Sankey);
+        Assert.Contains(sankey, t => t.StartsWith("A", StringComparison.Ordinal));
 
         var mermaid = MarkdownEditing.InsertMermaid("", 0, 0, "sankey");
         Assert.Contains("sankey-beta", mermaid.Text, StringComparison.Ordinal);

@@ -10,6 +10,12 @@ How to build, test, and try the app without touching your own notes.
 
 ## Build and run
 
+Before the first build, fill the local feed of the formula and diagram libraries (see [MkTeX and MkMermaid](#mktex-and-mkmermaid)):
+
+```powershell
+powershell -File scripts/fetch-libraries.ps1
+```
+
 In Visual Studio: open `MarkdownMkII.slnx`, select `MarkdownMkII.App`, the **Debug x64** configuration, the MSIX profile, and press **F5**. This is the recommended way to try the app: MSIX, resources, and Windows Hello behave as they do in real use.
 
 From the command line:
@@ -22,14 +28,33 @@ dotnet build src/MarkdownMkII.App -p:Platform=x64 -p:WindowsPackageType=None -p:
 dotnet build src/MarkdownMkII.App -p:Platform=x64 -p:WindowsPackageType=MSIX -p:WindowsAppSDKSelfContained=false
 ```
 
+## MkTeX and MkMermaid
+
+Formulas and diagrams come from two separate LGPL v3 libraries, each with its own repository, tests, and NuGet releases: [MkTeX](https://github.com/Retr0dev-jpg/mktex) and [MkMermaid](https://github.com/Retr0dev-jpg/mkmermaid). Changes to formula or diagram syntax, layout, or SVG belong there; the app only adapts the scene to XAML (see [architecture](architecture.md#formulas-and-diagrams)).
+
+`MarkdownMkII.Core.csproj` references exact versions. `nuget.config` maps the `MkTeX` and `MkMermaid` packages to the local `.packages` folder (not versioned) and everything else to nuget.org, so restore never depends on a feed that might change. `scripts/fetch-libraries.ps1` reads the versions from the project and downloads the matching `.nupkg` from the library's GitHub release `v<version>`; files already present are skipped. `verify.ps1`, `build-store.ps1`, and both workflows run it before restoring.
+
+To update a library:
+
+1. Release it from its repository: raise `VersionPrefix`, update `CHANGELOG.md`, and push the `v<version>` tag. The release workflow attaches the package to the GitHub release and, when the `NUGET_API_KEY` secret is set, publishes it to nuget.org.
+2. Change the version in `MarkdownMkII.Core.csproj`, run `fetch-libraries.ps1`, and run the tests.
+
+To try a library change before releasing it, pack it (`dotnet pack -c Release -o <folder>` in the library repository, both libraries in the same folder) and copy the packages into the feed:
+
+```powershell
+powershell -File scripts/fetch-libraries.ps1 -Source <folder>
+```
+
+NuGet caches a package by id and version: after repacking the same version, delete `%USERPROFILE%\.nuget\packages\mktex\<version>` (or `mkmermaid`) before restoring, or raise the version.
+
 ## Tests
 
 | Project | What it checks |
 | --- | --- |
-| `tests/MarkdownMkII.Core.Tests` | Parsing, Markdown commands, preview, the save queue, it/en resource parity |
+| `tests/MarkdownMkII.Core.Tests` | Parsing, Markdown commands, preview, formulas and diagrams in the IR and the SVG export, the save queue, it/en resource parity and localized error codes |
 | `tests/MarkdownMkII.Storage.Tests` | SQLite, search, history, attachments, import/export, encryption, integrity, 100,000 notes |
 | `tests/MarkdownMkII.App.Logic.Tests` | Editor state, settings, recovery files, the integrity anchor |
-| `tests/MarkdownMkII.App.RuntimeChecks` | Resource checks to run inside the app started from the debugger ([instructions](../tests/MarkdownMkII.App.RuntimeChecks/README.md)) |
+| `tests/MarkdownMkII.App.RuntimeChecks` | Resource and formula/diagram drawing checks to run inside the app started from the debugger ([instructions](../tests/MarkdownMkII.App.RuntimeChecks/README.md)) |
 
 The first three projects also run on Linux; the Windows-registry anchor test exits there without performing checks.
 
@@ -146,3 +171,4 @@ Repeat these with F5 after changes to the editor, menus, or security:
 4. **Saving:** type, close the note, and reopen it; close the app and start it again.
 5. **Security:** see [protected notes](protected-notes.md#checks) (Windows Hello, lock, integrity dialog).
 6. **Interface:** Italian and English, light and dark theme, a narrow window.
+7. **Formulas and diagrams:** import `tests/MarkdownMkII.App.RuntimeChecks/Samples/Formulas and diagrams.md` and check the preview in both themes and with zoom, an invalid formula and diagram (localized error box), and the HTML export.

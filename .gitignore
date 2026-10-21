@@ -49,6 +49,8 @@ windows-hello.json
 *.snupkg
 **/[Pp]ackages/*
 !**/[Pp]ackages/build/
+# Local feed filled by scripts/fetch-libraries.ps1
+.packages/
 
 ## Visual Studio, Rider and VS Code
 .vs/

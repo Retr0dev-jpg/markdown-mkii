@@ -81,11 +81,11 @@ public static partial class PlantUmlParser
         ("startnewpage", "br"),
     ];
 
-    private static bool TryParseGenericFlow(string code, string idPrefix, out MermaidDiagram diagram)
+    private static bool TryParseGenericFlow(string code, string idPrefix, out GraphDiagram diagram)
     {
-        diagram = new MermaidDiagram(false, [], [], MermaidKind.Flow);
-        var nodes = new List<MermaidNode>();
-        var edges = new List<MermaidEdge>();
+        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
+        var nodes = new List<GraphNode>();
+        var edges = new List<GraphEdge>();
         string? previous = null;
         var index = 0;
         foreach (var raw in Split(code))
@@ -109,10 +109,10 @@ public static partial class PlantUmlParser
 
             var id = idPrefix + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
             index++;
-            nodes.Add(new MermaidNode(id, line));
+            nodes.Add(new GraphNode(id, line));
             if (previous is not null)
             {
-                edges.Add(new MermaidEdge(previous, id, null));
+                edges.Add(new GraphEdge(previous, id, null));
             }
 
             previous = id;
@@ -123,7 +123,7 @@ public static partial class PlantUmlParser
             return false;
         }
 
-        diagram = new MermaidDiagram(false, nodes, edges, MermaidKind.Flow);
+        diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
         return true;
     }
 }

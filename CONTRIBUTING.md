@@ -10,6 +10,8 @@ Thanks for your interest. Bug reports, ideas, and pull requests are all welcome.
 
 If the app does not start, open an issue by hand and include your Windows version and the last lines of `diagnostics.log` (see [where the data lives](README.md#where-the-data-lives)). Remove any personal information first.
 
+A formula or diagram that is drawn wrong, or a missing TeX command or Mermaid feature, belongs to [MkTeX](https://github.com/Retr0dev-jpg/mktex/issues) or [MkMermaid](https://github.com/Retr0dev-jpg/mkmermaid/issues); include the source of the formula or diagram. Pull requests for their syntax and drawing go there too.
+
 **Security problems** (for example a way to read protected notes without the password) must not go in a public issue: follow [SECURITY.md](SECURITY.md).
 
 ## Suggesting a feature

@@ -110,7 +110,7 @@ public static class PreviewBuilder
                 Line(quote),
                 EndLine(quote, ctx)),
             ListBlock list => ConvertList(list, ctx),
-            MathBlock math => new MathBlockIr(math.Lines.ToString().Trim(), Line(math), EndLine(math, ctx)),
+            MathBlock math => ConvertMath(math.Lines.ToString().Trim(), Line(math), EndLine(math, ctx)),
             FencedCodeBlock fence => ConvertFence(fence.Info, fence.Lines.ToString(), Line(fence), EndLine(fence, ctx)),
             CodeBlock code => ConvertFence(null, code.Lines.ToString(), Line(code), EndLine(code, ctx)),
             Table table => ConvertTable(table, ctx),
@@ -254,38 +254,17 @@ public static class PreviewBuilder
     private static PreviewBlock ConvertFence(string? language, string code, int start, int end)
     {
         code = code.TrimEnd('\r', '\n');
-        if (language is not null &&
-            language.Equals("mermaid", StringComparison.OrdinalIgnoreCase) &&
-            MermaidParser.TryParse(code, out var diagram))
+        if (DiagramSource.FromFence(language, code) is { } source)
         {
-            return new MermaidBlockIr(diagram, start, end);
-        }
-
-        if (language is not null &&
-            (language.Equals("plantuml", StringComparison.OrdinalIgnoreCase) ||
-             language.Equals("uml", StringComparison.OrdinalIgnoreCase)) &&
-            PlantUmlParser.TryParse(code, out var uml))
-        {
-            return new MermaidBlockIr(uml, start, end);
-        }
-
-        if (code.StartsWith("@startuml", StringComparison.OrdinalIgnoreCase) &&
-            PlantUmlParser.TryParse(code, out var startUml))
-        {
-            return new MermaidBlockIr(startUml, start, end);
-        }
-
-        if (language is not null &&
-            (language.Equals("dot", StringComparison.OrdinalIgnoreCase) ||
-             language.Equals("graphviz", StringComparison.OrdinalIgnoreCase)) &&
-            DotParser.TryParse(code, out var dot))
-        {
-            return new MermaidBlockIr(dot, start, end);
+            return new DiagramBlockIr(source, language, RenderCache.Diagram(source), start, end);
         }
 
         var tokens = CodeTokenizer.Tokenize(code, language);
         return new CodeBlockIr(language, code, tokens, start, end);
     }
+
+    private static MathBlockIr ConvertMath(string expression, int start, int end) =>
+        new(expression, RenderCache.Math(expression, display: true), start, end);
 
     private static List<PreviewBlock> ConvertChildren(ContainerBlock container, BuildContext ctx)
     {
@@ -371,7 +350,8 @@ public static class PreviewBuilder
                 yield return new HtmlInlineStub(html.Tag);
                 yield break;
             case MdMathInline math:
-                yield return new MathInline(math.Content.ToString());
+                var expression = math.Content.ToString();
+                yield return new MathInline(expression, RenderCache.Math(expression, display: math.DelimiterCount > 1));
                 yield break;
             case AutolinkInline auto:
                 yield return new LinkInline(auto.IsEmail ? "mailto:" + auto.Url : auto.Url, null, false, [new TextInline(auto.Url)]);

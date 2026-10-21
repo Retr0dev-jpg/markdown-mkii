@@ -1,4 +1,5 @@
-﻿using MarkdownMkII.Core.Text;
+﻿using MkMermaid;
+using MkTeX;
 
 namespace MarkdownMkII.Core.Preview;
 
@@ -134,11 +135,19 @@ public sealed record FigureBlockIr(
     int SourceLine,
     int SourceEndLine) : PreviewBlock(SourceLine, SourceEndLine);
 
-public sealed record MathBlockIr(string Expression, int SourceLine, int SourceEndLine)
+/// <summary>Display formula, laid out at <see cref="RenderCache.MathFontSize"/>.</summary>
+public sealed record MathBlockIr(string Expression, MathLayout Layout, int SourceLine, int SourceEndLine)
     : PreviewBlock(SourceLine, SourceEndLine);
 
-public sealed record MermaidBlockIr(MermaidDiagram Diagram, int SourceLine, int SourceEndLine)
-    : PreviewBlock(SourceLine, SourceEndLine);
+/// <summary>
+/// Diagram from a mermaid, plantuml or dot fence. <see cref="Source"/> is Mermaid source (PlantUML and DOT are
+/// converted); layout waits for the renderer, which measures text with the real font.
+/// </summary>
+public sealed record DiagramBlockIr(string Source, string? Language, MermaidDiagram Diagram, int SourceLine, int SourceEndLine)
+    : PreviewBlock(SourceLine, SourceEndLine)
+{
+    public DiagramKind Kind => Diagram.Kind;
+}
 
 public sealed record DefinitionListIr(
     IReadOnlyList<DefinitionItemIr> Items,
@@ -189,7 +198,8 @@ public sealed record LinkInline(
 
 public sealed record LineBreakInline(bool IsHard) : PreviewInline;
 
-public sealed record MathInline(string Expression) : PreviewInline;
+/// <summary>Inline formula, laid out at <see cref="RenderCache.MathFontSize"/>; its depth aligns it to the text baseline.</summary>
+public sealed record MathInline(string Expression, MathLayout Layout) : PreviewInline;
 
 public sealed record HtmlInlineStub(string Tag) : PreviewInline;
 

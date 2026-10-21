@@ -31,11 +31,11 @@ public static partial class PlantUmlParser
         return hasStart && hasStep;
     }
 
-    private static bool TryParseSequence(string code, out MermaidDiagram diagram)
+    private static bool TryParseSequence(string code, out GraphDiagram diagram)
     {
-        diagram = new MermaidDiagram(false, [], [], MermaidKind.Sequence);
+        diagram = new GraphDiagram(false, [], [], GraphKind.Sequence);
         var actors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var messages = new List<MermaidSequenceMessage>();
+        var messages = new List<GraphMessage>();
         foreach (var raw in Split(code))
         {
             var line = raw.Trim();
@@ -78,7 +78,7 @@ public static partial class PlantUmlParser
             actors.TryAdd(to, to);
             var dashed = arrow.Contains("--", StringComparison.Ordinal);
             var text = match.Groups[4].Success ? match.Groups[4].Value.Trim() : string.Empty;
-            messages.Add(new MermaidSequenceMessage(from, to, text, dashed));
+            messages.Add(new GraphMessage(from, to, text, dashed));
         }
 
         if (actors.Count == 0 || messages.Count == 0)
@@ -86,20 +86,20 @@ public static partial class PlantUmlParser
             return false;
         }
 
-        diagram = new MermaidDiagram(
+        diagram = new GraphDiagram(
             false,
-            actors.Select(pair => new MermaidNode(pair.Key, pair.Value)).ToList(),
+            actors.Select(pair => new GraphNode(pair.Key, pair.Value)).ToList(),
             [],
-            MermaidKind.Sequence,
+            GraphKind.Sequence,
             messages);
         return true;
     }
 
-    private static bool TryParseClass(string code, out MermaidDiagram diagram)
+    private static bool TryParseClass(string code, out GraphDiagram diagram)
     {
-        diagram = new MermaidDiagram(false, [], [], MermaidKind.Class);
+        diagram = new GraphDiagram(false, [], [], GraphKind.Class);
         var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var edges = new List<MermaidEdge>();
+        var edges = new List<GraphEdge>();
         foreach (var raw in Split(code))
         {
             var line = raw.Trim();
@@ -119,7 +119,7 @@ public static partial class PlantUmlParser
                 var to = relation.Groups[3].Value;
                 nodes.TryAdd(from, from);
                 nodes.TryAdd(to, to);
-                edges.Add(new MermaidEdge(from, to, relation.Groups[2].Value));
+                edges.Add(new GraphEdge(from, to, relation.Groups[2].Value));
                 continue;
             }
 
@@ -135,19 +135,19 @@ public static partial class PlantUmlParser
             return false;
         }
 
-        diagram = new MermaidDiagram(
+        diagram = new GraphDiagram(
             false,
-            nodes.Select(pair => new MermaidNode(pair.Key, pair.Value)).ToList(),
+            nodes.Select(pair => new GraphNode(pair.Key, pair.Value)).ToList(),
             edges,
-            MermaidKind.Class);
+            GraphKind.Class);
         return true;
     }
 
-    private static bool TryParseActivity(string code, out MermaidDiagram diagram)
+    private static bool TryParseActivity(string code, out GraphDiagram diagram)
     {
-        diagram = new MermaidDiagram(false, [], []);
-        var nodes = new List<MermaidNode>();
-        var edges = new List<MermaidEdge>();
+        diagram = new GraphDiagram(false, [], []);
+        var nodes = new List<GraphNode>();
+        var edges = new List<GraphEdge>();
         string? previous = null;
         var index = 0;
         foreach (var raw in Split(code))
@@ -188,10 +188,10 @@ public static partial class PlantUmlParser
                 index++;
             }
 
-            nodes.Add(new MermaidNode(id, label));
+            nodes.Add(new GraphNode(id, label));
             if (previous is not null)
             {
-                edges.Add(new MermaidEdge(previous, id, null));
+                edges.Add(new GraphEdge(previous, id, null));
             }
 
             previous = id;
@@ -202,7 +202,7 @@ public static partial class PlantUmlParser
             return false;
         }
 
-        diagram = new MermaidDiagram(false, nodes, edges);
+        diagram = new GraphDiagram(false, nodes, edges);
         return true;
     }
 
@@ -223,11 +223,11 @@ public static partial class PlantUmlParser
         @"^\s*(?:component|interface|database|node|cloud|actor|object)\s+""?([A-Za-z][\w ]*)""?\s*$",
         RegexOptions.CultureInvariant);
 
-    private static bool TryParseComponent(string code, out MermaidDiagram diagram)
+    private static bool TryParseComponent(string code, out GraphDiagram diagram)
     {
-        diagram = new MermaidDiagram(false, [], [], MermaidKind.Class);
+        diagram = new GraphDiagram(false, [], [], GraphKind.Class);
         var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var edges = new List<MermaidEdge>();
+        var edges = new List<GraphEdge>();
         foreach (var raw in Split(code))
         {
             var line = raw.Trim();
@@ -249,7 +249,7 @@ public static partial class PlantUmlParser
                 var to = ComponentId(arrow.Groups[3].Value);
                 nodes[from] = arrow.Groups[1].Value.Trim();
                 nodes[to] = arrow.Groups[3].Value.Trim();
-                edges.Add(new MermaidEdge(from, to, null));
+                edges.Add(new GraphEdge(from, to, null));
                 continue;
             }
 
@@ -260,7 +260,7 @@ public static partial class PlantUmlParser
                 var to = ComponentId(relation.Groups[3].Value);
                 nodes.TryAdd(from, relation.Groups[1].Value);
                 nodes.TryAdd(to, relation.Groups[3].Value);
-                edges.Add(new MermaidEdge(from, to, relation.Groups[2].Value));
+                edges.Add(new GraphEdge(from, to, relation.Groups[2].Value));
                 continue;
             }
 
@@ -277,11 +277,11 @@ public static partial class PlantUmlParser
             return false;
         }
 
-        diagram = new MermaidDiagram(
+        diagram = new GraphDiagram(
             true,
-            nodes.Select(pair => new MermaidNode(pair.Key, pair.Value)).ToList(),
+            nodes.Select(pair => new GraphNode(pair.Key, pair.Value)).ToList(),
             edges,
-            MermaidKind.Class);
+            GraphKind.Class);
         return true;
     }
 
@@ -308,11 +308,11 @@ public static partial class PlantUmlParser
         @"^\s*(?:node|cloud|database|artifact|folder|queue|storage|frame|actor)\s+""?([A-Za-z][\w ]*)""?\s*$",
         RegexOptions.CultureInvariant);
 
-    private static bool TryParseDeployment(string code, out MermaidDiagram diagram)
+    private static bool TryParseDeployment(string code, out GraphDiagram diagram)
     {
-        diagram = new MermaidDiagram(false, [], [], MermaidKind.Flow);
+        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
         var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var edges = new List<MermaidEdge>();
+        var edges = new List<GraphEdge>();
         foreach (var raw in Split(code))
         {
             var line = raw.Trim();
@@ -334,7 +334,7 @@ public static partial class PlantUmlParser
                 var to = ComponentId(arrow.Groups[3].Value);
                 nodes[from] = arrow.Groups[1].Value.Trim();
                 nodes[to] = arrow.Groups[3].Value.Trim();
-                edges.Add(new MermaidEdge(from, to, null));
+                edges.Add(new GraphEdge(from, to, null));
                 continue;
             }
 
@@ -345,7 +345,7 @@ public static partial class PlantUmlParser
                 var to = ComponentId(relation.Groups[3].Value);
                 nodes.TryAdd(from, relation.Groups[1].Value);
                 nodes.TryAdd(to, relation.Groups[3].Value);
-                edges.Add(new MermaidEdge(from, to, relation.Groups[2].Value));
+                edges.Add(new GraphEdge(from, to, relation.Groups[2].Value));
                 continue;
             }
 
@@ -362,11 +362,11 @@ public static partial class PlantUmlParser
             return false;
         }
 
-        diagram = new MermaidDiagram(
+        diagram = new GraphDiagram(
             true,
-            nodes.Select(pair => new MermaidNode(pair.Key, pair.Value)).ToList(),
+            nodes.Select(pair => new GraphNode(pair.Key, pair.Value)).ToList(),
             edges,
-            MermaidKind.Flow);
+            GraphKind.Flow);
         return true;
     }
 
@@ -395,11 +395,11 @@ public static partial class PlantUmlParser
         @"^\s*(\[\*\]|[A-Za-z][\w]*)\s*(-->|->)\s*(\[\*\]|[A-Za-z][\w]*)(?:\s*:\s*(.+))?$",
         RegexOptions.CultureInvariant);
 
-    private static bool TryParseState(string code, out MermaidDiagram diagram)
+    private static bool TryParseState(string code, out GraphDiagram diagram)
     {
-        diagram = new MermaidDiagram(false, [], [], MermaidKind.Flow);
+        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
         var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var edges = new List<MermaidEdge>();
+        var edges = new List<GraphEdge>();
         foreach (var raw in Split(code))
         {
             var line = raw.Trim();
@@ -426,7 +426,7 @@ public static partial class PlantUmlParser
             nodes.TryAdd(from, fromLabel == "[*]" ? "start" : fromLabel);
             nodes.TryAdd(to, toLabel == "[*]" ? "end" : toLabel);
             var label = arrow.Groups[4].Success ? arrow.Groups[4].Value.Trim() : null;
-            edges.Add(new MermaidEdge(from, to, string.IsNullOrEmpty(label) ? null : label));
+            edges.Add(new GraphEdge(from, to, string.IsNullOrEmpty(label) ? null : label));
         }
 
         if (nodes.Count < 2 || edges.Count == 0)
@@ -434,11 +434,11 @@ public static partial class PlantUmlParser
             return false;
         }
 
-        diagram = new MermaidDiagram(
+        diagram = new GraphDiagram(
             true,
-            nodes.Select(pair => new MermaidNode(pair.Key, pair.Value)).ToList(),
+            nodes.Select(pair => new GraphNode(pair.Key, pair.Value)).ToList(),
             edges,
-            MermaidKind.Flow);
+            GraphKind.Flow);
         return true;
     }
 
@@ -474,11 +474,11 @@ public static partial class PlantUmlParser
         @"^\s*actor\s+""?([A-Za-z][\w ]*)""?\s*$",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
-    private static bool TryParseUsecase(string code, out MermaidDiagram diagram)
+    private static bool TryParseUsecase(string code, out GraphDiagram diagram)
     {
-        diagram = new MermaidDiagram(false, [], [], MermaidKind.Class);
+        diagram = new GraphDiagram(false, [], [], GraphKind.Class);
         var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var edges = new List<MermaidEdge>();
+        var edges = new List<GraphEdge>();
         foreach (var raw in Split(code))
         {
             var line = raw.Trim();
@@ -517,7 +517,7 @@ public static partial class PlantUmlParser
             var to = ComponentId(toLabel);
             nodes.TryAdd(from, fromLabel);
             nodes.TryAdd(to, toLabel);
-            edges.Add(new MermaidEdge(from, to, null));
+            edges.Add(new GraphEdge(from, to, null));
         }
 
         if (nodes.Count < 2 || edges.Count == 0)
@@ -525,11 +525,11 @@ public static partial class PlantUmlParser
             return false;
         }
 
-        diagram = new MermaidDiagram(
+        diagram = new GraphDiagram(
             true,
-            nodes.Select(pair => new MermaidNode(pair.Key, pair.Value)).ToList(),
+            nodes.Select(pair => new GraphNode(pair.Key, pair.Value)).ToList(),
             edges,
-            MermaidKind.Class);
+            GraphKind.Class);
         return true;
     }
 }

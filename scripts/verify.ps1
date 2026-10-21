@@ -10,6 +10,7 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
 Push-Location $projectRoot
 try {
+    & (Join-Path $PSScriptRoot 'fetch-libraries.ps1')
     foreach ($project in @('MarkdownMkII.Core.Tests', 'MarkdownMkII.App.Logic.Tests', 'MarkdownMkII.Storage.Tests')) {
         dotnet test "tests/$project" --nologo --configuration $Configuration -warnaserror `
             --logger 'trx' --results-directory '.artifacts/test-results'

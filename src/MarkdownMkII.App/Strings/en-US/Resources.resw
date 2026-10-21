@@ -186,6 +186,34 @@
   <data name="CmdNextIssue.Label" xml:space="preserve"><value>Next warning</value></data>
   <data name="WikiTarget" xml:space="preserve"><value>Wikilink target</value></data>
   <data name="DiagramStub" xml:space="preserve"><value>diagram (source)</value></data>
+  <data name="MathErrorTitle" xml:space="preserve"><value>Invalid formula</value></data>
+  <data name="MathErrorAt" xml:space="preserve"><value>{0} (character {1})</value></data>
+  <data name="MathError_UnknownCommand" xml:space="preserve"><value>Unknown command</value></data>
+  <data name="MathError_UnknownEnvironment" xml:space="preserve"><value>Unknown environment</value></data>
+  <data name="MathError_UnbalancedGroup" xml:space="preserve"><value>Unbalanced braces</value></data>
+  <data name="MathError_MismatchedEnvironment" xml:space="preserve"><value>\begin and \end do not match</value></data>
+  <data name="MathError_MissingArgument" xml:space="preserve"><value>Missing argument</value></data>
+  <data name="MathError_MissingDelimiter" xml:space="preserve"><value>Missing delimiter</value></data>
+  <data name="MathError_InvalidDelimiter" xml:space="preserve"><value>Invalid delimiter</value></data>
+  <data name="MathError_InvalidArgument" xml:space="preserve"><value>Invalid argument</value></data>
+  <data name="MathError_UnexpectedToken" xml:space="preserve"><value>Unexpected token</value></data>
+  <data name="MathError_UnexpectedEnd" xml:space="preserve"><value>The formula ends too early</value></data>
+  <data name="MathError_DoubleScript" xml:space="preserve"><value>Double superscript or subscript</value></data>
+  <data name="MathError_TooLong" xml:space="preserve"><value>Formula too long</value></data>
+  <data name="MathError_TooDeep" xml:space="preserve"><value>Formula nested too deeply</value></data>
+  <data name="MathError_MacroLimit" xml:space="preserve"><value>Too many macro expansions</value></data>
+  <data name="DiagramErrorTitle" xml:space="preserve"><value>Invalid diagram</value></data>
+  <data name="DiagramErrorLine" xml:space="preserve"><value>Line {0}: {1}</value></data>
+  <data name="DiagramError_Empty" xml:space="preserve"><value>The diagram is empty</value></data>
+  <data name="DiagramError_UnknownDiagram" xml:space="preserve"><value>Unknown diagram type</value></data>
+  <data name="DiagramError_Syntax" xml:space="preserve"><value>Syntax error</value></data>
+  <data name="DiagramError_UnknownReference" xml:space="preserve"><value>Reference to a missing element</value></data>
+  <data name="DiagramError_InvalidValue" xml:space="preserve"><value>Invalid value</value></data>
+  <data name="DiagramError_UnclosedBlock" xml:space="preserve"><value>Unclosed block</value></data>
+  <data name="DiagramError_TooLong" xml:space="preserve"><value>Diagram too long</value></data>
+  <data name="DiagramError_TooComplex" xml:space="preserve"><value>Diagram too complex</value></data>
+  <data name="DiagramError_TooDeep" xml:space="preserve"><value>Diagram nested too deeply</value></data>
+  <data name="DiagramError_Internal" xml:space="preserve"><value>The diagram could not be drawn</value></data>
   <data name="CmdTimestamp.Label" xml:space="preserve"><value>Date and time</value></data>
   <data name="CmdOpenWith.Label" xml:space="preserve"><value>Open with</value></data>
   <data name="CmdWordWrap.Label" xml:space="preserve"><value>Word wrap</value></data>
@@ -248,7 +276,7 @@
   <data name="LibraryUnstar.Label" xml:space="preserve"><value>Remove from favorites</value></data>
   <data name="FrontMatterKey" xml:space="preserve"><value>Front matter field</value></data>
   <data name="FrontMatterValue" xml:space="preserve"><value>Value</value></data>
-  <data name="MermaidKind" xml:space="preserve"><value>flowchart, sequence, pie, state, class, or gantt</value></data>
+  <data name="MermaidKind" xml:space="preserve"><value>type: flowchart, sequence, class, state, er, gantt, pie, mindmap, c4, architecture and more; the PlantUML ones insert a plantuml block</value></data>
   <data name="CmdVaultIssues.Label" xml:space="preserve"><value>Vault issues</value></data>
   <data name="CmdHistory.Label" xml:space="preserve"><value>Local history</value></data>
   <data name="VaultIssuesEmpty" xml:space="preserve"><value>No issues in the vault.</value></data>

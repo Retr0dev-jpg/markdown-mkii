@@ -26,7 +26,8 @@ public static partial class ExportHtmlService
                 : parsed.Outline.FirstOrDefault()?.Title ?? "Documento";
         }
 
-        var body = RewriteMarkdownHrefs(HighlightCodeBlocks(Markdig.Markdown.ToHtml(markdown, PipelineFactory.Export)));
+        var dark = settings.EmbedCss && IsDark(settings.CssTheme);
+        var body = RewriteMarkdownHrefs(HighlightCodeBlocks(ExportRenderers.ToHtml(markdown, dark)));
         var css = settings.EmbedCss ? EmbeddedCss(settings.CssTheme) : string.Empty;
         var front = settings.IncludeFrontMatter && parsed.FrontMatter.Count > 0
             ? RenderFrontMatter(parsed.FrontMatter)
@@ -219,9 +220,11 @@ public static partial class ExportHtmlService
         return builder.ToString();
     }
 
+    private static bool IsDark(string? theme) => string.Equals(theme, "dark", StringComparison.OrdinalIgnoreCase);
+
     public static string EmbeddedCss(string? theme)
     {
-        var dark = string.Equals(theme, "dark", StringComparison.OrdinalIgnoreCase);
+        var dark = IsDark(theme);
         var bg = dark ? "#1c1c1c" : "#f3f3f3";
         var fg = dark ? "#f3f3f3" : "#1c1c1c";
         var accent = "#0067c0";
@@ -248,6 +251,11 @@ public static partial class ExportHtmlService
             + "table { border-collapse: collapse; width: 100%; }\n"
             + "th, td { border: 1px solid " + quote + "; padding: 6px 10px; }\n"
             + "img { max-width: 100%; }\n"
+            + "div.math { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin: 1em 0; overflow-x: auto; }\n"
+            + "div.math > svg { grid-column: 2; }\n"
+            + ".math-tag { grid-column: 3; justify-self: end; }\n"
+            + "figure.diagram { margin: 1em 0; overflow-x: auto; text-align: center; }\n"
+            + "figure.diagram svg { max-width: 100%; height: auto; }\n"
             + "hr { border: none; border-top: 1px solid " + quote + "; }\n"
             + ".front-matter { margin-bottom: 1.5rem; }\n"
             + ".toc { margin: 0 0 1.5rem; padding: 0.75rem 1.25rem; border: 1px solid " + quote + "; border-radius: 8px; }\n"

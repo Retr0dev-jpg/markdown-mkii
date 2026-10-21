@@ -7,8 +7,8 @@ What the app deliberately does not do, or does only in part. Extending any of th
 | Area | Current behavior |
 | --- | --- |
 | YAML front matter | Top-level keys, block lists, and multiline values. Edits touch only the affected line. This is not a full YAML interpreter: nested maps do not become fields. |
-| Diagrams | Mermaid, PlantUML, and DOT have local parsers and drawing for a subset of the syntax. Some diagram types use a generic representation; anything unrecognized stays a code block. |
-| Math | Formulas are converted to Unicode symbols. There is no full TeX engine. |
+| Diagrams | [MkMermaid](https://github.com/Retr0dev-jpg/mkmermaid#not-supported) draws all 23 Mermaid diagram types natively, with themes, directives, `classDef`, and `style`. `click` links and tooltips do nothing; Font Awesome and Iconify icons, mindmap `::icon()` and `:::class`, architecture icon packs, and C4 `$sprite`/`$link` are not drawn. Layouts are close to Mermaid's but not pixel-identical, and ELK uses the layered layout. PlantUML and DOT support only the subset that converts to a flowchart or sequence diagram; anything else stays a code block. |
+| Math | [MkTeX](https://github.com/Retr0dev-jpg/mktex#not-supported) lays out TeX math mode (AMS symbols and environments, macros, `\tag`) with STIX Two Math. Text-mode paragraphs, `\verb`, `\href` links, `CD` diagrams, `\sideset`, `\mathchoice`, and OpenType kerning are not supported. HTML export draws formulas as SVG; Copy as HTML keeps the TeX source. |
 | Embedded notes | At most 4 levels and 32 embeds per note; notes longer than 200,000 characters are not embedded. Cycles and limits show a placeholder. |
 | Large documents | At 1,000,000 characters or 10,000 lines, highlighting is reduced. Parsing and preview can still take time. |
 | Periodic notes | Commands exist to create daily, weekly, monthly, quarterly, and yearly notes, but there is no calendar view. |

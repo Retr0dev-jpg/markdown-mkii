@@ -41,6 +41,22 @@ and this diagnostic assembly, in addition to running the portable tests. Use
 `-AppBuild MSIX` or `-AppBuild Unpackaged` to select just one build. Building is
 not a substitute for this in-process check or the Visual Studio UI smoke test.
 
+## Formulas and diagrams
+
+`Samples/Formulas and diagrams.md` contains inline and display formulas, all
+Mermaid diagram types, PlantUML, and DOT. `DemoNoteTests` keeps it free of
+errors; this check draws it with the real XAML views. Paused on the UI thread as
+above, evaluate:
+
+```csharp
+?MarkdownMkII.RuntimeChecks.PreviewChecks.Run(@"C:\path\to\markdown-mkii")
+```
+
+The result must start with `PASS` and report zero first-chance exceptions. The
+note is drawn twice: the second pass follows `PreviewCaches.Clear()`, which runs
+when protected notes are locked. Import the note too and check the preview in
+light and dark theme, with zoom, and the HTML export.
+
 ## Editor context menu regression
 
 Run with F5 in Visual Studio, using a disposable Markdown note. These checks

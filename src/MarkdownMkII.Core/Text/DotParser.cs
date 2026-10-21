@@ -16,14 +16,14 @@ public static class DotParser
         @"^\s*""?([A-Za-z][\w-]*)""?\s*\[([^\]]*)\]\s*;?\s*$",
         RegexOptions.CultureInvariant);
 
-    public static bool TryParse(string code, out MermaidDiagram diagram)
+    public static bool TryParse(string code, out GraphDiagram diagram)
     {
-        diagram = new MermaidDiagram(false, [], []);
+        diagram = new GraphDiagram(false, [], []);
         code ??= string.Empty;
         var lines = code.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         var started = false;
         var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var edges = new List<MermaidEdge>();
+        var edges = new List<GraphEdge>();
 
         foreach (var raw in lines)
         {
@@ -52,7 +52,7 @@ public static class DotParser
                 nodes.TryAdd(from, from);
                 nodes.TryAdd(to, to);
                 var label = LabelFromAttributes(edge.Groups[3].Value);
-                edges.Add(new MermaidEdge(from, to, label));
+                edges.Add(new GraphEdge(from, to, label));
                 continue;
             }
 
@@ -69,9 +69,9 @@ public static class DotParser
             return false;
         }
 
-        diagram = new MermaidDiagram(
+        diagram = new GraphDiagram(
             true,
-            nodes.Select(pair => new MermaidNode(pair.Key, pair.Value)).ToList(),
+            nodes.Select(pair => new GraphNode(pair.Key, pair.Value)).ToList(),
             edges);
         return true;
     }

@@ -57,14 +57,4 @@ public class DiagnosticsTests
         Assert.True(marks.Count >= 1);
         Assert.Contains(marks, mark => mark.Title == "One" && mark.Current);
     }
-
-    [Fact]
-    public void MathText_Replaces_Latex_Tokens()
-    {
-        Assert.Equal("α + β → ∞", MathText.ToDisplay("\\alpha + \\beta \\rightarrow \\infty"));
-        Assert.Equal("(a)/(b)", MathText.ToDisplay("\\frac{a}{b}"));
-        Assert.Equal("ℝ", MathText.ToDisplay("\\mathbb{R}"));
-        Assert.Equal("√(x)", MathText.ToDisplay("\\sqrt{x}"));
-        Assert.Equal("√", MathText.ToDisplay("\\sqrt"));
-    }
 }

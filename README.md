@@ -20,7 +20,8 @@ Requirements: Windows 10 (1809) or Windows 11, 64-bit.
 ## What it does
 
 - **Writing:** a Markdown editor with autosave, formatting, tables, find and replace, an outline, and a minimap.
-- **Preview:** a native preview with wikilinks, links between notes, attachments, embedded notes, and diagrams.
+- **Preview:** a native preview with wikilinks, links between notes, attachments, and embedded notes.
+- **Formulas and diagrams:** TeX math and all Mermaid diagram types (plus simple PlantUML and DOT), drawn natively and offline, and exported to HTML as SVG.
 - **Organization:** categories, tags, favorites, colors, archive, and trash, with full-text search.
 - **History and backup:** up to 30 versions per note, plus full backups and archive restore.
 - **Protected notes:** per-note AES-256 encryption, a recovery code, and optional unlock with Windows Hello ([details](docs/protected-notes.md)).
@@ -43,6 +44,7 @@ You need Windows and the [.NET SDK 10](https://dotnet.microsoft.com/download).
 ```powershell
 git clone https://github.com/Retr0dev-jpg/markdown-mkii
 cd markdown-mkii
+powershell -File scripts/fetch-libraries.ps1   # downloads MkTeX and MkMermaid into the local feed
 dotnet build src/MarkdownMkII.App -p:Platform=x64
 ```
 
@@ -78,3 +80,10 @@ Issues and pull requests are welcome. To report a problem, use **About → Repor
 ## License
 
 Distributed under the [GNU General Public License v3.0](LICENSE). You may use, study, modify, and redistribute the program, including modified versions, provided that distributed versions stay under the same license and the source code remains available.
+
+### Credits
+
+- [MkTeX](https://github.com/Retr0dev-jpg/mktex) and [MkMermaid](https://github.com/Retr0dev-jpg/mkmermaid), by the same author, draw formulas and diagrams. They are separate libraries under the GNU Lesser General Public License v3.0 and ship as replaceable DLLs.
+- MkTeX bundles the [STIX Two Math](https://github.com/stipub/stixfonts) font, © The STIX Fonts Project authors, under the SIL Open Font License 1.1.
+- MkMermaid follows the syntax and themes of [Mermaid](https://github.com/mermaid-js/mermaid) and ports algorithms from dagre and d3 (MIT, BSD, and ISC licenses); its [third-party notices](https://github.com/Retr0dev-jpg/mkmermaid/blob/main/THIRD-PARTY-NOTICES.md) list them.
+- [Markdig](https://github.com/xoofx/markdig) parses Markdown (BSD 2-Clause).

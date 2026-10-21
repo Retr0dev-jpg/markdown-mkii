@@ -19,6 +19,7 @@ foreach ($folder in 'bin', 'obj') {
     if (Test-Path $path) { Remove-Item -Recurse -Force $path }
 }
 
+& (Join-Path $root 'scripts\fetch-libraries.ps1')
 dotnet build (Join-Path $root 'src\MarkdownMkII.App') --nologo -c Release `
     -p:Platform=x64 -p:VersionPatch=$VersionPatch `
     -p:GenerateAppxPackageOnBuild=true -p:UapAppxPackageBuildMode=StoreUpload `

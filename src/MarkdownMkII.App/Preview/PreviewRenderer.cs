@@ -20,8 +20,15 @@ namespace MarkdownMkII.Preview;
 public sealed class PreviewRenderer
 {
     public const int MaxTableRows = PreviewBuilder.MaxTableRows;
+
+    /// <summary>Default RichTextBlock size, which body paragraphs use.</summary>
+    private const double BodyFontSize = 14;
+
     private double zoom = 1;
     private string? embeddedDocumentPath;
+
+    /// <summary>Font size of the block whose inlines are being built; inline formulas match it.</summary>
+    private double inlineFontSize = BodyFontSize;
 
     public UIElement Render(PreviewDocument document, EditorViewModel? editor, double zoomLevel = 1)
     {
@@ -80,8 +87,8 @@ public sealed class PreviewRenderer
             },
             HtmlStubIr html => RenderStub(html.Kind, html.Preview),
             FigureBlockIr figure => RenderFigure(figure, editor),
-            MathBlockIr math => RenderStub("math", MathText.ToDisplay(math.Expression)),
-            MermaidBlockIr mermaid => RenderMermaid(mermaid),
+            MathBlockIr math => MathView.Block(math.Expression, math.Layout, BodyFontSize * zoom),
+            DiagramBlockIr diagram => DiagramView.Render(diagram, IsDarkTheme(), BodyFontSize * zoom),
             DefinitionListIr definitions => RenderDefinitions(definitions, editor),
             CustomContainerIr container => RenderContainer(container, editor),
             FootnoteBlockIr note => RenderFootnote(note, editor),
@@ -144,7 +151,9 @@ public sealed class PreviewRenderer
             FontSize = zoom * (heading.Level switch { 1 => 32, 2 => 24, 3 => 20, 4 => 18, _ => 16 }),
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
         };
-        AddInlines(paragraph.Inlines, heading.Inlines, editor);
+        inlineFontSize = paragraph.FontSize;
+        try { AddInlines(paragraph.Inlines, heading.Inlines, editor); }
+        finally { inlineFontSize = BodyFontSize; }
         block.Blocks.Add(paragraph);
         return block;
     }
@@ -313,196 +322,6 @@ public sealed class PreviewRenderer
         };
     }
 
-    public static UIElement RenderGraph(GraphLayout layout, Action<string>? onNodeClick = null, bool lifeLines = false)
-    {
-        var canvas = new Canvas
-        {
-            Width = Math.Max(8, layout.Width),
-            Height = Math.Max(8, layout.Height)
-        };
-        var stroke = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"];
-        var fill = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"];
-        var accent = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
-        if (lifeLines)
-        {
-            foreach (var node in layout.Nodes)
-            {
-                var x = node.X + node.Width / 2;
-                canvas.Children.Add(new Line
-                {
-                    X1 = x,
-                    Y1 = node.Y + node.Height,
-                    X2 = x,
-                    Y2 = layout.Height,
-                    Stroke = stroke,
-                    StrokeThickness = 1
-                });
-            }
-        }
-
-        foreach (var edge in layout.Edges)
-        {
-            var line = new Line
-            {
-                X1 = edge.X1,
-                Y1 = edge.Y1,
-                X2 = edge.X2,
-                Y2 = edge.Y2,
-                Stroke = accent,
-                StrokeThickness = 1.5
-            };
-            if (edge.Dashed)
-            {
-                line.StrokeDashArray = new DoubleCollection { 4, 4 };
-            }
-
-            canvas.Children.Add(line);
-            if (!string.IsNullOrWhiteSpace(edge.Label))
-            {
-                var label = new TextBlock
-                {
-                    Text = edge.Label,
-                    FontSize = 11,
-                    Opacity = 0.85
-                };
-                Canvas.SetLeft(label, (edge.X1 + edge.X2) / 2 - 40);
-                Canvas.SetTop(label, edge.Y1 - 16);
-                canvas.Children.Add(label);
-            }
-        }
-
-        foreach (var node in layout.Nodes)
-        {
-            var body = new Border
-            {
-                Width = node.Width,
-                Height = node.Height,
-                Background = fill,
-                BorderBrush = accent,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(6),
-                Child = new TextBlock
-                {
-                    Text = node.Label,
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    Margin = new Thickness(6, 0, 6, 0)
-                },
-                Tag = node.Id
-            };
-            Canvas.SetLeft(body, node.X);
-            Canvas.SetTop(body, node.Y);
-            if (onNodeClick is not null)
-            {
-                var id = node.Id;
-                body.Tapped += (_, _) => onNodeClick(id);
-            }
-
-            canvas.Children.Add(body);
-        }
-
-        return canvas;
-    }
-
-    private static UIElement RenderMermaid(MermaidBlockIr mermaid)
-    {
-        UIElement content = mermaid.Diagram.Kind switch
-        {
-            MermaidKind.Pie => RenderPie(mermaid.Diagram),
-            MermaidKind.Sequence => RenderGraph(GraphLayoutEngine.ForSequence(mermaid.Diagram), lifeLines: true),
-            MermaidKind.Gantt => RenderGraph(GraphLayoutEngine.ForGantt(mermaid.Diagram)),
-            _ => RenderGraph(GraphLayoutEngine.ForMermaid(mermaid.Diagram))
-        };
-        return new Border
-        {
-            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(12),
-            Child = new ScrollViewer
-            {
-                Content = content,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
-            }
-        };
-    }
-
-    private static UIElement RenderPie(MermaidDiagram diagram)
-    {
-        var slices = GraphLayoutEngine.ForPie(diagram);
-        var stack = new StackPanel { Spacing = 8 };
-        if (!string.IsNullOrWhiteSpace(diagram.Title))
-        {
-            stack.Children.Add(new TextBlock
-            {
-                Text = diagram.Title,
-                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
-            });
-        }
-
-        if (slices.Count == 0)
-        {
-            stack.Children.Add(new TextBlock { Text = Strings.T("DiagramStub"), Opacity = 0.7 });
-            return stack;
-        }
-
-        const double size = 180;
-        const double radius = 80;
-        const double cx = 90;
-        const double cy = 90;
-        var canvas = new Canvas { Width = size, Height = size };
-        var palette = new[]
-        {
-            Windows.UI.Color.FromArgb(255, 0, 120, 212),
-            Windows.UI.Color.FromArgb(255, 16, 124, 16),
-            Windows.UI.Color.FromArgb(255, 196, 43, 28),
-            Windows.UI.Color.FromArgb(255, 255, 185, 0),
-            Windows.UI.Color.FromArgb(255, 136, 23, 152),
-            Windows.UI.Color.FromArgb(255, 0, 153, 188)
-        };
-        for (var i = 0; i < slices.Count; i++)
-        {
-            var slice = slices[i];
-            var start = DegreesToPoint(cx, cy, radius, slice.StartDegrees);
-            var end = DegreesToPoint(cx, cy, radius, slice.StartDegrees + slice.SweepDegrees);
-            var figure = new PathFigure { StartPoint = new Windows.Foundation.Point(cx, cy), IsClosed = true };
-            figure.Segments.Add(new LineSegment { Point = start });
-            figure.Segments.Add(new ArcSegment
-            {
-                Size = new Windows.Foundation.Size(radius, radius),
-                Point = end,
-                IsLargeArc = slice.SweepDegrees > 180,
-                SweepDirection = SweepDirection.Clockwise
-            });
-            var geometry = new PathGeometry();
-            geometry.Figures.Add(figure);
-            canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
-            {
-                Data = geometry,
-                Fill = new SolidColorBrush(palette[i % palette.Length])
-            });
-        }
-
-        stack.Children.Add(canvas);
-        foreach (var slice in slices)
-        {
-            stack.Children.Add(new TextBlock
-            {
-                Text = slice.Label + " · " + slice.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture),
-                Opacity = 0.85
-            });
-        }
-
-        return stack;
-    }
-
-    private static Windows.Foundation.Point DegreesToPoint(double cx, double cy, double radius, double degrees)
-    {
-        var radians = degrees * Math.PI / 180.0;
-        return new Windows.Foundation.Point(cx + radius * Math.Cos(radians), cy + radius * Math.Sin(radians));
-    }
-
     private static void AddCodeRuns(InlineCollection target, string code, IReadOnlyList<CodeToken> tokens)
     {
         var ordered = tokens.OrderBy(token => token.Start).ToList();
@@ -539,11 +358,13 @@ public sealed class PreviewRenderer
         }
     }
 
+    private static bool IsDarkTheme() => App.MainWindow?.Content is FrameworkElement root
+        ? root.ActualTheme == ElementTheme.Dark
+        : Application.Current.RequestedTheme == ApplicationTheme.Dark;
+
     private static Windows.UI.Color ColorForToken(CodeTokenKind kind)
     {
-        var dark = App.MainWindow?.Content is FrameworkElement root
-            ? root.ActualTheme == ElementTheme.Dark
-            : Application.Current.RequestedTheme == ApplicationTheme.Dark;
+        var dark = IsDarkTheme();
         return kind switch
         {
             CodeTokenKind.Keyword => dark ? Windows.UI.Color.FromArgb(255, 86, 156, 214) : Windows.UI.Color.FromArgb(255, 0, 0, 255),
@@ -873,11 +694,7 @@ public sealed class PreviewRenderer
                 yield return new LineBreak();
                 yield break;
             case MathInline math:
-                yield return new Run
-                {
-                    Text = MathText.ToDisplay(math.Expression),
-                    FontFamily = new FontFamily("Cambria Math")
-                };
+                yield return new InlineUIContainer { Child = MathView.Inline(math.Expression, math.Layout, inlineFontSize) };
                 yield break;
             case HtmlInlineStub stub:
                 yield return new Run

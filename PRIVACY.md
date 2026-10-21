@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: September 23, 2026
+Last updated: October 20, 2026
 
 Markdown MkII is a note app that works on your PC. It has no account, no cloud service, no advertising, and no analytics or telemetry. The developer does not receive or store any of your data.
 
@@ -18,7 +18,7 @@ Backups and exports are written only where you choose. **Settings → Data → R
 
 ## When the app connects to the internet
 
-The app never sends your notes, titles, passwords, or files anywhere. It connects to the internet only in these cases:
+The app never sends your notes, titles, passwords, or files anywhere; formulas and diagrams are drawn on your PC. It connects to the internet only in these cases:
 
 - **Update check** (copies installed from GitHub only): at startup, if **About → Updates → Check at startup** is on, the app asks GitHub for the latest release and downloads it. GitHub receives the usual request data, such as your IP address. The Microsoft Store version does not do this; the Store handles its updates.
 - **Images from the web in your notes:** if a note contains an image with a web address, the preview loads it from that website, like a browser would.

@@ -186,6 +186,34 @@
   <data name="CmdNextIssue.Label" xml:space="preserve"><value>Avviso successivo</value></data>
   <data name="WikiTarget" xml:space="preserve"><value>Destinazione wikilink</value></data>
   <data name="DiagramStub" xml:space="preserve"><value>diagramma (sorgente)</value></data>
+  <data name="MathErrorTitle" xml:space="preserve"><value>Formula non valida</value></data>
+  <data name="MathErrorAt" xml:space="preserve"><value>{0} (carattere {1})</value></data>
+  <data name="MathError_UnknownCommand" xml:space="preserve"><value>Comando sconosciuto</value></data>
+  <data name="MathError_UnknownEnvironment" xml:space="preserve"><value>Ambiente sconosciuto</value></data>
+  <data name="MathError_UnbalancedGroup" xml:space="preserve"><value>Parentesi graffe non bilanciate</value></data>
+  <data name="MathError_MismatchedEnvironment" xml:space="preserve"><value>\begin e \end non corrispondono</value></data>
+  <data name="MathError_MissingArgument" xml:space="preserve"><value>Argomento mancante</value></data>
+  <data name="MathError_MissingDelimiter" xml:space="preserve"><value>Delimitatore mancante</value></data>
+  <data name="MathError_InvalidDelimiter" xml:space="preserve"><value>Delimitatore non valido</value></data>
+  <data name="MathError_InvalidArgument" xml:space="preserve"><value>Argomento non valido</value></data>
+  <data name="MathError_UnexpectedToken" xml:space="preserve"><value>Simbolo inatteso</value></data>
+  <data name="MathError_UnexpectedEnd" xml:space="preserve"><value>La formula finisce troppo presto</value></data>
+  <data name="MathError_DoubleScript" xml:space="preserve"><value>Doppio apice o doppio pedice</value></data>
+  <data name="MathError_TooLong" xml:space="preserve"><value>Formula troppo lunga</value></data>
+  <data name="MathError_TooDeep" xml:space="preserve"><value>Formula annidata troppo in profondità</value></data>
+  <data name="MathError_MacroLimit" xml:space="preserve"><value>Troppe espansioni di macro</value></data>
+  <data name="DiagramErrorTitle" xml:space="preserve"><value>Diagramma non valido</value></data>
+  <data name="DiagramErrorLine" xml:space="preserve"><value>Riga {0}: {1}</value></data>
+  <data name="DiagramError_Empty" xml:space="preserve"><value>Il diagramma è vuoto</value></data>
+  <data name="DiagramError_UnknownDiagram" xml:space="preserve"><value>Tipo di diagramma non riconosciuto</value></data>
+  <data name="DiagramError_Syntax" xml:space="preserve"><value>Errore di sintassi</value></data>
+  <data name="DiagramError_UnknownReference" xml:space="preserve"><value>Riferimento a un elemento inesistente</value></data>
+  <data name="DiagramError_InvalidValue" xml:space="preserve"><value>Valore non valido</value></data>
+  <data name="DiagramError_UnclosedBlock" xml:space="preserve"><value>Blocco non chiuso</value></data>
+  <data name="DiagramError_TooLong" xml:space="preserve"><value>Diagramma troppo lungo</value></data>
+  <data name="DiagramError_TooComplex" xml:space="preserve"><value>Diagramma troppo complesso</value></data>
+  <data name="DiagramError_TooDeep" xml:space="preserve"><value>Diagramma annidato troppo in profondità</value></data>
+  <data name="DiagramError_Internal" xml:space="preserve"><value>Il diagramma non può essere disegnato</value></data>
   <data name="CmdTimestamp.Label" xml:space="preserve"><value>Data e ora</value></data>
   <data name="CmdOpenWith.Label" xml:space="preserve"><value>Apri con</value></data>
   <data name="CmdWordWrap.Label" xml:space="preserve"><value>A capo</value></data>
@@ -248,7 +276,7 @@
   <data name="LibraryUnstar.Label" xml:space="preserve"><value>Togli dai preferiti</value></data>
   <data name="FrontMatterKey" xml:space="preserve"><value>Campo front matter</value></data>
   <data name="FrontMatterValue" xml:space="preserve"><value>Valore</value></data>
-  <data name="MermaidKind" xml:space="preserve"><value>flowchart, sequence, pie, state, class o gantt</value></data>
+  <data name="MermaidKind" xml:space="preserve"><value>tipo: flowchart, sequence, class, state, er, gantt, pie, mindmap, c4, architecture e altri; quelli PlantUML producono un blocco plantuml</value></data>
   <data name="CmdVaultIssues.Label" xml:space="preserve"><value>Avvisi del vault</value></data>
   <data name="CmdHistory.Label" xml:space="preserve"><value>Cronologia locale</value></data>
   <data name="VaultIssuesEmpty" xml:space="preserve"><value>Nessun avviso nel vault.</value></data>

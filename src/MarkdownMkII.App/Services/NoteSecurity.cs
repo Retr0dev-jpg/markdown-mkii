@@ -382,6 +382,8 @@ public static class NoteSecurity
             DiagnosticsService.LogError("Security", "Sigillo della bozza protetta non riuscito", ex);
         }
 
+        // Formula, diagram and label caches are keyed by note text, protected notes included.
+        Preview.PreviewCaches.Clear();
         try { await ClearAttachmentCacheAsync(); }
         catch (Exception ex) { DiagnosticsService.LogError("Security", "Cache degli allegati non svuotata", ex); }
 

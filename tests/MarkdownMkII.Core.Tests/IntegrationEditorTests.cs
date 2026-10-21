@@ -40,7 +40,7 @@ public partial class FoldGitSnippetTests
             Bob --> Alice: hi
             @enduml
             """, out var diagram));
-        Assert.Equal(MermaidKind.Sequence, diagram.Kind);
+        Assert.Equal(GraphKind.Sequence, diagram.Kind);
         Assert.Equal(2, diagram.Messages!.Count);
         Assert.Contains(diagram.Messages, message => message.Dashed);
         var parsed = DocumentParser.Parse("""
@@ -50,7 +50,7 @@ public partial class FoldGitSnippetTests
             @enduml
             ```
             """);
-        Assert.Contains(parsed.Preview.Blocks, block => block is MermaidBlockIr);
+        Assert.Contains(parsed.Preview.Blocks, block => block is DiagramBlockIr);
     }
 
     [Fact]
@@ -149,7 +149,7 @@ public partial class FoldGitSnippetTests
             Foo -- Bar
             @enduml
             """, out var classes));
-        Assert.Equal(MermaidKind.Class, classes.Kind);
+        Assert.Equal(GraphKind.Class, classes.Kind);
         Assert.Contains(classes.Edges, edge => edge.From == "Foo" && edge.To == "Bar");
         Assert.True(PlantUmlParser.TryParse("""
             @startuml
@@ -158,14 +158,13 @@ public partial class FoldGitSnippetTests
             stop
             @enduml
             """, out var activity));
-        Assert.Equal(MermaidKind.Flow, activity.Kind);
+        Assert.Equal(GraphKind.Flow, activity.Kind);
         Assert.True(activity.Edges.Count >= 1);
-        Assert.True(MermaidParser.TryParse("""
+        var er = DiagramAssert.Renders("""
             erDiagram
             CUSTOMER ||--o{ ORDER : places
-            """, out var er));
-        Assert.Equal(MermaidKind.Er, er.Kind);
-        Assert.Contains(er.Edges, edge => edge.From == "CUSTOMER" && edge.To == "ORDER");
+            """, MkMermaid.DiagramKind.EntityRelationship);
+        Assert.Contains("places", er);
         Assert.True(PlantUmlParser.TryParse("""
             @startuml
             [Web] --> [API]
@@ -174,12 +173,12 @@ public partial class FoldGitSnippetTests
             """, out var components));
         Assert.Contains(components.Edges, edge => edge.From == "Web" && edge.To == "API");
         Assert.Contains(components.Nodes, node => node.Label == "Database");
-        Assert.True(MermaidParser.TryParse("""
+        var dated = DiagramAssert.Renders("""
             gantt
             Design :a1, 2026-01-01, 3d
             Code :a2, 2026-01-04, 2d
-            """, out var dated));
-        Assert.True(dated.Tasks![1].Start >= dated.Tasks[0].Start);
+            """, MkMermaid.DiagramKind.Gantt);
+        Assert.Contains("Code", dated);
     }
 
     [Fact]
@@ -487,7 +486,7 @@ public partial class FoldGitSnippetTests
             Idle --> [*]
             @enduml
             """, out var state));
-        Assert.Equal(MermaidKind.Flow, state.Kind);
+        Assert.Equal(GraphKind.Flow, state.Kind);
         Assert.Contains(state.Nodes, node => node.Id == "start");
         Assert.Contains(state.Nodes, node => node.Id == "end");
         Assert.Contains(state.Edges, edge => edge.From == "start" && edge.To == "Idle");
@@ -685,9 +684,9 @@ public partial class FoldGitSnippetTests
         Assert.Contains("code  ", stripped, StringComparison.Ordinal);
         Assert.DoesNotContain("b  ", stripped, StringComparison.Ordinal);
 
-        Assert.Contains("ρ", MathText.ToDisplay(@"\rho"), StringComparison.Ordinal);
-        Assert.Contains("⊆", MathText.ToDisplay(@"\subseteq"), StringComparison.Ordinal);
-        Assert.Contains("°", MathText.ToDisplay(@"\degree"), StringComparison.Ordinal);
+        Assert.Null(MkTeX.MathEngine.Layout(@"\rho").Error);
+        Assert.Null(MkTeX.MathEngine.Layout(@"\subseteq").Error);
+        Assert.Null(MkTeX.MathEngine.Layout(@"\degree").Error);
 
         Assert.True(PlantUmlParser.TryParse("""
             @startuml

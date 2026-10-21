@@ -24,9 +24,8 @@ public partial class FoldGitSnippetTests
         var rights = FrontMatter.EnsureRights("# Note\n", "CC0");
         Assert.Contains("rights: CC0", rights, StringComparison.Ordinal);
 
-        Assert.True(MermaidParser.TryParse("xychart-beta\n    title Sales\n    x-axis [jan, feb, mar]\n    bar [10, 20, 30]\n", out var chart));
-        Assert.True(chart.Nodes.Count >= 3);
-        Assert.Contains(chart.Nodes, node => node.Label == "jan");
+        var chart = DiagramAssert.Renders("xychart-beta\n    title Sales\n    x-axis [jan, feb, mar]\n    bar [10, 20, 30]\n", MkMermaid.DiagramKind.XyChart);
+        Assert.Contains("jan", chart);
 
         var dir = Path.Combine(Path.GetTempPath(), "mkii-email-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -64,9 +63,8 @@ public partial class FoldGitSnippetTests
         var abs = FrontMatter.EnsureAbstract("# Note\n", "Lead");
         Assert.Contains("abstract: Lead", abs, StringComparison.Ordinal);
 
-        Assert.True(MermaidParser.TryParse("block-beta\ncolumns 3\nA B C\n", out var block));
-        Assert.True(block.Nodes.Count >= 3);
-        Assert.Contains(block.Nodes, node => node.Id == "A");
+        var block = DiagramAssert.Renders("block-beta\ncolumns 3\nA B C\n", MkMermaid.DiagramKind.Block);
+        Assert.Contains("A", block);
 
         Assert.True(PlantUmlParser.TryParse("@startuml\nrobust \"Web\" as WB\nconcise \"User\" as WU\n@0\nWU is Idle\n@enduml\n", out var timing));
         Assert.True(timing.Nodes.Count >= 2);
@@ -109,9 +107,9 @@ public partial class FoldGitSnippetTests
         var conference = FrontMatter.EnsureConference("# Note\n", "WWW");
         Assert.Contains("conference: WWW", conference, StringComparison.Ordinal);
 
-        Assert.True(MermaidParser.TryParse("requirementDiagram\n    requirement Auth {\n    id: 1\n    text: login\n    }\n    element App {\n    type: simulation\n    }\n    App - satisfies -> Auth\n", out var req));
-        Assert.Contains(req.Nodes, node => node.Id == "Auth");
-        Assert.Contains(req.Nodes, node => node.Id == "App");
+        var req = DiagramAssert.Renders("requirementDiagram\n    requirement Auth {\n    id: 1\n    text: login\n    }\n    element App {\n    type: simulation\n    }\n    App - satisfies -> Auth\n", MkMermaid.DiagramKind.Requirement);
+        Assert.Contains(req, t => t.Contains("Auth", StringComparison.Ordinal));
+        Assert.Contains(req, t => t.Contains("App", StringComparison.Ordinal));
 
         Assert.True(PlantUmlParser.TryParse("@startuml\nnwdiag {\n  network dmz {\n    web01;\n    web02;\n  }\n}\n@enduml\n", out var nw));
         Assert.True(nw.Nodes.Count >= 2);
@@ -159,10 +157,10 @@ public partial class FoldGitSnippetTests
         var volume = FrontMatter.EnsureVolume("# Note\n", "12");
         Assert.Contains("volume: 12", volume, StringComparison.Ordinal);
 
-        Assert.True(MermaidParser.TryParse("C4Context\n    title Context\n    Person(user, \"User\", \"A user\")\n    System(app, \"App\", \"The app\")\n    Rel(user, app, \"Uses\")\n", out var c4));
-        Assert.Contains(c4.Nodes, node => node.Id == "user");
-        Assert.Contains(c4.Nodes, node => node.Id == "app");
-        Assert.Contains(c4.Edges, edge => edge.From == "user" && edge.To == "app");
+        var c4 = DiagramAssert.Renders("C4Context\n    title Context\n    Person(user, \"User\", \"A user\")\n    System(app, \"App\", \"The app\")\n    Rel(user, app, \"Uses\")\n", MkMermaid.DiagramKind.C4);
+        Assert.Contains("User", c4);
+        Assert.Contains("App", c4);
+        Assert.Contains("Uses", c4);
 
         var dir = Path.Combine(Path.GetTempPath(), "mkii-orcid-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -206,11 +204,11 @@ public partial class FoldGitSnippetTests
         var editor = FrontMatter.EnsureEditor("# Note\n", "Ada");
         Assert.Contains("editor: Ada", editor, StringComparison.Ordinal);
 
-        Assert.True(MermaidParser.TryParse("architecture-beta\n    group api(cloud)[API]\n    service web(server)[Web]\n    service db(database)[Database]\n    web:R --> L:db\n", out var arch));
-        Assert.Contains(arch.Nodes, node => node.Id == "api" && node.Label == "API");
-        Assert.Contains(arch.Nodes, node => node.Id == "web");
-        Assert.Contains(arch.Nodes, node => node.Id == "db");
-        Assert.Contains(arch.Edges, edge => edge.From == "web" && edge.To == "db");
+        var arch = DiagramAssert.Renders("architecture-beta\n    group api(cloud)[API]\n    service web(server)[Web]\n    service db(database)[Database]\n    web:R --> L:db\n", MkMermaid.DiagramKind.Architecture);
+        Assert.Contains("API", arch);
+        Assert.Contains("Web", arch);
+        Assert.Contains("Database", arch);
+        Assert.Contains("API", arch);
 
         var dir = Path.Combine(Path.GetTempPath(), "mkii-doi-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -250,10 +248,9 @@ public partial class FoldGitSnippetTests
         var edition = FrontMatter.EnsureEdition("# Note\n", "2nd");
         Assert.Contains("edition: 2nd", edition, StringComparison.Ordinal);
 
-        Assert.True(MermaidParser.TryParse("packet-beta\ntitle DHCP\n0-15: \"Source Port\"\n16-31: \"Destination Port\"\n", out var packet));
-        Assert.Contains(packet.Nodes, node => node.Id == "b0" && node.Label == "Source Port");
-        Assert.Contains(packet.Nodes, node => node.Id == "b16");
-        Assert.Contains(packet.Edges, edge => edge.From == "b0" && edge.To == "b16");
+        var packet = DiagramAssert.Renders("packet-beta\ntitle DHCP\n0-15: \"Source Port\"\n16-31: \"Destination Port\"\n", MkMermaid.DiagramKind.Packet);
+        Assert.Contains("Source Port", packet);
+        Assert.Contains("Destination Port", packet);
 
         var dir = Path.Combine(Path.GetTempPath(), "mkii-pmid-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -293,11 +290,10 @@ public partial class FoldGitSnippetTests
         var school = FrontMatter.EnsureSchool("# Note\n", "CSAIL");
         Assert.Contains("school: CSAIL", school, StringComparison.Ordinal);
 
-        Assert.True(MermaidParser.TryParse("kanban\n  Todo\n    [task1] Write docs\n  Done\n    [task2] Setup\n", out var board));
-        Assert.Contains(board.Nodes, node => node.Id == "Todo");
-        Assert.Contains(board.Nodes, node => node.Id == "task1" && node.Label == "Write docs");
-        Assert.Contains(board.Edges, edge => edge.From == "Todo" && edge.To == "task1");
-        Assert.Contains(board.Edges, edge => edge.From == "Done" && edge.To == "task2");
+        var board = DiagramAssert.Renders("kanban\n  Todo\n    task1[Write docs]\n  Done\n    task2[Setup]\n", MkMermaid.DiagramKind.Kanban);
+        Assert.Contains("Todo", board);
+        Assert.Contains("Write docs", board);
+        Assert.Contains("Setup", board);
 
         var dir = Path.Combine(Path.GetTempPath(), "mkii-arxiv-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -335,11 +331,11 @@ public partial class FoldGitSnippetTests
         var advisor = FrontMatter.EnsureAdvisor("# Note\n", "Ada");
         Assert.Contains("advisor: Ada", advisor, StringComparison.Ordinal);
 
-        Assert.True(MermaidParser.TryParse("radar-beta\n  title Skills\n  axis Communication, Leadership, Tech\n  curve team{0.8, 0.6, 0.9}\n", out var radar));
-        Assert.Contains(radar.Nodes, node => node.Id == "Communication");
-        Assert.Contains(radar.Nodes, node => node.Id == "team");
-        Assert.Contains(radar.Edges, edge => edge.From == "Communication" && edge.To == "Leadership");
-        Assert.Contains(radar.Edges, edge => edge.From == "team" && edge.To == "Communication");
+        var radar = DiagramAssert.Renders("radar-beta\n  title Skills\n  axis Communication, Leadership, Tech\n  curve team{0.8, 0.6, 0.9}\n", MkMermaid.DiagramKind.Radar);
+        Assert.Contains("Communication", radar);
+        Assert.Contains("Tech", radar);
+        Assert.Contains("Leadership", radar);
+        Assert.Contains("Skills", radar);
 
         Assert.True(PlantUmlParser.TryParse("@startsalt\n{\n  Login\n  [Username]\n  [Password]\n  [OK]\n}\n@endsalt\n", out var salt));
         Assert.Contains(salt.Nodes, node => node.Label == "Username");
@@ -382,11 +378,10 @@ public partial class FoldGitSnippetTests
         var thesis = FrontMatter.EnsureThesis("# Note\n", "Notes");
         Assert.Contains("thesis: Notes", thesis, StringComparison.Ordinal);
 
-        Assert.True(MermaidParser.TryParse("treemap-beta\n    title Files\n    \"Docs\"\n        \"README\": 40\n        \"Guide\": 20\n", out var tree));
-        Assert.Contains(tree.Nodes, node => node.Label == "Docs");
-        Assert.Contains(tree.Nodes, node => node.Label == "README");
-        Assert.Contains(tree.Edges, edge => edge.From == "t0" && edge.To == "t1");
-        Assert.Contains(tree.Edges, edge => edge.From == "t0" && edge.To == "t2");
+        var tree = DiagramAssert.Renders("treemap-beta\n    title Files\n    \"Docs\"\n        \"README\": 40\n        \"Guide\": 20\n", MkMermaid.DiagramKind.Treemap);
+        Assert.Contains(tree, t => t.Contains("Docs", StringComparison.Ordinal));
+        Assert.Contains(tree, t => t.Contains("README", StringComparison.Ordinal));
+        Assert.Contains(tree, t => t.Contains("Guide", StringComparison.Ordinal));
 
         var dir = Path.Combine(Path.GetTempPath(), "mkii-wd-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
