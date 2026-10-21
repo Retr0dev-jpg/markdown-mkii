@@ -26,6 +26,8 @@ public sealed class PreviewRenderer
 
     private double zoom = 1;
     private string? embeddedDocumentPath;
+    /// <summary>Folder anchor for relative images when the document is a file on disk.</summary>
+    private string? localDocumentPath;
 
     /// <summary>Font size of the block whose inlines are being built; inline formulas match it.</summary>
     private double inlineFontSize = BodyFontSize;
@@ -33,6 +35,7 @@ public sealed class PreviewRenderer
     public UIElement Render(PreviewDocument document, EditorViewModel? editor, double zoomLevel = 1)
     {
         zoom = Math.Clamp(zoomLevel, 0.7, 2);
+        localDocumentPath = editor?.CurrentNote?.FilePath;
         var panel = new StackPanel { Spacing = 12 * zoom };
         foreach (var block in document.Blocks)
         {
@@ -783,7 +786,7 @@ public sealed class PreviewRenderer
         yield return span;
     }
 
-    private static InlineUIContainer CreateImage(LinkInline image)
+    private InlineUIContainer CreateImage(LinkInline image)
     {
         var container = new InlineUIContainer();
         if (LinkResolver.IsRemote(image.Url) && !SettingsService.Instance.Preview.LoadRemoteImages)
@@ -805,9 +808,7 @@ public sealed class PreviewRenderer
             }
             else
             {
-                var local = File.Exists(image.Url)
-                    ? image.Url
-                    : LinkResolver.TryResolveLocal(image.Url, documentPath: null);
+                var local = LinkResolver.TryResolveLocal(image.Url, localDocumentPath);
                 if (local is null || !LinkResolver.IsSafeLocalImage(local))
                 {
                     container.Child = new TextBlock { Text = image.Url };

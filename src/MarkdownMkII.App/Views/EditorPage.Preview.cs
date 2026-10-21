@@ -275,7 +275,8 @@ public sealed partial class EditorPage
         QueueSelectionStatistics();
         var line = map.LineOfOffset(start);
         var column = start - map.OffsetOfLine(line);
-        StatusPath.Text = tab.Title;
+        StatusPath.Text = tab.FilePath is { } filePath ? filePath + " · " + Strings.T("LocalFileBadge") : tab.Title;
+        ToolTipService.SetToolTip(StatusPath, tab.FilePath);
         StatusLine.Text = $"{line + 1}:{column + 1}";
         var crumb = TocExtractor.Breadcrumb(tab.Outline, line);
         StatusHeading.Text = crumb.Count == 0 ? string.Empty : string.Join(" › ", crumb);

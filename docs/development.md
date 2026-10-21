@@ -169,6 +169,7 @@ Repeat these with F5 after changes to the editor, menus, or security:
 2. **Format:** use Format from the toolbar and from the right-click menu on the same selection, then undo.
 3. **Markdown structures:** move between text, a table, a list, a heading, and a code block. Contextual groups (table, lines) must follow the structure, and must not treat code samples as tables.
 4. **Saving:** type, close the note, and reopen it; close the app and start it again.
-5. **Security:** see [protected notes](protected-notes.md#checks) (Windows Hello, lock, integrity dialog).
-6. **Interface:** Italian and English, light and dark theme, a narrow window.
-7. **Formulas and diagrams:** import `tests/MarkdownMkII.App.RuntimeChecks/Samples/Formulas and diagrams.md` and check the preview in both themes and with zoom, an invalid formula and diagram (localized error box), and the HTML export.
+5. **Opening from Explorer:** with the app closed, open a `.md` file with Markdown MkII; it must open directly, with its path in the status bar and no import dialog. Edit it and confirm that the file on disk changes and keeps its encoding and line endings. While the app is running, open another file, then change it in another editor and type in the app: the Reload/Overwrite dialog must appear. Select two files in Explorer and open them together: the import dialog must appear.
+6. **Security:** see [protected notes](protected-notes.md#checks) (Windows Hello, lock, integrity dialog).
+7. **Interface:** Italian and English, light and dark theme, a narrow window.
+8. **Formulas and diagrams:** import `tests/MarkdownMkII.App.RuntimeChecks/Samples/Formulas and diagrams.md` and check the preview in both themes and with zoom, an invalid formula and diagram (localized error box), and the HTML export.

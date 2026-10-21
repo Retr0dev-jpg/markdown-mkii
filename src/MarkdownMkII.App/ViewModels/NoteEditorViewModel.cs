@@ -3,6 +3,7 @@ using MarkdownMkII.Core;
 using MarkdownMkII.Core.Editor;
 using MarkdownMkII.Core.Models;
 using MarkdownMkII.Core.Preview;
+using MarkdownMkII.Core.Services;
 using MarkdownMkII.Core.Text;
 using MarkdownMkII.Services;
 using MarkdownMkII.Services.Localization;
@@ -21,13 +22,43 @@ public partial class NoteEditorViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(FileName))]
     public partial string Title { get; set; } = Strings.T("Untitled");
 
+    /// <summary>A Markdown file edited in place, outside the archive.</summary>
+    public string? FilePath { get; private set; }
+    public TextFileProfile FileProfile { get; private set; } = TextFileProfile.Utf8Lf;
+    public DateTimeOffset FileWriteTimeUtc { get; private set; }
+    public bool IsLocalFile => FilePath is not null;
+
     internal void ClearSensitiveState()
     {
         metrics = null;
         Text = ""; Parsed = null; DiffAgainstText = null; NoteResources = null;
         savedSnapshot = null; undoHistory.Clear(); historyInitialized = false;
         FindQuery = null; FoldedHeadings.Clear(); Metadata = null; Title = ""; NoteId = null;
+        FilePath = null; FileWriteTimeUtc = default;
         IsDirty = false;
+    }
+    public void LoadLocalFile(DocumentSnapshot file)
+    {
+        FilePath = Path.GetFullPath(file.Path);
+        FileProfile = file.Profile;
+        FileWriteTimeUtc = file.LastWriteTimeUtc;
+        Title = Path.GetFileNameWithoutExtension(FilePath);
+        Text = file.Text;
+        IsDirty = false;
+        ResetUndoHistory();
+        Reparse();
+    }
+    /// <summary>Accepts the disk version after a reload, once the editor already shows its text.</summary>
+    internal void MarkLocalFileLoaded(DocumentSnapshot file)
+    {
+        FileProfile = file.Profile;
+        CompleteLocalSave(new EditorSaveSnapshot(file.Text), file.LastWriteTimeUtc);
+    }
+    internal void CompleteLocalSave(EditorSaveSnapshot snapshot, DateTimeOffset writeTimeUtc)
+    {
+        FileWriteTimeUtc = writeTimeUtc;
+        savedSnapshot = snapshot;
+        UpdateDirtyState();
     }
     public void LoadArchiveNote(MarkdownMkII.Storage.NoteDocument note)
     {
@@ -289,7 +320,7 @@ public partial class NoteEditorViewModel : ObservableObject
         IsLargeFile = DocumentParser.IsLarge(Text);
         Parsed = DocumentParser.Parse(
             Text,
-            null,
+            FilePath,
             selectionStart,
             selectionLength,
             notes: NoteResources);

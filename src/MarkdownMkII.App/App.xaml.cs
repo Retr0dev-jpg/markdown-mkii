@@ -81,7 +81,12 @@ public partial class App : Application
                 return;
             }
 
-            await ArchiveDialogs.ImportAsync(fileArgs.Files.OfType<Windows.Storage.StorageFile>().Select(f => f.Path));
+            var paths = fileArgs.Files.OfType<Windows.Storage.StorageFile>().Select(f => f.Path).ToArray();
+            // A cold start delivers the file before the window content has loaded.
+            await main.ContentLoaded;
+            if (main.IsClosed) return;
+            if (paths is [var single] && DocumentStore.IsMarkdown(single)) await main.Editor.OpenLocalFileAsync(single);
+            else await ArchiveDialogs.ImportAsync(paths);
             main.Activate();
         }
         catch (Exception ex)

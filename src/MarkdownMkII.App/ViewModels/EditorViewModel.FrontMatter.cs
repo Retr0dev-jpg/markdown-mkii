@@ -14,7 +14,7 @@ public partial class EditorViewModel
             return new EditResult(next, 0, 0);
         });
 
-    [RelayCommand(CanExecute = nameof(HasNote))]
+    [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public Task EnsureNoteTitleAsync() => RenameAsync();
 
     [RelayCommand(CanExecute = nameof(HasNote))]

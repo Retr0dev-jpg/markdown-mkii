@@ -1332,4 +1332,11 @@ STORAGE: keep this file separately from the archive. Anyone with the code can re
 Unchanged: {1}
 Failed: {2}
 Not executed: {3}</value></data>
+  <data name="LocalFileBadge" xml:space="preserve"><value>Local file, not in the archive</value></data>
+  <data name="LocalFileOpenFailed" xml:space="preserve"><value>Could not open the file</value></data>
+  <data name="LocalFileSaveFailed" xml:space="preserve"><value>Could not save the file</value></data>
+  <data name="LocalFileChangedTitle" xml:space="preserve"><value>File changed by another program</value></data>
+  <data name="LocalFileChangedBody" xml:space="preserve"><value>“{0}” changed on disk after it was opened. Reload it to discard the edits made here, or overwrite it with the editor text.</value></data>
+  <data name="LocalFileReload" xml:space="preserve"><value>Reload</value></data>
+  <data name="LocalFileOverwrite" xml:space="preserve"><value>Overwrite</value></data>
 </root>

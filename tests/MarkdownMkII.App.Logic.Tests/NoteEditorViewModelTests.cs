@@ -33,6 +33,60 @@ public sealed class NoteEditorViewModelTests
     }
 
     [Fact]
+    public void LocalFileLoadsCleanWithItsPathProfileAndNoArchiveIdentity()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "Appunti locali.md");
+        var stamp = new DateTimeOffset(2026, 10, 21, 9, 0, 0, TimeSpan.Zero);
+        var profile = new TextFileProfile(TextEncodingKind.Utf8Bom, NewlineKind.Crlf);
+        var tab = new NoteEditorViewModel();
+
+        tab.LoadLocalFile(new() { Path = path, Text = "# Titolo\n", Profile = profile, LastWriteTimeUtc = stamp });
+
+        Assert.True(tab.IsLocalFile);
+        Assert.Equal(path, tab.FilePath);
+        Assert.Equal(profile, tab.FileProfile);
+        Assert.Equal(stamp, tab.FileWriteTimeUtc);
+        Assert.Equal("Appunti locali", tab.Title);
+        Assert.Null(tab.NoteId);
+        Assert.Null(tab.Metadata);
+        Assert.False(tab.IsDirty);
+        Assert.False(tab.CanUndo);
+        Assert.Equal("Titolo", Assert.Single(tab.Outline).Title);
+    }
+
+    [Fact]
+    public void LocalSaveTracksWriteTimeAndKeepsLaterTypingDirty()
+    {
+        var tab = new NoteEditorViewModel();
+        tab.LoadLocalFile(new() { Path = Path.Combine(Path.GetTempPath(), "a.md"), Text = "Before" });
+        tab.SetTextFromEditor("After", 5, 0);
+        var snapshot = tab.CaptureSaveSnapshot();
+        tab.SetTextFromEditor("After more", 10, 0);
+        var written = DateTimeOffset.UtcNow;
+
+        tab.CompleteLocalSave(snapshot, written);
+
+        Assert.Equal(written, tab.FileWriteTimeUtc);
+        Assert.True(tab.IsDirty);
+        tab.CompleteLocalSave(tab.CaptureSaveSnapshot(), written);
+        Assert.False(tab.IsDirty);
+    }
+
+    [Fact]
+    public void ClearingLocalFileForgetsItsPath()
+    {
+        var tab = new NoteEditorViewModel();
+        tab.LoadLocalFile(new() { Path = Path.Combine(Path.GetTempPath(), "a.md"), Text = "Text", LastWriteTimeUtc = DateTimeOffset.UtcNow });
+
+        tab.ClearSensitiveState();
+
+        Assert.False(tab.IsLocalFile);
+        Assert.Null(tab.FilePath);
+        Assert.Equal(default, tab.FileWriteTimeUtc);
+        Assert.Empty(tab.Text);
+    }
+
+    [Fact]
     public void MetadataChangesPreserveIdentityUnsavedTextAndUndoHistory()
     {
         var summary = new MarkdownMkII.Storage.NoteSummary("stable-id", "Before", "", DateTimeOffset.UtcNow,

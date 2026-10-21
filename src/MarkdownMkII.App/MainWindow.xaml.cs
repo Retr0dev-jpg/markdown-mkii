@@ -31,6 +31,9 @@ public sealed partial class MainWindow : Window
     private bool isClosing;
     private bool immersive;
     internal bool IsClosed { get; private set; }
+    private readonly TaskCompletionSource contentLoaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <summary>Completes once the content has a XamlRoot, which dialogs require.</summary>
+    internal Task ContentLoaded => contentLoaded.Task;
     public string NotesAccessibleName => Strings.T("WorkspaceNotes");
 
     public EditorViewModel Editor { get; } = new();
@@ -60,6 +63,7 @@ public sealed partial class MainWindow : Window
         Closed += OnClosed;
         SettingsService.Instance.Changed += OnSettingsChanged;
         Editor.PropertyChanged += OnEditorChanged;
+        RootGrid.Loaded += (_, _) => contentLoaded.TrySetResult();
         RootGrid.KeyDown += OnGlobalKeyDown;
         RootGrid.ActualThemeChanged += (_, _) => ApplyTitleBarColors();
         NoteSecurity.Initialize(this, RootGrid);
@@ -385,6 +389,11 @@ public sealed partial class MainWindow : Window
         }
 
         var items = await e.DataView.GetStorageItemsAsync();
+        if (items is [StorageFile single] && DocumentStore.IsMarkdown(single.Path))
+        {
+            await Editor.OpenLocalFileAsync(single.Path);
+            return;
+        }
         await ArchiveDialogs.ImportAsync(items.Where(item => item is StorageFolder || DocumentStore.IsMarkdown(item.Path)).Select(item => item.Path));
     }
 }

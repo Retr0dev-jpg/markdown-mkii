@@ -23,7 +23,7 @@ public partial class EditorViewModel : ObservableObject
         host = editorHost;
     }
 
-    [RelayCommand(CanExecute = nameof(HasNote))]
+    [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public void Print() => host?.Print();
 
     [RelayCommand]
@@ -747,7 +747,7 @@ public partial class EditorViewModel : ObservableObject
         }
     }
 
-    [RelayCommand(CanExecute = nameof(HasSavedNote))]
+    [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public async Task ToggleDiffAsync()
     {
         if (CurrentNote is null)
@@ -931,7 +931,7 @@ public partial class EditorViewModel : ObservableObject
     [RelayCommand]
     public void ExitImmersive() => host?.SetImmersive(false);
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public void Share() => host?.Share();
 
     [RelayCommand]

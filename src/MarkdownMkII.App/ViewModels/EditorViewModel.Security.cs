@@ -100,12 +100,13 @@ public partial class EditorViewModel
         finally { navigationGate.Release(); }
     }
 
-    /// <summary>Closes the editor without saving and forgets any sealed draft; used before erasing the archive.</summary>
+    /// <summary>Closes the editor and forgets any sealed draft; used before erasing the archive. Only a local file is saved, since it lives outside the archive.</summary>
     internal async Task DiscardForResetAsync()
     {
         await navigationGate.WaitAsync();
         try
         {
+            if (CurrentNote is { IsLocalFile: true }) await FlushAsync(true);
             saveDelay.Stop();
             saveDeadline.Stop();
             var previous = CurrentNote;

@@ -46,7 +46,8 @@ public sealed partial class EditorPage
                 }
             }
 
-            if (view.Contains(StandardDataFormats.Bitmap) && IsCurrent())
+            // Attachments live in the archive, so a local file only accepts images that already exist on disk.
+            if (view.Contains(StandardDataFormats.Bitmap) && IsCurrent() && !tab.IsLocalFile)
             {
                 var path = await SaveClipboardBitmapAsync(view, tab.NoteId);
                 if (!IsCurrent()) return;
@@ -116,20 +117,18 @@ public sealed partial class EditorPage
             handled = true;
         }
 
-        foreach (var file in files.Where(file => DocumentStore.IsMarkdown(file.Path)))
+        var documents = files.Where(file => DocumentStore.IsMarkdown(file.Path)).Select(file => file.Path).ToArray();
+        if (documents.Length == 0) return handled;
+        try
         {
-            try
-            {
-                await ViewModel.OpenPathAsync(file.Path);
-                handled = true;
-            }
-            catch (Exception ex)
-            {
-                DiagnosticsService.LogError("Editor", "Apertura del file trascinato non riuscita", ex);
-            }
+            if (documents.Length == 1 && items.Count == 1) await ViewModel.OpenLocalFileAsync(documents[0]);
+            else await ArchiveDialogs.ImportAsync(documents);
         }
-
-        return handled;
+        catch (Exception ex)
+        {
+            DiagnosticsService.LogError("Editor", "Apertura del file trascinato non riuscita", ex);
+        }
+        return true;
     }
 
     private async Task<string?> SaveClipboardBitmapAsync(DataPackageView view, string? noteId)

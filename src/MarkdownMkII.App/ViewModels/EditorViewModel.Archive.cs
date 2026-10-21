@@ -94,6 +94,7 @@ public partial class EditorViewModel
     public async Task<bool> FlushAsync(bool checkpoint = false)
     {
         if (HasVolatileProtectedDraft && CurrentNote is null) { SaveError = Strings.T("SecurityPendingSave"); return false; }
+        var requested = checkpoint;
         checkpoint |= SaveError is not null;
         saveDelay.Stop();
         saveDeadline.Stop();
@@ -102,11 +103,17 @@ public partial class EditorViewModel
         {
             var wrote = await saves.FlushAsync(force =>
             {
-                if (CurrentNote is not { NoteId: not null } tab || (!force && !tab.IsDirty))
+                if (CurrentNote is not { } tab || (tab.NoteId is null && !tab.IsLocalFile) ||
+                    ((!force || tab.IsLocalFile) && !tab.IsDirty))
                     return null;
                 return new PendingSave(tab, tab.CaptureSaveSnapshot(), tab.Version);
             }, async (pending, force) =>
             {
+                if (pending.Tab.IsLocalFile)
+                {
+                    await SaveLocalFileAsync(pending);
+                    return;
+                }
                 var saved = await NoteArchive.Database.SaveAsync(pending.Tab.NoteId!, pending.Snapshot.Text, pending.Version, force);
                 if (saved.Markdown != pending.Snapshot.Text && pending.Tab.Text == pending.Snapshot.Text)
                 {
@@ -122,8 +129,20 @@ public partial class EditorViewModel
                 }
             }, checkpoint);
 
-            if (wrote) _ = RetryProtectionMaintenanceAsync();
+            if (wrote && CurrentNote?.IsLocalFile != true) _ = RetryProtectionMaintenanceAsync();
             return true;
+        }
+        catch (LocalFileConflictException)
+        {
+            SaveError = Strings.T("LocalFileSaveFailed");
+            return await ResolveLocalConflictAsync(requested) && await FlushAsync(requested);
+        }
+        catch (Exception ex) when (CurrentNote?.IsLocalFile == true)
+        {
+            SaveError = Strings.T("LocalFileSaveFailed");
+            DiagnosticsService.LogError("LocalFile", "Salvataggio file locale non riuscito", ex);
+            if (CurrentNote?.IsDirty == true) saveDeadline.Start();
+            return false;
         }
         catch (Exception ex)
         {
@@ -244,11 +263,10 @@ public partial class EditorViewModel
 
     [RelayCommand]
     public Task OpenAsync() => ArchiveDialogs.ImportAsync();
-    public Task OpenPathAsync(string path) => ArchiveDialogs.ImportAsync([path]);
     public Task OpenOrCreateMarkdownAsync(string target) => OpenTargetAsync(target);
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public Task ExportMarkdownAsync() => CurrentNote?.NoteId is { } id ? ArchiveDialogs.ExportAsync([id]) : Task.CompletedTask;
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public async Task ExportHtmlAsync()
     {
         if (CurrentNote is not { NoteId: not null } tab)
@@ -259,7 +277,7 @@ public partial class EditorViewModel
         await ArchiveDialogs.ExportHtmlAsync(tab.NoteId, file.Path);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public async Task RenameAsync()
     {
         if (CurrentNote?.NoteId is not { } id)
@@ -267,7 +285,7 @@ public partial class EditorViewModel
         await ArchiveDialogs.RenameAsync(id);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public async Task DuplicateDocumentAsync()
     {
         if (CurrentNote?.NoteId is not { } id || !await FlushAsync(true))
@@ -275,7 +293,7 @@ public partial class EditorViewModel
         await ArchiveDialogs.DuplicateAsync(id);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public async Task ToggleStarAsync()
     {
         if (CurrentNote?.NoteId is not { } id)
@@ -289,7 +307,7 @@ public partial class EditorViewModel
             CurrentNote.UpdateArchiveMetadata(note);
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public async Task RestoreHistoryAsync()
     {
         if (CurrentNote is not { NoteId: not null } tab || host is null || !await FlushAsync())
@@ -315,6 +333,13 @@ public partial class EditorViewModel
     {
         if (CurrentNote is not { } tab)
             return;
+        if (tab.FilePath is { } documentPath)
+        {
+            ApplyEdit(tab, (t, s, l) => MarkdownEditing.InsertImage(t, s, l,
+                MarkdownMkII.Core.Preview.LinkResolver.ToMarkdownRelativePath(documentPath, path).Replace(" ", "%20"),
+                Path.GetFileNameWithoutExtension(path)));
+            return;
+        }
         string id;
         try
         {
@@ -332,7 +357,7 @@ public partial class EditorViewModel
         ApplyEdit(tab, (t, s, l) => MarkdownEditing.InsertImage(t, s, l, "attachment://" + id, Path.GetFileNameWithoutExtension(path)));
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public async Task WikiAsync()
     {
         if (CurrentNote is not { } tab)
@@ -358,6 +383,19 @@ public partial class EditorViewModel
             return;
         }
 
+        if (CurrentNote?.FilePath is { } documentPath &&
+            MarkdownMkII.Core.Preview.LinkResolver.TryResolveLocal(path, documentPath) is { } localPath)
+        {
+            if (!DocumentStore.IsMarkdown(localPath))
+            {
+                await LocalFileLauncher.OpenAsync(localPath);
+                return;
+            }
+            await OpenLocalFileAsync(localPath);
+            if (heading is not null && string.Equals(CurrentNote?.FilePath, localPath, StringComparison.OrdinalIgnoreCase))
+                GoToHeading(heading);
+            return;
+        }
         if (path.StartsWith("wiki:", StringComparison.OrdinalIgnoreCase))
             path = Uri.UnescapeDataString(path[5..].TrimStart('/'));
         if (path.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
@@ -405,7 +443,7 @@ public partial class EditorViewModel
         ApplyEdit(tab, (t, s, l) => MarkdownEditing.RenameHeading(t, s, title)?.Result ?? new(t, s, l));
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public async Task ExtractToNoteAsync()
     {
         if (CurrentNote is not { } tab || host is null)
@@ -446,7 +484,7 @@ public partial class EditorViewModel
         catch (Exception ex) { DiagnosticsService.LogError("Editor", "Copia negli appunti non riuscita", ex); }
     }
 
-    private bool HasSavedNote() => CurrentNote?.NoteId is not null;
+    private bool HasArchiveNote() => CurrentNote?.NoteId is not null;
     [RelayCommand]
     public Task NewDailyAsync() => PeriodicAsync(DateTime.Today.ToString("yyyy-MM-dd"), "daily");
     [RelayCommand]

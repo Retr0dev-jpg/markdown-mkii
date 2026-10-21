@@ -7,6 +7,9 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Automation;
 
 namespace MarkdownMkII.Services;
+
+public enum LocalFileChoice { Cancel, Reload, Overwrite }
+
 public static class ArchiveDialogs
 {
     private static FrameworkElement Root => (FrameworkElement)App.MainWindow!.Content;
@@ -42,6 +45,20 @@ public static class ArchiveDialogs
         var dialog = Dialog(title, new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 520 });
         dialog.CloseButtonText = Strings.T("LibraryClose");
         await dialog.ShowAsync();
+    }
+
+    public static async Task<LocalFileChoice> LocalFileChangedAsync(string fileName)
+    {
+        var dialog = Dialog(Strings.T("LocalFileChangedTitle"),
+            new TextBlock { Text = Strings.Format(Strings.DefaultMap, "LocalFileChangedBody", fileName), TextWrapping = TextWrapping.Wrap, MaxWidth = 520 },
+            Strings.T("LocalFileOverwrite"));
+        dialog.SecondaryButtonText = Strings.T("LocalFileReload");
+        return await dialog.ShowAsync() switch
+        {
+            ContentDialogResult.Primary => LocalFileChoice.Overwrite,
+            ContentDialogResult.Secondary => LocalFileChoice.Reload,
+            _ => LocalFileChoice.Cancel
+        };
     }
 
     public static async Task RunAsync(Func<Task> action)

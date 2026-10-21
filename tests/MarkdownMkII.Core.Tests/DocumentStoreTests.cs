@@ -34,4 +34,29 @@ public class DocumentStoreTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task SavingWithLoadedProfileKeepsBomAndCrlfBytes()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "mkii-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "local.md");
+            byte[] original = [0xEF, 0xBB, 0xBF, .. "# Titolo\r\n\r\nàèì\r\n"u8];
+            await File.WriteAllBytesAsync(path, original);
+            var store = new DocumentStore();
+            var loaded = await store.LoadAsync(path);
+            Assert.Equal("# Titolo\n\nàèì\n", loaded.Text);
+
+            await store.SaveAsync(path, loaded.Text, loaded.Profile);
+
+            Assert.Equal(original, await File.ReadAllBytesAsync(path));
+            Assert.Single(Directory.GetFiles(dir));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 }
