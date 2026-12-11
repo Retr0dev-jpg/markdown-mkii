@@ -111,8 +111,6 @@ public sealed partial class MainWindow : Window
         BackToEditorButton.Visibility = pageType == typeof(EditorPage) || Editor.CurrentNote is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    public void SelectStartPage() => ShowEmptyWorkspace();
-
     public void FocusNoteSearch()
     {
         if (immersive)
