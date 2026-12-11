@@ -18,8 +18,9 @@ public static partial class PlantUmlParser
         {
             doc = JsonDocument.Parse(json);
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or ArgumentException)
         {
+            // ArgumentException: the text holds invalid UTF-16 (a lone surrogate), which cannot be transcoded.
             return false;
         }
 

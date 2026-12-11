@@ -310,4 +310,10 @@ public class PlantUmlConversionTests
         PlantUmlParser.TryParse(source, out _);
         Assert.True(watch.ElapsedMilliseconds < 1_000, $"{watch.ElapsedMilliseconds} ms");
     }
+
+    [Fact]
+    public void Json_With_Invalid_Utf16_Stays_Code_Without_Throwing()
+    {
+        Assert.False(PlantUmlParser.TryParse("@startjson\n{\"a\": \"\uD800\"}\n@endjson", out _));
+    }
 }
