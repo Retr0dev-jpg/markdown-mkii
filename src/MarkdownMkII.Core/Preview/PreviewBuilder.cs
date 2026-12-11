@@ -611,7 +611,7 @@ public static class PreviewBuilder
     private static string LocalUrl(string path, string? heading)
     {
         // A literal hash in a filename must not become an anchor in the rendered URL.
-        var url = path.Contains('#') && Path.IsPathFullyQualified(path) ? new Uri(path).AbsoluteUri : path;
+        var url = path.Contains('#') && Path.IsPathFullyQualified(path) ? LinkResolver.ToFileUri(path) : path;
         return heading is null ? url : url + "#" + heading;
     }
 

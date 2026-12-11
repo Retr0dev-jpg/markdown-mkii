@@ -96,7 +96,14 @@ public static class LinkResolver
             else
             {
                 var query = url.IndexOf('?');
-                url = Uri.UnescapeDataString(query < 0 ? url : url[..query]);
+                var decoded = Uri.UnescapeDataString(query < 0 ? url : url[..query]);
+                // Preview URLs are decoded paths already: an existing file with the literal name wins over decoding it again.
+                if (decoded != url && Path.IsPathFullyQualified(url) && File.Exists(url))
+                {
+                    return Path.GetFullPath(url);
+                }
+
+                url = decoded;
             }
             var full = LocalPath(url, documentPath);
             return full is not null && File.Exists(full) ? full : null;
@@ -142,6 +149,16 @@ public static class LinkResolver
         {
             return null;
         }
+    }
+
+    /// <summary>File URI whose LocalPath is exactly <paramref name="fullPath"/>: each segment is escaped, '%' and '#' included.</summary>
+    internal static string ToFileUri(string fullPath)
+    {
+        var root = Path.GetPathRoot(fullPath) ?? string.Empty;
+        var segments = fullPath[root.Length..].Split('\\', '/').Select(Uri.EscapeDataString);
+        // C:\ becomes file:///C:, \\host\share becomes file://host/share.
+        var prefix = root.StartsWith(@"\\", StringComparison.Ordinal) ? "file:" : "file:///";
+        return prefix + root.Replace('\\', '/').TrimEnd('/') + "/" + string.Join('/', segments);
     }
 
     public static string EncodeHtml(string value)

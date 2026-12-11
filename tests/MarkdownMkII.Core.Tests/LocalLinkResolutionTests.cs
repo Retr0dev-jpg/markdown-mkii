@@ -55,6 +55,32 @@ public sealed class LocalLinkResolutionTests : IDisposable
         Assert.Equal(Path.Combine(root, "pic.png"), LinkResolver.TryResolveLocal("/" + Path.GetRelativePath(Path.GetPathRoot(root)!, root).Replace('\\', '/') + "/pic.png", Document));
     }
 
+    [Fact]
+    public void Literal_Percent_In_A_File_Name_Is_Decoded_Exactly_Once_From_Source_To_Renderer()
+    {
+        var image = Path.Combine(root, "report%20final.png");
+        File.WriteAllText(image, "png");
+
+        var url = SingleLink(PreviewBuilder.Build("![r](report%2520final.png)", Document)).Url;
+
+        Assert.Equal(image, url);
+        Assert.Equal(image, LinkResolver.TryResolveLocal(url, Document));
+    }
+
+    [Fact]
+    public void File_Uri_For_A_Hash_Name_Keeps_Literal_Percent_Escapes()
+    {
+        var note = Path.Combine(root, "a%41#b.md");
+        File.WriteAllText(note, "# B");
+
+        var url = SingleLink(PreviewBuilder.Build("[x](a%2541%23b.md#b)", Document)).Url;
+        var (path, heading) = LinkResolver.SplitFragment(url);
+
+        Assert.Equal("b", heading);
+        Assert.Equal(note, new Uri(path).LocalPath);
+        Assert.Equal(note, LinkResolver.TryResolveLocal(url, Document));
+    }
+
     private static LinkInline SingleLink(PreviewDocument preview)
         => Assert.IsType<LinkInline>(Assert.Single(Assert.IsType<ParagraphBlockIr>(Assert.Single(preview.Blocks)).Inlines));
 }
