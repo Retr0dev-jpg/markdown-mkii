@@ -5,6 +5,7 @@ using MkMermaid.Scene;
 
 namespace MarkdownMkII.Core.Tests;
 
+[Collection(RenderCacheCollection.Name)]
 public class DiagramTests
 {
     private static DiagramBlockIr Single(string markdown) =>
