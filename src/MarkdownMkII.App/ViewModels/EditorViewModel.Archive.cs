@@ -331,12 +331,6 @@ public partial class EditorViewModel
         await ArchiveDialogs.ToggleFavoriteAsync(id);
     }
 
-    public void RefreshNoteMetadata(NoteSummary note)
-    {
-        if (CurrentNote?.NoteId == note.Id)
-            CurrentNote.UpdateArchiveMetadata(note);
-    }
-
     [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public async Task RestoreHistoryAsync()
     {

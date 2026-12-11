@@ -238,8 +238,7 @@ public static class ArchiveDialogs
         var next = transform(note);
         await NoteArchive.Database.UpdateMetadataAsync(id, next.Title, next.Favorite, next.Color, next.CategoryId, next.Tags);
         var current = await NoteArchive.Database.SummaryAsync(id);
-        if (current is not null)
-            ((MainWindow)App.MainWindow!).Editor.RefreshNoteMetadata(current);
+        // The editor updates the open note from this summary in its Changed handler.
         if (current is not null) NoteArchive.NotifyChanged(ArchiveChangeKind.Metadata, current);
     }
 
