@@ -626,6 +626,7 @@ public sealed class NoteProtectionTests : IDisposable
 
     [Theory]
     [InlineData(false)]
+    [InlineData(true)]
     public async Task DeletingAProtectedNoteDropsItsCachedKey(bool bulk)
     {
         var db = Database;

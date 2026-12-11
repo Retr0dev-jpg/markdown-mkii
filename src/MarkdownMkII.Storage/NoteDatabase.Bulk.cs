@@ -67,6 +67,7 @@ public sealed partial class NoteDatabase
                                 case BulkAction.Delete:
                                     var assets = PublicAttachmentLinks(db, id);
                                     Execute(db, "DELETE FROM Notes WHERE Id=$id AND Trashed=1; DELETE FROM session.Metadata WHERE Id=$id; DELETE FROM session.Search WHERE Id=$id; DELETE FROM session.Links WHERE NoteId=$id; DELETE FROM session.Tags WHERE NoteId=$id", ("$id", id));
+                                    ForgetNoteKey(id);
                                     RemoveOrphanedAttachments(db, assets);
                                     break;
                                 case BulkAction.Export: throw new InvalidOperationException("Export uses the transfer service.");
