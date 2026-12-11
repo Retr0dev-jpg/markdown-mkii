@@ -19,7 +19,6 @@ public enum MarkdownSpanKind
     Quote,
     ListMarker,
     TablePipe,
-    Html,
     FrontMatter,
     Strikethrough,
     TaskMarker,
