@@ -62,6 +62,7 @@ public sealed partial class NoteBrowser : UserControl
         {
             if (CardMenuButton(args.ItemContainer?.ContentTemplateRoot) is { } button) button.Opacity = 0;
         };
+        NotesList.ContextRequested += OnNotesListContextRequested;
         UpdateSection();
         UpdateFilterState();
         Loaded += OnLoaded;
@@ -438,6 +439,14 @@ public sealed partial class NoteBrowser : UserControl
         var menu = await ContextMenuAsync(note);
         if (!CanRefresh) return;
         if (position is { } p) menu.ShowAt(target, p); else menu.ShowAt(target);
+    }
+    // Shift+F10 and the Menu key start at the focused container, outside the card template.
+    private async void OnNotesListContextRequested(UIElement sender, ContextRequestedEventArgs e)
+    {
+        if (e.OriginalSource is not ListViewItem container || NotesList.ItemFromContainer(container) is not ArchiveNoteCard card) return;
+        e.Handled = true;
+        var menu = await ContextMenuAsync(card.Note);
+        if (CanRefresh) menu.ShowAt(container);
     }
     private async void OnNoteMenu(object sender, RoutedEventArgs e)
     {
