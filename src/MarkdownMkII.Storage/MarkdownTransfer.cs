@@ -334,7 +334,11 @@ public sealed class MarkdownTransfer(NoteDatabase database)
                     target = relative + fragment;
                 }
                 else if (parts[0].StartsWith("note:", StringComparison.OrdinalIgnoreCase) && paths.TryGetValue(parts[0][5..].TrimStart('/'), out var path))
-                    target = Uri.EscapeDataString(Path.GetFileName(path)) + fragment;
+                {
+                    // Wiki embeds stay ![[...]], which other tools read without URL decoding.
+                    var file = Path.GetFileName(path);
+                    target = (link.Wiki && link.Embed && !link.Image ? file : Uri.EscapeDataString(file)) + fragment;
+                }
                 if (target is not null)
                     text = text.Remove(link.Start, link.Length).Insert(link.Start, link.ReplaceWith(target));
             }
