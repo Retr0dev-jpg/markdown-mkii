@@ -562,7 +562,7 @@ public static class PreviewBuilder
     {
         if (ctx.Notes is null) return ResolveUrl(url, ctx);
         url ??= string.Empty;
-        if (url.Length == 0 || LocalPaths.IsNetworkPath(url) || Uri.TryCreate(url, UriKind.Absolute, out _)) return url;
+        if (url.Length == 0 || LocalPaths.IsNetworkPath(url) || LinkResolver.HasScheme(url) || Path.IsPathFullyQualified(url)) return url;
         var (path, _) = LinkResolver.SplitFragment(url);
         var name = Path.GetFileName(Uri.UnescapeDataString(path).Replace('\\', '/'));
         return name.Length == 0 ? url : AttachmentNameScheme + Uri.EscapeDataString(ctx.Notes.CurrentId) + "/" + Uri.EscapeDataString(name);
@@ -572,7 +572,7 @@ public static class PreviewBuilder
     {
         if (ctx.Notes is not null)
         {
-            if (string.IsNullOrWhiteSpace(url) || url.StartsWith('#') || LocalPaths.IsNetworkPath(url) || Uri.TryCreate(url, UriKind.Absolute, out _)) return url ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(url) || url.StartsWith('#') || IsArchiveScheme(url) || LocalPaths.IsNetworkPath(url)) return url ?? string.Empty;
             var (target, fragment) = LinkResolver.SplitFragment(url);
             if (target.EndsWith(".md", StringComparison.OrdinalIgnoreCase)) target = target[..^3];
             return "wiki://" + Uri.EscapeDataString(target) + (fragment is null ? "" : "#" + fragment);
@@ -655,6 +655,14 @@ public static class PreviewBuilder
         var file = path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? path : path + ".md";
         return LinkResolver.LocalPath(file, ctx.DocumentPath) ?? file.Replace('\\', '/');
     }
+
+    // Titles can contain a colon ("Re: Budget"), so an archive link stays unchanged only with a name:// scheme or one of
+    // these opaque schemes; any other target is a note title.
+    private static bool IsArchiveScheme(string url)
+        => LinkResolver.HasScheme(url) && url.AsSpan(url.IndexOf(':')).StartsWith("://", StringComparison.Ordinal) ||
+           OpaqueSchemes.Any(scheme => url.StartsWith(scheme, StringComparison.OrdinalIgnoreCase));
+
+    private static readonly string[] OpaqueSchemes = ["mailto:", "note:", "wiki:", "attachment:", "file:", "data:"];
 
     private static string LocalUrl(string path, string? heading)
     {

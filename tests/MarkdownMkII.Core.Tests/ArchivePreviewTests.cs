@@ -1,0 +1,46 @@
+﻿using MarkdownMkII.Core.Preview;
+
+namespace MarkdownMkII.Core.Tests;
+
+/// <summary>Preview of archive notes: links become wiki:// lookups, relative media become attachments.</summary>
+public class ArchivePreviewTests
+{
+    private static readonly NotePreviewContext Empty = new("n1", new Dictionary<string, EmbeddedNote>());
+
+    [Theory]
+    [InlineData("[[Re: Budget]]", "wiki://Re%3A%20Budget")]
+    [InlineData("[[Re:Budget]]", "wiki://Re%3ABudget")]
+    [InlineData("[[Project: Alpha#Goals]]", "wiki://Project%3A%20Alpha#Goals")]
+    [InlineData("[x](<C:/notes/a.md>)", "wiki://C%3A%2Fnotes%2Fa")]
+    [InlineData("[x](tel:+3912345)", "wiki://tel%3A%2B3912345")]
+    public void Titles_With_A_Colon_Are_Note_Links(string markdown, string expected)
+        => Assert.Equal(expected, SingleLink(PreviewBuilder.Build(markdown, notes: Empty)).Url);
+
+    [Theory]
+    [InlineData("[a](https://example.com/x)")]
+    [InlineData("[a](http://example.com/x)")]
+    [InlineData("[a](mailto:me@example.com)")]
+    [InlineData("[a](note://0123456789abcdef)")]
+    [InlineData("[a](wiki://Other)")]
+    [InlineData("[a](attachment://0123abcd)")]
+    [InlineData("[a](attachment-name://n1/a.png)")]
+    [InlineData("[a](file:///C:/notes/a.pdf)")]
+    [InlineData("[a](data:text/plain;base64,SGk=)")]
+    [InlineData("[a](zotero://select/items/ABC)")]
+    [InlineData("![a](data:image/png;base64,iVBORw0KGgo=)")]
+    public void Known_Schemes_Stay_Unchanged(string markdown)
+    {
+        var expected = markdown[(markdown.IndexOf('(') + 1)..^1];
+        Assert.Equal(expected, SingleLink(PreviewBuilder.Build(markdown, notes: Empty)).Url);
+    }
+
+    [Theory]
+    [InlineData("![a](<C:/pics/a.png>)", "C:/pics/a.png")]
+    [InlineData("![a](https://example.com/a.png)", "https://example.com/a.png")]
+    [InlineData("![a](./img/a%20b.png)", PreviewBuilder.AttachmentNameScheme + "n1/a%20b.png")]
+    public void Media_Keep_Absolute_Urls_And_Map_Relative_Names_To_Attachments(string markdown, string expected)
+        => Assert.Equal(expected, SingleLink(PreviewBuilder.Build(markdown, notes: Empty)).Url);
+
+    private static LinkInline SingleLink(PreviewDocument preview)
+        => Assert.IsType<LinkInline>(Assert.Single(Assert.IsType<ParagraphBlockIr>(Assert.Single(preview.Blocks)).Inlines));
+}

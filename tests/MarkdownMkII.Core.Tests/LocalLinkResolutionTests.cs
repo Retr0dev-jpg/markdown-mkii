@@ -90,7 +90,6 @@ public sealed class LocalLinkResolutionTests : IDisposable
     public void Urls_With_A_Scheme_Pass_Through_Unchanged(string markdown, string expected)
     {
         Assert.Equal(expected, SingleLink(PreviewBuilder.Build(markdown, Document)).Url);
-        Assert.Equal(expected, SingleLink(PreviewBuilder.Build(markdown, notes: new NotePreviewContext("n1", new Dictionary<string, EmbeddedNote>()))).Url);
         Assert.Null(LinkResolver.TryResolveLocal(expected, Document));
     }
 
