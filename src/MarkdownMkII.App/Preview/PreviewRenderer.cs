@@ -42,6 +42,9 @@ public sealed class PreviewRenderer
     private NoteEditorViewModel? renderedNote;
     private string? renderedText;
 
+    /// <summary>Off for a protected note: text copied from the preview would skip the editor's plaintext confirmation.</summary>
+    private bool selectable = true;
+
     /// <summary>
     /// File-system checks of local links and images, run after the render: a refresh follows every typing pause, and
     /// probing on the UI thread stalls the editor on slow disks.
@@ -76,6 +79,7 @@ public sealed class PreviewRenderer
         localDocumentPath = editor?.CurrentNote?.FilePath;
         renderedNote = editor?.CurrentNote;
         renderedText = renderedNote?.Parsed?.Text;
+        selectable = renderedNote?.Metadata?.IsProtected != true;
         var panel = new StackPanel { Spacing = 12 * zoom };
         foreach (var block in document.Blocks)
         {
@@ -209,8 +213,8 @@ public sealed class PreviewRenderer
             },
             HtmlStubIr html => RenderStub(html.Kind, html.Preview),
             FigureBlockIr figure => RenderFigure(figure, editor),
-            MathBlockIr math => MathView.Block(math.Expression, math.Layout, BodySize, palette),
-            DiagramBlockIr diagram => DiagramView.Render(diagram, palette, BodySize * palette.TextScale),
+            MathBlockIr math => MathView.Block(math.Expression, math.Layout, BodySize, palette, selectable),
+            DiagramBlockIr diagram => DiagramView.Render(diagram, palette, BodySize * palette.TextScale, selectable),
             DefinitionListIr definitions => RenderDefinitions(definitions, editor),
             CustomContainerIr container => RenderContainer(container, editor),
             FootnoteBlockIr note => RenderFootnote(note, editor),
@@ -248,7 +252,7 @@ public sealed class PreviewRenderer
 
     private UIElement RenderHeading(HeadingBlockIr heading, EditorViewModel? editor)
     {
-        var block = new RichTextBlock { IsTextSelectionEnabled = true };
+        var block = new RichTextBlock { IsTextSelectionEnabled = selectable };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(block,
             (Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel)Math.Clamp(heading.Level, 1, 9));
         var paragraph = new Paragraph
@@ -266,7 +270,7 @@ public sealed class PreviewRenderer
 
     private UIElement RenderParagraph(ParagraphBlockIr paragraph, EditorViewModel? editor)
     {
-        var block = new RichTextBlock { IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap, FontSize = BodySize };
+        var block = new RichTextBlock { IsTextSelectionEnabled = selectable, TextWrapping = TextWrapping.Wrap, FontSize = BodySize };
         var p = new Paragraph();
         AddInlines(p.Inlines, paragraph.Inlines, editor);
         block.Blocks.Add(p);
@@ -422,7 +426,7 @@ public sealed class PreviewRenderer
         {
             FontFamily = new FontFamily("Cascadia Code"),
             FontSize = BodySize,
-            IsTextSelectionEnabled = true,
+            IsTextSelectionEnabled = selectable,
             TextWrapping = TextWrapping.NoWrap
         };
         var paragraph = new Paragraph();
@@ -475,7 +479,7 @@ public sealed class PreviewRenderer
                         BorderThickness = new Thickness(0, 0, 1, 1),
                         Padding = new Thickness(8, 4, 8, 4)
                     };
-                    var text = new RichTextBlock { IsTextSelectionEnabled = true, FontSize = BodySize };
+                    var text = new RichTextBlock { IsTextSelectionEnabled = selectable, FontSize = BodySize };
                     var p = new Paragraph();
                     if (header)
                     {
@@ -557,7 +561,7 @@ public sealed class PreviewRenderer
 
         if (figure.Caption is { Count: > 0 } caption)
         {
-            var text = new RichTextBlock { Opacity = 0.75, FontSize = BodySize };
+            var text = new RichTextBlock { IsTextSelectionEnabled = selectable, Opacity = 0.75, FontSize = BodySize };
             var p = new Paragraph();
             AddInlines(p.Inlines, caption, editor);
             text.Blocks.Add(p);
@@ -572,7 +576,7 @@ public sealed class PreviewRenderer
         var stack = new StackPanel { Spacing = 8 };
         foreach (var item in list.Items)
         {
-            var term = new RichTextBlock { FontSize = BodySize };
+            var term = new RichTextBlock { IsTextSelectionEnabled = selectable, FontSize = BodySize };
             var p = new Paragraph { FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
             AddInlines(p.Inlines, item.Term, editor);
             term.Blocks.Add(p);

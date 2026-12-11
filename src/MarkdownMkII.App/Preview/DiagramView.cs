@@ -20,7 +20,8 @@ internal static class DiagramView
 {
     private static readonly Lru<(string Source, bool Dark, double FontSize), DiagramScene> Scenes = new(64);
 
-    public static FrameworkElement Render(DiagramBlockIr block, PreviewPalette palette, double fontSize)
+    /// <param name="selectable">Whether the source of a diagram with errors can be selected; off for protected notes.</param>
+    public static FrameworkElement Render(DiagramBlockIr block, PreviewPalette palette, double fontSize, bool selectable)
     {
         var diagram = block.Diagram;
         var scene = diagram.Error is null
@@ -40,7 +41,7 @@ internal static class DiagramView
             }
 
             // error.Message is MkMermaid's English text; the box already shows the localized code and line.
-            return MathView.ErrorBox(Strings.T("DiagramErrorTitle"), detail, block.Source, palette);
+            return MathView.ErrorBox(Strings.T("DiagramErrorTitle"), detail, block.Source, palette, selectable);
         }
 
         var canvas = Draw(scene!);
