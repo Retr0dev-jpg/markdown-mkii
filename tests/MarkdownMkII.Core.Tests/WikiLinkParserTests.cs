@@ -62,6 +62,35 @@ public class WikiLinkParserTests
     }
 
     [Fact]
+    public void SingleClosingBracketEndsTheCandidate()
+        => Assert.Empty(Markdig.Markdown.Parse("the matrix [[1, 2], [3, 4]] is singular", PipelineFactory.Preview).Descendants<WikiLinkInline>());
+
+    [Theory]
+    [InlineData("[[Budget|]]", false)]
+    [InlineData("[[Budget|  ]]", false)]
+    [InlineData("[[Budget#]]", false)]
+    [InlineData("![[Budget|]]", true)]
+    public void BlankAliasOrHeadingFallsBackToTheTarget(string markdown, bool embed)
+    {
+        var wiki = Assert.IsType<WikiLinkInline>(SingleLink(markdown));
+        Assert.Equal("Budget", wiki.Target);
+        Assert.Null(wiki.Heading);
+        Assert.Null(wiki.Alias);
+        Assert.Equal(embed, wiki.IsEmbed);
+        Assert.Equal("Budget.md", wiki.Url);
+        Assert.Equal("Budget", Assert.IsType<Markdig.Syntax.Inlines.LiteralInline>(wiki.FirstChild).Content.ToString());
+    }
+
+    [Fact]
+    public void EscapedPipeInATableSeparatesTheAlias()
+    {
+        var wiki = Assert.IsType<WikiLinkInline>(SingleLink("| [[Project Plan\\|Plan]] | done |\n|---|---|\n"));
+        Assert.Equal("Project Plan", wiki.Target);
+        Assert.Equal("Plan", wiki.Alias);
+        Assert.Equal("Project Plan.md", wiki.Url);
+    }
+
+    [Fact]
     public void ExportedEmbedsHaveNoTitleAndOnlyImagesBecomeImages()
     {
         var picture = DocumentParser.ToHtml("![[pic.png]]");
