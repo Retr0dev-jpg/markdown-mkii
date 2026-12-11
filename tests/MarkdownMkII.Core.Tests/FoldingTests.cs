@@ -86,6 +86,49 @@ public class FoldingTests
     }
 
     [Fact]
+    public void Reveal_Unfolds_The_Section_That_A_Line_Typed_Under_Its_Folded_Heading_Joins()
+    {
+        // Enter at the end of a folded "# A": the fold stays on line 0 and its section now takes in the new line 1.
+        const string text = "# A\n\nline1\nline2\n# B";
+        var outline = TocExtractor.Extract(text);
+        var folded = new HashSet<int> { 0 };
+        Assert.True(HeadingFold.IsLineHidden(outline, folded, 1, text));
+
+        Assert.False(HeadingFold.Reveal(folded, outline, text, 0));
+        Assert.True(HeadingFold.Reveal(folded, outline, text, 1));
+
+        Assert.Empty(folded);
+    }
+
+    [Fact]
+    public void Reveal_Unfolds_Every_Fold_Around_The_Line_And_Keeps_The_Others()
+    {
+        // Line 3 lies in "# A", "## A1" and the fence; "# B" is folded below it.
+        const string text = "# A\n## A1\n```\ncode\n```\n# B\nb\n";
+        var outline = TocExtractor.Extract(text);
+        var folded = new HashSet<int> { 0, 1, 2, 5 };
+
+        Assert.True(HeadingFold.Reveal(folded, outline, text, 3));
+
+        Assert.Equal([5], folded);
+        Assert.False(HeadingFold.IsLineHidden(outline, folded, 3, text));
+    }
+
+    [Fact]
+    public void Reveal_Leaves_Folds_That_Show_The_Line()
+    {
+        // A folded Setext heading hides its body, not its underline; a heading line is never hidden by its own fold.
+        const string text = "A\n===\nbody\n# B\nb\n";
+        var outline = TocExtractor.Extract(text);
+        var folded = new HashSet<int> { 0, 3 };
+
+        Assert.False(HeadingFold.Reveal(folded, outline, text, 1));
+        Assert.False(HeadingFold.Reveal(folded, outline, text, 3));
+
+        Assert.Equal([0, 3], folded.Order());
+    }
+
+    [Fact]
     public void Trailing_Blank_Lines_Do_Not_Make_A_List_Item_Foldable()
     {
         Assert.Empty(ListFold.Ranges("- a\n\nText"));

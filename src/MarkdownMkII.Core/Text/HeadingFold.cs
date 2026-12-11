@@ -191,6 +191,42 @@ public static class HeadingFold
         => FoldedRanges(text is null ? null : new LineMap(text), outline, foldedStarts)
             .Any(range => line > range.StartLine && line <= range.EndLine);
 
+    /// <summary>
+    /// Unfolds every heading, code fence and list item fold that hides <paramref name="line"/>; false when none does.
+    /// </summary>
+    public static bool Reveal(ISet<int> foldedStarts, IReadOnlyList<OutlineNode> outline, string text, int line)
+    {
+        if (foldedStarts.Count == 0)
+        {
+            return false;
+        }
+
+        var hiding = new List<int>();
+        foreach (var node in outline ?? [])
+        {
+            if (HasBody(node) && foldedStarts.Contains(node.SourceLine) && line > node.TitleEndLine && line <= node.SourceEndLine)
+            {
+                hiding.Add(node.SourceLine);
+            }
+        }
+
+        var map = new LineMap(text ?? string.Empty);
+        foreach (var range in FenceFold.Ranges(map).Concat(ListFold.Ranges(map)))
+        {
+            if (foldedStarts.Contains(range.StartLine) && line > range.StartLine && line <= range.EndLine)
+            {
+                hiding.Add(range.StartLine);
+            }
+        }
+
+        foreach (var start in hiding)
+        {
+            foldedStarts.Remove(start);
+        }
+
+        return hiding.Count > 0;
+    }
+
     /// <summary>Marks every line of <paramref name="text"/> that a fold hides.</summary>
     public static bool[] HiddenLines(
         string text,

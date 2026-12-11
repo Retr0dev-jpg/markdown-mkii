@@ -13,6 +13,9 @@ namespace MarkdownMkII.Views;
 
 public sealed partial class EditorPage
 {
+    // The text whose selection was last checked against the folds: only an edit since then unfolds around the caret.
+    private string? foldsCheckedText;
+
     private void ApplyHighlight()
     {
         if (ViewModel.CurrentNote is null)
@@ -39,6 +42,14 @@ public sealed partial class EditorPage
             if (ViewModel.CurrentNote.FoldedHeadings.Count > 0 && ViewModel.CurrentNote.Parsed?.Text != ViewModel.CurrentNote.Text)
             {
                 ViewModel.CurrentNote.Reparse();
+            }
+
+            // Text typed or inserted inside a fold would be hidden as it appears: an edit unfolds the folds around the caret.
+            if (!ReferenceEquals(foldsCheckedText, ViewModel.CurrentNote.Text))
+            {
+                foldsCheckedText = ViewModel.CurrentNote.Text;
+                var (start, length) = GetSelection();
+                if (EditorPageRules.RevealSelection(ViewModel.CurrentNote, start, length)) BindOutline();
             }
 
             // This pass also covers any highlight scheduled until now.
@@ -132,10 +143,8 @@ public sealed partial class EditorPage
             {
                 parseTimer.Stop(); parseTimer.Start(); return;
             }
-            // The last parse still holds unless the text or an embedded note changed since, or it was made in Editor
-            // mode without the preview; a reparse rebinds the outline.
-            var reparse = tab.Parsed?.Text != tab.Text || !tab.HasPreview || !SameEmbeds(previous, tab.NoteResources);
-            if (reparse) tab.Reparse();
+            var parsed = tab.Parsed;
+            if (EditorPageRules.NeedsReparse(tab, previous)) tab.Reparse();
             var offset = PreviewScroller.VerticalOffset;
             if (tab.DiffMode)
             {
@@ -193,7 +202,8 @@ public sealed partial class EditorPage
             }
 
             previewShownFor = tab;
-            if (!reparse) BindOutline();
+            // A new parse rebinds the outline through Outline; a reused one raises nothing.
+            if (ReferenceEquals(parsed, tab.Parsed)) BindOutline();
             TagsLine.Text = tab.Metadata?.Tags.Count > 0
                 ? string.Join("  ", tab.Metadata.Tags.Select(tag => "#" + tag))
                 : string.Empty;
@@ -234,11 +244,6 @@ public sealed partial class EditorPage
             }
         }
     }
-
-    private static bool SameEmbeds(NotePreviewContext? before, NotePreviewContext? after)
-        => ReferenceEquals(before, after) || before is not null && after is not null && before.CurrentId == after.CurrentId &&
-           before.Embedded.Count == after.Embedded.Count &&
-           before.Embedded.All(pair => after.Embedded.TryGetValue(pair.Key, out var note) && note == pair.Value);
 
     private Func<int, bool> gutterHidden = static _ => false;
     private int gutterHint;

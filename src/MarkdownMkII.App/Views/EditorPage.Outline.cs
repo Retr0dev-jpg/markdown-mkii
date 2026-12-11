@@ -2,7 +2,6 @@
 using MarkdownMkII.Preview;
 using MarkdownMkII.Services;
 using MarkdownMkII.Services.Localization;
-using MarkdownMkII.ViewModels;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -16,7 +15,8 @@ public sealed partial class EditorPage
 {
     private void OnOutlineClick(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is not OutlineRow row || ViewModel.CurrentNote is not { } tab || CurrentHeadingLine(tab, row) is not { } line)
+        if (e.ClickedItem is not OutlineRow row || ViewModel.CurrentNote is not { } tab
+            || EditorPageRules.CurrentHeadingLine(tab, row.Line, row.Id) is not { } line)
         {
             return;
         }
@@ -31,17 +31,6 @@ public sealed partial class EditorPage
 
         SetSelection(tab.Metrics.Lines.OffsetOfLine(line), 0);
         FocusEditor();
-    }
-
-    /// <summary>
-    /// The row's heading line in the current text. The list comes from the last parse, which can predate the
-    /// latest keystrokes (always so without Live preview): then the same heading is looked up in a fresh parse.
-    /// </summary>
-    private static int? CurrentHeadingLine(NoteEditorViewModel tab, OutlineRow row)
-    {
-        if (tab.Parsed?.Text == tab.Text) return row.Line;
-        tab.Reparse();
-        return tab.Outline.Where(node => node.Id == row.Id).MinBy(node => Math.Abs(node.SourceLine - row.Line))?.SourceLine;
     }
 
     private async void OnOutgoingClick(object sender, ItemClickEventArgs e)
@@ -101,8 +90,8 @@ public sealed partial class EditorPage
             return;
         }
 
-        HeadingFold.Prune(tab.FoldedHeadings, tab.Outline, tab.Text);
-        var visible = HeadingFold.Visible(tab.Outline, tab.FoldedHeadings);
+        var folds = EditorPageRules.OutlineFolds(tab);
+        var visible = HeadingFold.Visible(tab.Outline, folds);
         var filter = OutlineFilterBox?.Text?.Trim() ?? string.Empty;
         if (filter.Length > 0)
         {
@@ -117,7 +106,7 @@ public sealed partial class EditorPage
                 node.Title,
                 node.Id,
                 node.SourceLine,
-                tab.FoldedHeadings.Contains(node.SourceLine),
+                folds.Contains(node.SourceLine),
                 HeadingFold.HasBody(node)))
             .ToList();
         RebuildHeadingRail();
@@ -223,7 +212,7 @@ public sealed partial class EditorPage
             current = VisualTreeHelper.GetParent(current);
         }
 
-        if (row is null || ViewModel.CurrentNote is not { } tab || CurrentHeadingLine(tab, row) is not { } line)
+        if (row is null || ViewModel.CurrentNote is not { } tab || EditorPageRules.CurrentHeadingLine(tab, row.Line, row.Id) is not { } line)
         {
             return;
         }
