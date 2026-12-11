@@ -235,12 +235,6 @@ public static partial class MarkdownEditing
         return new EditResult(rebuilt.ToString(), 0, 0);
     }
 
-    private static bool InCodeSpan(string line, int column)
-        => CodeSpan().Matches(line).Any(span => column >= span.Index && column < span.Index + span.Length);
-
-    [System.Text.RegularExpressions.GeneratedRegex(@"(`+).*?\1", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
-    private static partial System.Text.RegularExpressions.Regex CodeSpan();
-
     public static EditResult StripFrontMatter(string text)
     {
         text ??= string.Empty;

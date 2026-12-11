@@ -197,7 +197,6 @@ public static partial class MarkdownEditing
     /// <summary>Runs of <paramref name="marker"/> that can open or close emphasis: not escaped, not in code, not between spaces.</summary>
     private static IEnumerable<(int Start, int Length)> EmphasisRuns(string value, char marker)
     {
-        var code = CodeSpan().Matches(value);
         for (var i = 0; i < value.Length;)
         {
             if (value[i] != marker)
@@ -214,7 +213,7 @@ public static partial class MarkdownEditing
 
             var start = i;
             var flanking = end < value.Length && !char.IsWhiteSpace(value[end]) || start > 0 && !char.IsWhiteSpace(value[start - 1]);
-            var inCode = code.Any(span => start >= span.Index && start < span.Index + span.Length);
+            var inCode = InCodeSpan(value, start);
             if (flanking && !inCode && (start == 0 || value[start - 1] != '\\'))
             {
                 yield return (start, end - start);

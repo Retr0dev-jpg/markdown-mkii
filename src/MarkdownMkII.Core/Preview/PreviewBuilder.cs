@@ -9,7 +9,6 @@ using Markdig.Extensions.Yaml;
 using Markdig.Renderers.Html;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
-using MarkdownMkII.Core.Highlight;
 using MarkdownMkII.Core.Markdown;
 using MarkdownMkII.Core.Services;
 using MarkdownMkII.Core.Text;
@@ -28,6 +27,12 @@ public static class PreviewBuilder
     public const int MaxTableRows = 50;
     public const int MaxTableColumns = 20;
 
+    // Typing rebuilds the preview several times a second and each local link probes the disk, a network round trip for a
+    // document on a share. Results are reused for a few seconds, which is also how long a new or deleted file can go
+    // unnoticed. Archive notes never use it: their targets come from possibly protected text.
+    private static readonly ExpiringCache<(string Kind, string? Document, string Folders, string Target), string?> LocalLinks =
+        new(TimeSpan.FromSeconds(3), 4096);
+
     public static PreviewDocument Build(string markdown, string? documentPath = null, IEnumerable<string>? vaultFolders = null, NotePreviewContext? notes = null)
     {
         markdown ??= string.Empty;
@@ -37,7 +42,7 @@ public static class PreviewBuilder
 
     public static PreviewDocument Build(MarkdownDocument document, string markdown, string? documentPath = null, IEnumerable<string>? vaultFolders = null, NotePreviewContext? notes = null)
     {
-        var ctx = BuildContext.Create(markdown, documentPath, vaultFolders, notes);
+        var ctx = BuildContext.Create(document, markdown, documentPath, vaultFolders, notes);
         var blocks = new List<PreviewBlock>();
         IReadOnlyDictionary<string, string> frontMatter = new Dictionary<string, string>();
         string? frontMatterRaw = null;
@@ -48,7 +53,7 @@ public static class PreviewBuilder
             {
                 frontMatterRaw = yaml.Lines.ToString();
                 FrontMatter.TryParse(frontMatterRaw, out frontMatter);
-                blocks.Add(new FrontMatterIr(frontMatter, frontMatterRaw ?? string.Empty, Line(block), EndLine(block, ctx)));
+                blocks.Add(new FrontMatterIr(frontMatter, frontMatterRaw, Line(block), EndLine(block, ctx)));
                 continue;
             }
 
@@ -62,32 +67,74 @@ public static class PreviewBuilder
         return new PreviewDocument(blocks, frontMatter, frontMatterRaw);
     }
 
+    /// <param name="DocumentPath">Local mode: the file being converted, which embeds and relative links resolve against.</param>
+    /// <param name="NoteId">Archive mode: the note being converted, which self-embeds and relative media belong to.</param>
     private readonly record struct BuildContext(
         LineMap Lines,
         string? DocumentPath,
         IReadOnlyList<string>? Folders,
-        Dictionary<string, string> Snapshots,
+        BuildState State,
         IReadOnlySet<string> Expanding,
-        int Depth, NotePreviewContext? Notes = null)
+        int Depth, NotePreviewContext? Notes = null, string? NoteId = null)
     {
         public const int MaxEmbedDepth = 4;
+        public const int MaxEmbeds = 32;
 
-        public static BuildContext Create(string text, string? documentPath, IEnumerable<string>? folders, NotePreviewContext? notes = null)
+        public static BuildContext Create(MarkdownDocument syntax, string text, string? documentPath, IEnumerable<string>? folders, NotePreviewContext? notes = null)
         {
-            var snapshots = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var lines = new LineMap(text);
+            var state = new BuildState(syntax, text, lines);
+            // The document being previewed is already expanding: embedding it in itself is a cycle.
+            var expanding = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (!string.IsNullOrEmpty(documentPath))
             {
                 documentPath = DocumentKey(documentPath);
-                snapshots[documentPath] = text;
+                state.Snapshots[documentPath] = text;
+                expanding.Add(documentPath);
+            }
+
+            if (notes is not null)
+            {
+                expanding.Add(notes.CurrentId);
             }
 
             return new BuildContext(
-                new LineMap(text),
+                lines,
                 documentPath,
                 folders as IReadOnlyList<string> ?? folders?.ToList(),
-                snapshots,
-                new HashSet<string>(string.IsNullOrEmpty(documentPath) ? [] : [documentPath], StringComparer.OrdinalIgnoreCase),
-                0, notes);
+                state,
+                expanding,
+                0, notes, notes?.CurrentId);
+        }
+    }
+
+    /// <summary>State shared by a build and its nested embeds.</summary>
+    private sealed class BuildState(MarkdownDocument rootSyntax, string rootText, LineMap rootLines)
+    {
+        private readonly Dictionary<string, (LineMap Lines, IReadOnlyList<OutlineNode> Nodes)> outlines = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Text of the previewed document, unsaved changes included.</summary>
+        public string RootText => rootText;
+
+        /// <summary>Full text of each local document read so far, keyed by full path.</summary>
+        public Dictionary<string, string> Snapshots { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Embeds the note may still expand, repeated and nested ones included.</summary>
+        public int EmbedsLeft { get; set; } = BuildContext.MaxEmbeds;
+
+        /// <summary>Headings of a document, found once per build; the previewed document reuses its syntax tree.</summary>
+        public (LineMap Lines, IReadOnlyList<OutlineNode> Nodes) Outline(string document, string markdown)
+        {
+            if (!outlines.TryGetValue(document, out var outline))
+            {
+                var root = ReferenceEquals(markdown, rootText);
+                var lines = root ? rootLines : new LineMap(markdown);
+                var syntax = root ? rootSyntax : Markdig.Markdown.Parse(markdown, PipelineFactory.Preview);
+                outline = (lines, TocExtractor.Extract(syntax, lines.LineCount, lines));
+                outlines[document] = outline;
+            }
+
+            return outline;
         }
     }
 
@@ -97,7 +144,7 @@ public static class PreviewBuilder
         {
             HeadingBlock heading => new HeadingBlockIr(
                 heading.Level,
-                heading.TryGetAttributes()?.Id ?? Slug(heading),
+                heading.TryGetAttributes()?.Id ?? string.Empty,
                 ConvertInlines(heading.Inline, ctx),
                 ctx.Lines.LineOfOffset(heading.Span.Start),
                 EndLine(heading, ctx)),
@@ -115,7 +162,6 @@ public static class PreviewBuilder
             CodeBlock code => ConvertFence(null, code.Lines.ToString(), Line(code), EndLine(code, ctx)),
             Table table => ConvertTable(table, ctx),
             ThematicBreakBlock rule => new ThematicBreakIr(Line(rule), EndLine(rule, ctx)),
-            HtmlBlock html => new HtmlStubIr("html", Truncate(html.Lines.ToString(), 200), Line(html), EndLine(html, ctx)),
             Figure figure => new FigureBlockIr(
                 ConvertChildren(figure, ctx),
                 figure.OfType<FigureCaption>().Select(c => ConvertInlines(c.Inline, ctx)).FirstOrDefault(),
@@ -223,25 +269,21 @@ public static class PreviewBuilder
         foreach (var row in table.OfType<TableRow>())
         {
             totalRows++;
-            var cells = row.OfType<TableCell>()
-                .Select(cell => (IReadOnlyList<PreviewInline>)cell.Descendants<ParagraphBlock>()
-                    .SelectMany((paragraph, index) => (index == 0 ? Array.Empty<PreviewInline>() : [new LineBreakInline(true)]).Concat(ConvertInlines(paragraph.Inline, ctx)))
-                    .ToList())
-                .Take(MaxTableColumns)
-                .ToList();
-            totalColumns = Math.Max(totalColumns, row.OfType<TableCell>().Count());
-
-            if (row.IsHeader && header.Count == 0)
+            totalColumns = Math.Max(totalColumns, row.Count);
+            var isHeader = row.IsHeader && header.Count == 0;
+            // Rows that are not shown are only counted: their links, embeds and formulas are never resolved.
+            if (!isHeader && ++bodyRows > MaxTableRows)
             {
-                header.Add(cells);
                 continue;
             }
 
-            bodyRows++;
-            if (rows.Count < MaxTableRows)
-            {
-                rows.Add(cells);
-            }
+            var cells = row.OfType<TableCell>()
+                .Take(MaxTableColumns)
+                .Select(cell => (IReadOnlyList<PreviewInline>)cell.Descendants<ParagraphBlock>()
+                    .SelectMany((paragraph, index) => (index == 0 ? Array.Empty<PreviewInline>() : [new LineBreakInline(true)]).Concat(ConvertInlines(paragraph.Inline, ctx)))
+                    .ToList())
+                .ToList();
+            (isHeader ? header : rows).Add(cells);
         }
 
         var truncated = bodyRows > MaxTableRows || totalColumns > MaxTableColumns;
@@ -259,8 +301,7 @@ public static class PreviewBuilder
             return new DiagramBlockIr(source, language, RenderCache.Diagram(source), start, end);
         }
 
-        var tokens = CodeTokenizer.Tokenize(code, language);
-        return new CodeBlockIr(language, code, tokens, start, end);
+        return new CodeBlockIr(language, code, RenderCache.Code(code, language), start, end);
     }
 
     private static MathBlockIr ConvertMath(string expression, int start, int end) =>
@@ -325,15 +366,11 @@ public static class PreviewBuilder
                     var (path, _) = LinkResolver.SplitFragment(link.Url ?? string.Empty);
                     if (WikiIndex.IsMediaTarget(path))
                     {
-                        var media = WikiIndex.Resolve(path, ctx.DocumentPath, ctx.Folders) ?? ResolveMediaUrl(link.Url, ctx);
+                        var media = ResolveMediaEmbed(path, link.Url, ctx);
                         yield return new LinkInline(media, null, WikiIndex.IsImageTarget(path), ConvertInlines(link, ctx));
                         yield break;
                     }
-                    yield return BuildEmbed(
-                        DocumentStore.IsMarkdown(path) ? path[..^Path.GetExtension(path).Length] : path,
-                        wiki.Heading,
-                        ResolveUrl(link.Url, ctx),
-                        ctx);
+                    yield return BuildEmbed(path, wiki.Heading, ResolveUrl(link.Url, ctx), ctx);
                     yield break;
                 }
 
@@ -345,9 +382,6 @@ public static class PreviewBuilder
                 yield break;
             case HtmlEntityInline entity:
                 yield return new TextInline(entity.Transcoded.ToString());
-                yield break;
-            case HtmlInline html:
-                yield return new HtmlInlineStub(html.Tag);
                 yield break;
             case MdMathInline math:
                 var expression = math.Content.ToString();
@@ -428,12 +462,12 @@ public static class PreviewBuilder
             }
             else if (WikiIndex.IsMediaTarget(hit.Target))
             {
-                var media = WikiIndex.Resolve(hit.Target, ctx.DocumentPath, ctx.Folders) ?? ResolveMediaUrl(hit.Target, ctx);
+                var media = ResolveMediaEmbed(hit.Target, hit.Target, ctx);
                 yield return new LinkInline(media, hit.Label, hit.IsEmbed && WikiIndex.IsImageTarget(hit.Target), [new TextInline(hit.Label)]);
             }
             else if (hit.IsEmbed)
             {
-                yield return BuildEmbed(hit.Target, hit.Heading, url, ctx);
+                yield return BuildEmbed(hit.Target.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? hit.Target : hit.Target + ".md", hit.Heading, url, ctx);
             }
             else
             {
@@ -453,7 +487,8 @@ public static class PreviewBuilder
         return (emphasis.DelimiterChar, emphasis.DelimiterCount) switch
         {
             ('*', 2) or ('_', 2) => new StrongInline(children),
-            ('*', 1) or ('_', 1) => new EmphasisInline(children),
+            // ""Title"" is a citation, which the export renders as <cite>.
+            ('*', 1) or ('_', 1) or ('"', 2) => new EmphasisInline(children),
             ('~', 2) => new StrikethroughInline(children),
             ('~', 1) => new SubscriptInline(children),
             ('^', _) => new SuperscriptInline(children),
@@ -463,85 +498,128 @@ public static class PreviewBuilder
         };
     }
 
+    /// <param name="target">The embedded path as linked, for example Note.md or notes.txt; empty for the current note.</param>
     private static WikiEmbedInline BuildEmbed(string target, string? heading, string url, BuildContext ctx)
     {
+        var path = (target ?? string.Empty).Trim();
+        target = path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? path[..^3] : path;
+        if (ctx.Depth >= BuildContext.MaxEmbedDepth || ctx.State.EmbedsLeft <= 0)
+        {
+            return new WikiEmbedInline(target, heading, url, [], true);
+        }
+
+        // The cycle key is the document, or the document and section: a section may embed a sibling section, but
+        // nothing may embed a document or a section that is already being expanded.
+        string key, markdown, title, embedUrl, missingUrl;
+        string? documentPath = null, noteId = null;
         if (ctx.Notes is not null)
         {
-            var note = ctx.Notes.Resolve(target.Length == 0 ? ctx.Notes.CurrentId : target);
-            if (note is null || ctx.Depth >= BuildContext.MaxEmbedDepth || ctx.Expanding.Contains(note.Id) ||
-                !string.IsNullOrEmpty(heading) && !WikiIndex.ContainsHeading(note.Markdown, heading))
-                return new WikiEmbedInline(target, heading, url, [], true);
-            var body = string.IsNullOrEmpty(heading) ? note.Markdown : WikiIndex.ExtractHeadingSection(note.Markdown, heading);
-            var noteContext = new BuildContext(new LineMap(body), null, null, ctx.Snapshots,
-                new HashSet<string>(ctx.Expanding) { note.Id }, ctx.Depth + 1, ctx.Notes);
-            var ast = Markdig.Markdown.Parse(body, PipelineFactory.Preview);
-            var noteBlocks = ast.Where(b => b is not YamlFrontMatterBlock).Select(b => ConvertBlock(b, noteContext)).OfType<PreviewBlock>().ToArray();
-            return new WikiEmbedInline(note.Title, heading, "note://" + note.Id, noteBlocks, false);
-        }
-        target = (target ?? string.Empty).Trim();
-        var resolved = target.Length == 0
-            ? ctx.DocumentPath
-            : WikiIndex.Resolve(target, ctx.DocumentPath, ctx.Folders);
-        if (string.IsNullOrEmpty(resolved))
-        {
-            return new WikiEmbedInline(target, heading, url, [], true);
-        }
-
-        resolved = DocumentKey(resolved);
-        if (ctx.Depth >= BuildContext.MaxEmbedDepth ||
-            (ctx.Expanding.Contains(resolved) && string.IsNullOrEmpty(heading)))
-        {
-            return new WikiEmbedInline(target, heading, resolved, [], true);
-        }
-
-        string markdown;
-        try
-        {
-            if (!ctx.Snapshots.TryGetValue(resolved, out markdown!))
+            var note = ctx.Notes.Resolve(path.Length == 0 ? ctx.NoteId ?? ctx.Notes.CurrentId : path);
+            if (note is null)
             {
-                var info = new FileInfo(resolved);
-                if (!info.Exists || info.Length > 200_000)
-                    return new WikiEmbedInline(target, heading, resolved, [], true);
-                markdown = File.ReadAllText(resolved);
-                ctx.Snapshots[resolved] = markdown;
+                return new WikiEmbedInline(target, heading, url, [], true);
             }
+
+            // The current note embeds its own sections from the text being edited, like a local file.
+            markdown = note.Id == ctx.Notes.CurrentId ? ctx.State.RootText : note.Markdown;
+            (key, noteId, title, embedUrl, missingUrl) = (note.Id, note.Id, note.Title, "note://" + note.Id, url);
         }
-        catch (IOException)
+        else
         {
-            return new WikiEmbedInline(target, heading, url, [], true);
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return new WikiEmbedInline(target, heading, url, [], true);
+            var resolved = path.Length == 0 ? ctx.DocumentPath : CachedLocal("embed", path, ctx, () => ResolveLocalDocument(path, ctx));
+            if (string.IsNullOrEmpty(resolved))
+            {
+                return new WikiEmbedInline(target, heading, url, [], true);
+            }
+
+            documentPath = key = embedUrl = missingUrl = DocumentKey(resolved);
+            title = target;
+            if ((string.IsNullOrEmpty(heading) && ctx.Expanding.Contains(key)) || !TryReadSnapshot(ctx.State.Snapshots, key, out markdown))
+            {
+                return new WikiEmbedInline(target, heading, key, [], true);
+            }
         }
 
         if (!string.IsNullOrEmpty(heading))
         {
-            if (!WikiIndex.ContainsHeading(markdown, heading))
-                return new WikiEmbedInline(target, heading, resolved, [], true);
-            markdown = WikiIndex.ExtractHeadingSection(markdown, heading);
-        }
-
-        var expanding = new HashSet<string>(ctx.Expanding, StringComparer.OrdinalIgnoreCase) { resolved };
-        // Source maps describe the extracted fragment; shared snapshots always retain full documents.
-        var nested = new BuildContext(new LineMap(markdown), resolved, ctx.Folders, ctx.Snapshots, expanding, ctx.Depth + 1);
-        var document = Markdig.Markdown.Parse(markdown, PipelineFactory.Preview);
-        var blocks = new List<PreviewBlock>();
-        foreach (var block in document)
-        {
-            if (block is YamlFrontMatterBlock)
+            if (FindSection(ctx.State, key, markdown, heading) is not { } section)
             {
-                continue;
+                return new WikiEmbedInline(target, heading, missingUrl, [], true);
             }
 
-            var converted = ConvertBlock(block, nested);
-            if (converted is not null)
+            markdown = section.Text;
+            key += "#" + section.Key;
+        }
+
+        if (ctx.Expanding.Contains(key))
+        {
+            return new WikiEmbedInline(target, heading, missingUrl, [], true);
+        }
+
+        ctx.State.EmbedsLeft--;
+        var expanding = new HashSet<string>(ctx.Expanding, StringComparer.OrdinalIgnoreCase) { key };
+        // Source maps describe the extracted fragment; shared snapshots always retain full documents.
+        var nested = new BuildContext(new LineMap(markdown), documentPath, documentPath is null ? null : ctx.Folders, ctx.State, expanding, ctx.Depth + 1, ctx.Notes, noteId);
+        var blocks = new List<PreviewBlock>();
+        foreach (var block in Markdig.Markdown.Parse(markdown, PipelineFactory.Preview))
+        {
+            if (block is not YamlFrontMatterBlock && ConvertBlock(block, nested) is { } converted)
             {
                 blocks.Add(converted);
             }
         }
 
-        return new WikiEmbedInline(target, heading, resolved, blocks, false);
+        return new WikiEmbedInline(title, heading, embedUrl, blocks, false);
+    }
+
+    /// <summary>
+    /// Text and key (unique within the document) of a section, or null when the document has no such heading or block.
+    /// Block references need no parse; headings come from the document's outline, found once per build.
+    /// </summary>
+    private static (string Text, string Key)? FindSection(BuildState state, string document, string markdown, string heading)
+    {
+        heading = heading.Trim();
+        if (heading.StartsWith('^'))
+        {
+            return WikiIndex.ContainsHeading(markdown, heading) ? (WikiIndex.ExtractHeadingSection(markdown, heading), heading.ToLowerInvariant()) : null;
+        }
+
+        var (lines, nodes) = state.Outline(document, markdown);
+        var node = nodes.FirstOrDefault(candidate => MatchesHeading(candidate, heading));
+        return node is null
+            ? null
+            : (lines.Text[lines.OffsetOfLine(node.SourceLine)..lines.OffsetOfLine(node.SourceEndLine + 1)], "L" + node.SourceLine);
+    }
+
+    // Same matching as WikiIndex.ExtractHeadingSection: title, id or anchor, ignoring case.
+    private static bool MatchesHeading(OutlineNode node, string heading)
+        => string.Equals(node.Title, heading, StringComparison.OrdinalIgnoreCase) ||
+           string.Equals(node.Id, heading, StringComparison.OrdinalIgnoreCase) ||
+           string.Equals(MarkdownEditing.HeadingAnchor(node.Title), MarkdownEditing.HeadingAnchor(heading), StringComparison.OrdinalIgnoreCase);
+
+    private static bool TryReadSnapshot(Dictionary<string, string> snapshots, string path, out string markdown)
+    {
+        if (snapshots.TryGetValue(path, out markdown!))
+        {
+            return true;
+        }
+
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length > 200_000)
+            {
+                return false;
+            }
+
+            markdown = File.ReadAllText(path);
+            snapshots[path] = markdown;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static string DocumentKey(string path)
@@ -560,86 +638,133 @@ public static class PreviewBuilder
         }
     }
 
+    // A media embed resolves against the document and vault folders; a network target is never probed.
+    private static string ResolveMediaEmbed(string target, string? url, BuildContext ctx)
+    {
+        string? Resolve() => LocalPaths.IsNetworkPath(target) ? null : WikiIndex.Resolve(target, ctx.DocumentPath, ctx.Folders);
+        return (ctx.Notes is null ? CachedLocal("media", target, ctx, Resolve) : Resolve()) ?? ResolveMediaUrl(url, ctx);
+    }
+
+    private static string? CachedLocal(string kind, string target, BuildContext ctx, Func<string?> resolve)
+        => LocalLinks.GetOrAdd((kind, ctx.DocumentPath, ctx.Folders is { Count: > 0 } folders ? string.Join('|', folders) : string.Empty, target), _ => resolve());
+
     // Archive notes have no folder: a relative image can only name an attachment, never another note.
     private static string ResolveMediaUrl(string? url, BuildContext ctx)
     {
         if (ctx.Notes is null) return ResolveUrl(url, ctx);
         url ??= string.Empty;
-        if (url.Length == 0 || Uri.TryCreate(url, UriKind.Absolute, out _)) return url;
+        if (url.Length == 0 || LocalPaths.IsNetworkPath(url) || LinkResolver.HasScheme(url) || Path.IsPathFullyQualified(url)) return url;
         var (path, _) = LinkResolver.SplitFragment(url);
         var name = Path.GetFileName(Uri.UnescapeDataString(path).Replace('\\', '/'));
-        return name.Length == 0 ? url : AttachmentNameScheme + Uri.EscapeDataString(ctx.Notes.CurrentId) + "/" + Uri.EscapeDataString(name);
+        return name.Length == 0 ? url : AttachmentNameScheme + Uri.EscapeDataString(ctx.NoteId ?? ctx.Notes.CurrentId) + "/" + Uri.EscapeDataString(name);
     }
 
     private static string ResolveUrl(string? url, BuildContext ctx)
     {
         if (ctx.Notes is not null)
         {
-            if (string.IsNullOrWhiteSpace(url) || url.StartsWith('#') || Uri.TryCreate(url, UriKind.Absolute, out _)) return url ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(url) || url.StartsWith('#') || IsArchiveScheme(url) || LocalPaths.IsNetworkPath(url)) return url ?? string.Empty;
             var (target, fragment) = LinkResolver.SplitFragment(url);
             if (target.EndsWith(".md", StringComparison.OrdinalIgnoreCase)) target = target[..^3];
             return "wiki://" + Uri.EscapeDataString(target) + (fragment is null ? "" : "#" + fragment);
         }
 
         url ??= string.Empty;
-        if (url.Length == 0 || url.StartsWith('#') || IsHttpOrMail(url))
+        // URLs with a scheme (http:, mailto:, file:, data:, ...) and network targets stay as written: the renderer
+        // decides what to do with them, and a network target is treated like a remote resource.
+        if (url.Length == 0 || url.StartsWith('#') || LinkResolver.HasScheme(url) || LocalPaths.IsNetworkPath(url))
         {
             return url;
         }
 
+        return CachedLocal("url", url, ctx, () => ResolveLocalUrl(url, ctx))!;
+    }
+
+    private static string ResolveLocalUrl(string url, BuildContext ctx)
+    {
         var (path, heading) = LinkResolver.SplitFragment(url);
         var query = path.IndexOf('?');
         path = Uri.UnescapeDataString(query < 0 ? path : path[..query]);
+        var full = LinkResolver.LocalPath(path, ctx.DocumentPath);
         if (DocumentStore.IsMarkdown(path) || !Path.HasExtension(path))
         {
-            var target = path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? path[..^3] : path;
-            var resolved = WikiIndex.ResolveOrFallback(target.Replace('\\', '/'), ctx.DocumentPath, ctx.Folders);
+            var resolved = ResolveLocalDocument(path, ctx)
+                ?? (full is not null && Directory.Exists(full) ? full : null)
+                ?? MissingDocumentPath(path, full, ctx);
             return LocalUrl(resolved, heading);
         }
 
-        if (string.IsNullOrWhiteSpace(ctx.DocumentPath))
+        return full is not null ? LocalUrl(full, heading) : heading is null ? path : path + "#" + heading;
+    }
+
+    /// <summary>
+    /// Existing file a local link or embed names, or null. The file as written wins (LICENSE, notes.txt); a .md or
+    /// extensionless target then resolves as a note, and <c>[[notes.txt]]</c>, which the wikilink parser turns into
+    /// notes.txt.md, finally falls back to the file it names.
+    /// </summary>
+    private static string? ResolveLocalDocument(string path, BuildContext ctx)
+    {
+        if (path.Length == 0 || LocalPaths.IsNetworkPath(path))
         {
-            return heading is null ? path : path + "#" + heading;
+            return null;
         }
 
-        try
+        if (LinkResolver.LocalPath(path, ctx.DocumentPath) is { } full && File.Exists(full))
         {
-            var root = Path.GetDirectoryName(ctx.DocumentPath);
-            if (string.IsNullOrEmpty(root))
+            return full;
+        }
+
+        var markdownFile = path.EndsWith(".md", StringComparison.OrdinalIgnoreCase);
+        if (!markdownFile && Path.HasExtension(path))
+        {
+            return null;
+        }
+
+        var stem = markdownFile ? path[..^3] : path;
+        if (stem.StartsWith('/') || stem.StartsWith('\\'))
+        {
+            // Root-relative: anchored to the document's drive, never to the process's current drive.
+            if (LinkResolver.LocalPath(stem, ctx.DocumentPath) is not { } anchored)
             {
-                return url;
+                return null;
             }
 
-            var combined = Path.GetFullPath(Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar)));
-            return LocalUrl(combined, heading);
+            stem = anchored;
         }
-        catch (Exception)
+
+        if (stem.Length > 0 && WikiIndex.Resolve(stem.Replace('\\', '/'), ctx.DocumentPath, ctx.Folders) is { } note)
         {
-            return url;
+            return note;
         }
+
+        return markdownFile && LinkResolver.LocalPath(stem, ctx.DocumentPath) is { } literal && File.Exists(literal) ? literal : null;
     }
+
+    // Where a missing document would be: a .md or extensionless target is a note, other Markdown files keep their name.
+    private static string MissingDocumentPath(string path, string? full, BuildContext ctx)
+    {
+        if (!path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) && Path.HasExtension(path))
+        {
+            return full ?? path;
+        }
+
+        var file = path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? path : path + ".md";
+        return LinkResolver.LocalPath(file, ctx.DocumentPath) ?? file.Replace('\\', '/');
+    }
+
+    // Titles can contain a colon ("Re: Budget"), so an archive link stays unchanged only with a name:// scheme or one of
+    // these opaque schemes; any other target is a note title.
+    private static bool IsArchiveScheme(string url)
+        => (LinkResolver.HasScheme(url) && url.AsSpan(url.IndexOf(':')).StartsWith("://", StringComparison.Ordinal)) ||
+           OpaqueSchemes.Any(scheme => url.StartsWith(scheme, StringComparison.OrdinalIgnoreCase));
+
+    private static readonly string[] OpaqueSchemes = ["mailto:", "note:", "wiki:", "attachment:", "file:", "data:"];
 
     private static string LocalUrl(string path, string? heading)
     {
         // A literal hash in a filename must not become an anchor in the rendered URL.
-        var url = path.Contains('#') && Path.IsPathFullyQualified(path) ? new Uri(path).AbsoluteUri : path;
+        var url = path.Contains('#') && Path.IsPathFullyQualified(path) ? LinkResolver.ToFileUri(path) : path;
         return heading is null ? url : url + "#" + heading;
-    }
-
-    private static bool IsHttpOrMail(string url)
-        => url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
-           url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
-           url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase) ||
-           url.StartsWith("file:", StringComparison.OrdinalIgnoreCase);
-
-    private static string Slug(HeadingBlock heading)
-    {
-        var text = heading.Inline?.FirstChild is LiteralInline literal
-            ? literal.Content.ToString()
-            : heading.ToString() ?? "heading";
-        var chars = text.Trim().ToLowerInvariant().Select(ch =>
-            char.IsLetterOrDigit(ch) ? ch : ch is ' ' or '-' ? '-' : '\0').Where(ch => ch != '\0');
-        return new string(chars.ToArray()).Trim('-');
     }
 
     private static int Line(MarkdownObject obj) => obj.Line;
@@ -650,7 +775,4 @@ public static class PreviewBuilder
         foreach (var child in block.Descendants<Block>()) end = Math.Max(end, child.Span.End);
         return Math.Max(block.Line, ctx.Lines.LineOfOffset(end));
     }
-
-    private static string Truncate(string value, int max)
-        => value.Length <= max ? value : value[..max] + "…";
 }
