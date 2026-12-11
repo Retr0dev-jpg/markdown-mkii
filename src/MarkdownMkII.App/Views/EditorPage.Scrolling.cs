@@ -372,7 +372,11 @@ public sealed partial class EditorPage
             CurrentLineHighlight.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             if (typewriter && caretMoved && editorScroller.ViewportHeight > 0)
             {
-                var delta = top - (editorScroller.ViewportHeight * 0.42);
+                // Center the caret's own row: the first row of a long wrapped line can be screens above it.
+                var selection = EditorBox.Document.Selection;
+                var caret = selection.Options.HasFlag(SelectionOptions.StartActive) ? selection.StartPosition : selection.EndPosition;
+                EditorBox.Document.GetRange(caret, caret).GetRect(PointOptions.Transform, out var caretRect, out _);
+                var delta = EditorBox.Padding.Top + caretRect.Y - editorScroller.VerticalOffset - editorScroller.ViewportHeight * 0.42;
                 if (Math.Abs(delta) > 8)
                 {
                     anchorHeld = false;
