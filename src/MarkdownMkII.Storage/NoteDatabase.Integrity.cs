@@ -90,40 +90,52 @@ public sealed partial class NoteDatabase
         if (value is not null) hash.AppendData(value);
     }
 
-    /// <summary>Seals protected changes, commits, then mirrors the new generation outside the file.</summary>
-    private void Commit(SqliteConnection db, SqliteTransaction tx, byte[]? master = null)
+    /// <summary>
+    /// Seals protected changes, commits, then mirrors the new generation outside the file. Credential
+    /// changes pass <paramref name="seal"/> false: they touch no fingerprinted record, so any queued row
+    /// comes from outside the app and must stay queued for the next unlock to report, even while locked.
+    /// </summary>
+    private void Commit(SqliteConnection db, SqliteTransaction tx, bool seal = true)
     {
         pendingAnchor = null;
-        SealIntegrity(db, master);
+        if (seal) SealIntegrity(db);
         tx.Commit();
         PublishAnchor();
     }
 
     // While locked the app cannot change protected records, so queued rows come from outside the app:
     // they stay unsealed and the next unlock reports them.
-    private void SealIntegrity(SqliteConnection db, byte[]? master)
+    private void SealIntegrity(SqliteConnection db)
     {
         if (Scalar(db, "SELECT 1 FROM IntegrityPending LIMIT 1") is null) return;
-        if ((master ?? masterKey) is not { } key) return;
+        if (masterKey is not { } key) return;
         if (IntegrityReport is not null) throw new ArchiveIntegrityException();
         Reseal(db, key, accept: false);
     }
 
     /// <summary>
     /// Signs the current digests under the next generation. When accepting, the digests are rebuilt from
-    /// all records instead of the queued ones and the generation also moves past the anchor.
+    /// all records instead of the queued ones and the generation also moves past the anchor; otherwise a
+    /// file older than the anchor is refused, so the anchor never moves back.
     /// </summary>
     private void Reseal(SqliteConnection db, byte[] master, bool accept)
     {
         var key = IntegrityKey(db, master, accept);
         try
         {
+            var generation = StoredGeneration(db);
+            var anchor = ReadAnchor(key);
             if (accept)
+            {
                 Execute(db, $"DELETE FROM IntegrityPending; DELETE FROM Integrity; INSERT INTO Integrity(Kind,Id,Digest) SELECT Kind,Id,Digest FROM ({LeafRows});");
+                if (anchor is { } stored) generation = Math.Max(generation, stored.Generation);
+            }
             else
+            {
+                if (AnchorAhead(anchor, generation, Scalar(db, "SELECT IntegritySeal FROM Protection WHERE Id=1") as byte[]))
+                    throw new ArchiveIntegrityException();
                 Execute(db, RefreshQueued);
-            var generation = Convert.ToInt64(Scalar(db, "SELECT IntegrityGeneration FROM Protection WHERE Id=1"));
-            if (accept && ReadAnchor(key) is { } anchor) generation = Math.Max(generation, anchor.Generation);
+            }
             generation++;
             var seal = ComputeSeal(db, key, generation);
             Execute(db, "UPDATE Protection SET IntegrityGeneration=$generation,IntegritySeal=$seal WHERE Id=1",
@@ -156,13 +168,16 @@ public sealed partial class NoteDatabase
         finally { CryptographicOperations.ZeroMemory(key); }
     }
 
+    // Columns edited outside the app may hold any type; a value that is not an integer can match no seal.
+    private static long StoredGeneration(SqliteConnection db) => Scalar(db, "SELECT IntegrityGeneration FROM Protection WHERE Id=1") is long value ? value : -1;
+
     private string VerifierContext(SqliteConnection db)
         => Context("vault", Scalar(db, "SELECT IntegrityKey FROM Protection WHERE Id=1") is byte[] ? "verify:sealed" : "verify");
 
-    private bool VerifierMatches(SqliteConnection db, byte[] key, bool sealedOnly = false)
+    private bool VerifierMatches(SqliteConnection db, byte[] key, params string[] kinds)
     {
-        var verifier = (byte[])Scalar(db, "SELECT Verifier FROM Protection WHERE Id=1")!;
-        foreach (var kind in sealedOnly ? new[] { "verify:sealed" } : ["verify:sealed", "verify"])
+        if (Scalar(db, "SELECT Verifier FROM Protection WHERE Id=1") is not byte[] verifier) return false;
+        foreach (var kind in kinds)
         {
             if (TryUnwrap(key, verifier, Context("vault", kind)) is not { } value) continue;
             try { return Encoding.UTF8.GetString(value) == archiveId; }
@@ -181,7 +196,7 @@ public sealed partial class NoteDatabase
         {
             AppendField(hmac, Encoding.UTF8.GetBytes(r.GetString(0)));
             AppendField(hmac, Encoding.UTF8.GetBytes(r.GetString(1)));
-            AppendField(hmac, (byte[])r[2]);
+            AppendField(hmac, r[2] as byte[]);
         }
         return hmac.GetHashAndReset();
     }
@@ -199,7 +214,9 @@ public sealed partial class NoteDatabase
         Execute(db, "DELETE FROM IntegrityPending");
         if (Scalar(db, "SELECT IntegrityKey FROM Protection WHERE Id=1") is not byte[] wrapped)
         {
-            if (VerifierMatches(db, master, sealedOnly: true)) { IntegrityReport = new(false, true, []); return; }
+            // Sealing replaces the pre-seal verifier, which only the master key can produce, and leaves an
+            // anchor: without both proofs of a never-sealed archive the seal was stripped.
+            if (!VerifierMatches(db, master, "verify") || AnchorStored()) { IntegrityReport = new(false, true, []); return; }
             using (var tx = db.BeginTransaction())
             {
                 Reseal(db, master, accept: true);
@@ -212,7 +229,7 @@ public sealed partial class NoteDatabase
         if (TryUnwrap(master, wrapped, Context("vault", "integrity")) is not { } key) { IntegrityReport = new(false, true, []); return; }
         try
         {
-            var generation = Convert.ToInt64(Scalar(db, "SELECT IntegrityGeneration FROM Protection WHERE Id=1"));
+            var generation = StoredGeneration(db);
             if (Scalar(db, "SELECT IntegritySeal FROM Protection WHERE Id=1") is not byte[] seal
                 || !CryptographicOperations.FixedTimeEquals(seal, ComputeSeal(db, key, generation)))
             {
@@ -222,8 +239,8 @@ public sealed partial class NoteDatabase
 
             var changed = ChangedNotes(db);
             var anchor = ReadAnchor(key);
-            var rolledBack = anchor is { } stored && (stored.Generation > generation
-                || stored.Generation == generation && !CryptographicOperations.FixedTimeEquals(stored.Seal, seal));
+            // An anchor this key cannot authenticate was made under another seal key: the file is not the last sealed state.
+            var rolledBack = AnchorAhead(anchor, generation, seal) || anchor is null && AnchorStored();
             if (rolledBack || changed.Count > 0) { IntegrityReport = new(rolledBack, false, changed); return; }
             // A newer file than the anchor means the anchor write was missed after a commit.
             if (anchor is null || anchor.Value.Generation < generation)
@@ -294,7 +311,19 @@ public sealed partial class NoteDatabase
         return hmac.GetHashAndReset();
     }
 
-    // An unreadable or forged anchor counts as missing: it can only be removed, never faked forward.
+    // The file is older than the last state this device sealed, or a different state of the same generation.
+    private static bool AnchorAhead((long Generation, byte[] Seal)? anchor, long generation, byte[]? seal)
+        => anchor is { } stored && (stored.Generation > generation
+            || stored.Generation == generation && (seal is null || !CryptographicOperations.FixedTimeEquals(stored.Seal, seal)));
+
+    // Any stored value, even one that does not authenticate, proves that this device sealed the archive.
+    private bool AnchorStored()
+    {
+        try { return Anchor?.Load(archiveId) is not null; }
+        catch (Exception) { return false; }
+    }
+
+    // An unreadable or forged anchor reads as missing: it can only be removed, never faked forward.
     private (long Generation, byte[] Seal)? ReadAnchor(byte[] key)
     {
         byte[]? value;

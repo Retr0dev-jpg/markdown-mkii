@@ -51,10 +51,11 @@ public sealed partial class NoteDatabase
         try { return TryUnwrap(derived, (byte[])r[2], Context("vault", "password")); }
         finally { CryptographicOperations.ZeroMemory(derived); }
     }
+    // A truncated blob or an unknown format byte is as unreadable as a wrong key, not a reason to fail.
     private static byte[]? TryUnwrap(byte[] key, byte[] value, string context)
     {
         try { return NoteCipher.Decrypt(key, value, context); }
-        catch (AuthenticationTagMismatchException) { return null; }
+        catch (CryptographicException) { return null; }
     }
     public async Task<bool> TryUnlockAsync(string password)
     {
@@ -133,14 +134,18 @@ public sealed partial class NoteDatabase
                     if (!Same(prepared.PreviousPasswordKey, Scalar(db, "SELECT PasswordKey FROM Protection WHERE Id=1") as byte[]) ||
                         !Same(prepared.PreviousRecoveryKey, Scalar(db, "SELECT RecoveryKey FROM Protection WHERE Id=1") as byte[]))
                         throw new InvalidOperationException("Credentials changed during preparation.");
-                    // Every change rotates the master key, so wrappers made before it open nothing current.
+                    // Every change rotates the master key, so wrappers made before it no longer open this file.
                     master = RekeyNotes(db, prepared.MasterKey);
-                    Execute(db, "UPDATE Protection SET Salt=$salt,Iterations=$iterations,PasswordKey=$password,Verifier=$verifier,Maintenance=1 WHERE Id=1",
-                        ("$salt", prepared.Salt), ("$iterations", NoteCipher.Iterations),
-                        ("$password", NoteCipher.Encrypt(prepared.DerivedPasswordKey, master, Context("vault", "password"))),
-                        ("$verifier", NoteCipher.EncryptText(master, archiveId, VerifierContext(db))));
-                    StoreRecoveryWrappers(db, master, prepared.RecoverySecret);
-                    Commit(db, tx, master);
+                    try
+                    {
+                        Execute(db, "UPDATE Protection SET Salt=$salt,Iterations=$iterations,PasswordKey=$password,Verifier=$verifier,Maintenance=1 WHERE Id=1",
+                            ("$salt", prepared.Salt), ("$iterations", NoteCipher.Iterations),
+                            ("$password", NoteCipher.Encrypt(prepared.DerivedPasswordKey, master, Context("vault", "password"))),
+                            ("$verifier", NoteCipher.EncryptText(master, archiveId, VerifierContext(db))));
+                        StoreRecoveryWrappers(db, master, prepared.RecoverySecret);
+                        Commit(db, tx, seal: false);
+                    }
+                    catch { CryptographicOperations.ZeroMemory(master); throw; }
                 }
                 IsProtectionConfigured = true;
                 prepared.Dispose();

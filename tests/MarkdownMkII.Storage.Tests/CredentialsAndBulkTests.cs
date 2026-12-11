@@ -118,6 +118,38 @@ public sealed class CredentialsAndBulkTests : IDisposable
         Assert.NotNull(newAccepted);
     }
 
+    [Fact]
+    public async Task CommittedRenewalUnlocksCleanAndLeavesNoOldWrapperInTheFile()
+    {
+        var db = Database;
+        var original = await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Private", "body");
+        using (var renewal = await db.PrepareCredentialsAsync(CredentialChange.RenewRecovery, Password))
+            await db.CommitCredentialsAsync(renewal!);
+        Assert.Null(db.IntegrityReport);
+
+        SqliteConnection.ClearAllPools();
+        var copyPath = Path.Combine(root, "copy.db");
+        File.Copy(db.FilePath, copyPath);
+        var copy = new NoteDatabase(copyPath);
+        Assert.Null(await copy.PrepareCredentialsAsync(CredentialChange.Recover, original, Replacement));
+        Assert.True(await copy.TryUnlockAsync(Password));
+        Assert.Null(copy.IntegrityReport);
+        Assert.Equal("body", (await copy.GetAsync(note.Summary.Id))!.Markdown);
+    }
+
+    [Fact]
+    public async Task RecoveryCodePastedWithLineBreaksOrTypographicDashesIsAccepted()
+    {
+        var db = Database;
+        var code = await db.ConfigureProtectionAsync(Password);
+        var pasted = " " + code.Replace('-', '–').Insert(17, "\r\n").Insert(30, " \t").ToLowerInvariant() + "\n";
+        using (var accepted = await db.PrepareCredentialsAsync(CredentialChange.Recover, pasted, Replacement))
+            Assert.NotNull(accepted);
+        Assert.Null(await db.PrepareCredentialsAsync(CredentialChange.Recover, code[..^1], Replacement));
+        Assert.Null(await db.PrepareCredentialsAsync(CredentialChange.Recover, code + "0", Replacement));
+    }
+
     private sealed class InlineProgress(Action<BulkProgress> report) : IProgress<BulkProgress>
     {
         public void Report(BulkProgress value) => report(value);
