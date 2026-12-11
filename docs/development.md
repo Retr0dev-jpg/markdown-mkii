@@ -70,7 +70,7 @@ The script requires PowerShell 7 (`pwsh`). With `-AppBuild MSIX` or `-AppBuild U
 
 ## Continuous integration
 
-- `.github/workflows/core-tests.yml` (Verification) runs the tests on Linux and `verify.ps1 -IncludeApp` on Windows, on pushes to `main` and `cursor/**` and on every pull request. Other branches are checked once a pull request is open.
+- `.github/workflows/core-tests.yml` (Verification) runs the tests on Linux and `verify.ps1 -IncludeApp` on Windows, on pushes to `main` and `cursor/**` and on every pull request. Other branches are checked once a pull request is open. For pull requests it also builds what the release ships: the self-contained ReadyToRun publish and the x64 + ARM64 Store bundle.
 - `.github/workflows/release.yml` publishes a versioned release, marked **Latest**, on every push to `main` that changes more than documentation (`*.md`, `docs/`, `LICENSE`), with the installer and the portable zip (see [Versioning](#versioning) and [Installer and updates](#installer-and-updates)). It first runs the Verification checks on the same commit and publishes nothing if they fail. A manual run (**Run workflow**) releases only from `main`. Release runs wait for each other, so releases are published in push order; while one runs, only the newest waiting push is kept.
 - Actions are pinned to commit SHAs, which Dependabot (`.github/dependabot.yml`) updates. Only the release job gets a token with write access, and no checkout keeps the token in `.git/config`.
 

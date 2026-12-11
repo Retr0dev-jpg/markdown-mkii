@@ -43,3 +43,32 @@ jobs:
       - name: Verify application and tests
         shell: pwsh
         run: ./scripts/verify.ps1 -IncludeApp -Configuration Release
+
+  # The release builds for pull requests: the self-contained ReadyToRun publish and the x64 + ARM64 Store bundle.
+  # On main the release workflow builds them itself before it publishes anything.
+  release-build:
+    if: github.event_name == 'pull_request'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
+        with:
+          global-json-file: global.json
+      - name: Fetch MkTeX and MkMermaid
+        shell: pwsh
+        run: ./scripts/fetch-libraries.ps1
+      - name: Publish the app as the release does
+        shell: pwsh
+        run: |
+          $publish = Join-Path $env:GITHUB_WORKSPACE "artifacts/publish"
+          dotnet publish src/MarkdownMkII.App --nologo -c Release `
+            -p:PublishProfile=win-x64 `
+            -p:WindowsPackageType=None `
+            -p:WindowsAppSDKSelfContained=true `
+            -p:PublishDir="$publish/"
+          if ($LASTEXITCODE -ne 0) { throw "Publish failed" }
+      - name: Build the Store bundle
+        shell: pwsh
+        run: ./scripts/build-store.ps1 -VersionPatch 1 -OutputDir artifacts/store-ci
