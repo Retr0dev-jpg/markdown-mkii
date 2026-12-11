@@ -101,6 +101,7 @@ public sealed partial class EditorPage
         anchorHeld = false;
         rewrapTimer?.Stop();
         minimapTimer?.Stop();
+        findTimer?.Stop();
         scrollSync.Reset();
     }
 

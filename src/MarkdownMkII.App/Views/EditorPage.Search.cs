@@ -38,21 +38,29 @@ public sealed partial class EditorPage
         UpdateFindCount();
     }
 
+    /// <summary>Applies a new query or option; the highlight pass also counts the matches.</summary>
     private void UpdateFindCount()
     {
         // Clearing an unloaded page empties the find box: that must not erase the note's query.
         if (isApplyingText || !IsLoaded) return;
         if (ViewModel.CurrentNote is { } tab) tab.FindQuery = FindBox.Text;
-        if (ViewModel.CurrentNote is null || string.IsNullOrEmpty(FindBox.Text))
-        {
-            FindCount.Text = string.Empty;
-            ApplyHighlight();
-            return;
-        }
-
-        var count = FindReplace.FindAll(ViewModel.CurrentNote.Text, FindBox.Text, CurrentFindOptions()).Count;
-        FindCount.Text = Strings.Format(Strings.DefaultMap, "FindCount", count);
+        else FindCount.Text = string.Empty;
         ApplyHighlight();
+    }
+
+    private void OnFindQueryChanged()
+    {
+        // Loading a note restores its own query; typing searches once the query settles.
+        if (ViewModel.CurrentNote?.FindQuery == FindBox.Text) return;
+        if (findTimer is null)
+        {
+            findTimer = DispatcherQueue.CreateTimer();
+            findTimer.IsRepeating = false;
+            findTimer.Interval = TimeSpan.FromMilliseconds(150);
+            findTimer.Tick += (_, _) => UpdateFindCount();
+        }
+        findTimer.Stop();
+        findTimer.Start();
     }
 
     private void OnFindPrevious(object sender, RoutedEventArgs e) => FindPrevious();
@@ -74,8 +82,6 @@ public sealed partial class EditorPage
         {
             SetSelection(found.Start, found.Length);
         }
-
-        UpdateFindCount();
     }
 
     private void FindNext()
@@ -92,8 +98,6 @@ public sealed partial class EditorPage
         {
             SetSelection(found.Start, found.Length);
         }
-
-        UpdateFindCount();
     }
 
     private void OnReplace(object sender, RoutedEventArgs e)
@@ -124,7 +128,6 @@ public sealed partial class EditorPage
         ViewModel.CurrentNote.ApplyEdit(edit);
         if (FindInSelectionBox.IsChecked == true) findRangeLength += edit.SelectionLength - length;
         ApplyText(edit.Text, edit.SelectionStart, edit.SelectionLength);
-        UpdateFindCount();
     }
 
     private void OnReplaceAll(object sender, RoutedEventArgs e)
@@ -140,7 +143,6 @@ public sealed partial class EditorPage
         ViewModel.CurrentNote.ApplyEdit(new EditResult(text, 0, 0));
         if (FindInSelectionBox.IsChecked == true) findRangeLength += text.Length - original.Length;
         ApplyText(text, 0, 0);
-        UpdateFindCount();
     }
 
     private void OnFindClose(object sender, RoutedEventArgs e)

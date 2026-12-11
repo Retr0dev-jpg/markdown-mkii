@@ -35,6 +35,7 @@ public sealed partial class EditorPage : Page, IEditorHost
     private readonly DispatcherQueueTimer chromeHideTimer;
     private string? minimapText;
     private DispatcherQueueTimer? minimapTimer;
+    private DispatcherQueueTimer? findTimer;
     private Microsoft.UI.Xaml.Media.FontFamily? minimapFont;
     private double minimapHeight;
     private double minimapWidth;
@@ -113,7 +114,7 @@ public sealed partial class EditorPage : Page, IEditorHost
         ApplyEditorSettings();
         ApplyPreviewZoom();
         EditorBox.ActualThemeChanged += (_, _) => { ApplyHighlight(); minimapText = null; RebuildMinimap(); };
-        FindBox.TextChanged += (_, _) => UpdateFindCount();
+        FindBox.TextChanged += (_, _) => OnFindQueryChanged();
         MatchCaseBox.Click += (_, _) => UpdateFindCount();
         WholeWordBox.Click += (_, _) => UpdateFindCount();
         RegexBox.Click += (_, _) => UpdateFindCount();
@@ -370,7 +371,6 @@ public sealed partial class EditorPage : Page, IEditorHost
 
         FindBox.Focus(FocusState.Programmatic);
         UpdateFindCount();
-        ApplyHighlight();
     }
 
     private void OnSettingsChanged(object? sender, SettingsChangedEventArgs e)

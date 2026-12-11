@@ -38,14 +38,17 @@ public sealed partial class EditorPage
                 ViewModel.CurrentNote.Text,
                 ViewModel.CurrentNote.Outline,
                 ViewModel.CurrentNote.FoldedHeadings);
+            // One search serves both the match count and the match highlighting.
+            var matches = FindBar.Visibility == Visibility.Visible && !string.IsNullOrEmpty(FindBox.Text)
+                ? FindReplace.FindAll(ViewModel.CurrentNote.Text, FindBox.Text, CurrentFindOptions())
+                : null;
+            FindCount.Text = matches is null ? string.Empty : Strings.Format(Strings.DefaultMap, "FindCount", matches.Count);
             highlighter.Apply(
                 EditorBox,
                 ViewModel.CurrentNote.Text,
                 MarkdownMkII.Core.DocumentParser.IsLarge(ViewModel.CurrentNote.Text),
                 ViewModel.CurrentNote.Parsed?.Text == ViewModel.CurrentNote.Text ? ViewModel.CurrentNote.Parsed.Syntax : null,
-                FindBar.Visibility == Visibility.Visible && !string.IsNullOrEmpty(FindBox.Text)
-                    ? FindReplace.FindAll(ViewModel.CurrentNote.Text, FindBox.Text, CurrentFindOptions())
-                    : null,
+                matches,
                 hidden);
             gutterHidden = GutterLayout.HiddenOffsets(hidden);
             // Batched formatting (BatchDisplayUpdates) can move rows; place the numbers on the final layout.

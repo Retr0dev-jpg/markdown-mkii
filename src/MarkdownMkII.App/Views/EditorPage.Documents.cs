@@ -54,7 +54,6 @@ public sealed partial class EditorPage
         isApplyingText = true;
         try { LoadCurrentNoteCore(); }
         finally { isApplyingText = false; }
-        UpdateFindCount();
     }
 
     private void LoadCurrentNoteCore()
@@ -89,6 +88,7 @@ public sealed partial class EditorPage
             GraphList.ItemsSource = null;
             GraphHost.Content = null;
             TagsLine.Text = string.Empty;
+            FindCount.Text = string.Empty;
             LineNumbers.Children.Clear();
             UpdateStatus();
             ApplyViewMode(EditorViewMode.Editor);
