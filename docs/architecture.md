@@ -40,7 +40,7 @@ A local document is a `NoteEditorViewModel` with `FilePath` set and no `NoteId` 
 
 ## Import, export, and backup
 
-`MarkdownTransfer` inspects the selected paths, presents candidates, and imports copies into the database. `ImportMetadata` reads YAML without instantiating application types; `ExportMetadata` updates only the managed fields and preserves the rest of the front matter. `MarkdownReference` uses parser spans to rewrite links without touching code samples.
+`MarkdownTransfer` inspects the selected paths, presents candidates, and imports copies into the database. Folder scans (`WorkspaceScanner`) skip hidden and system items, dot folders such as `.git` or `.trash`, and directory links, and go on past a folder that cannot be read. `ImportMetadata` reads YAML without instantiating application types; `ExportMetadata` updates only the managed fields and preserves the rest of the front matter. `MarkdownReference` uses parser spans to rewrite links without touching code samples.
 
 Local resources are copied only when selected; import downloads no remote resource. Document origin and hash prevent the same import from being repeated. Warnings report unresolved links and missing attachments. Export turns IDs into relative paths for the notes included in the collection.
 
