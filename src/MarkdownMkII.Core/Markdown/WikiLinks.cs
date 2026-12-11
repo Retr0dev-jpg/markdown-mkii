@@ -1,5 +1,4 @@
 ﻿using System.Text;
-using System.Text.RegularExpressions;
 using Markdig.Helpers;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
@@ -231,29 +230,23 @@ public static class WikiLinks
         return null;
     }
 
+    /// <summary>The innermost Markdown link or image under the caret; its URL is unescaped and without angle brackets.</summary>
     public static (int Start, int Length, string Url)? MarkdownLinkAt(string text, int caret)
     {
         text ??= string.Empty;
         caret = Math.Clamp(caret, 0, text.Length);
-        try
+        LinkInline? best = null;
+        foreach (var link in Markdig.Markdown.Parse(text, PipelineFactory.Preview).Descendants<LinkInline>())
         {
-            foreach (Match match in Regex.Matches(
-                         text,
-                         @"\[[^\]]*\]\(([^)\s]+)\)",
-                         RegexOptions.None,
-                         TimeSpan.FromMilliseconds(80)))
+            if (link is not WikiLinkInline && !link.IsAutoLink && !string.IsNullOrEmpty(link.Url) &&
+                caret >= link.Span.Start && caret <= link.Span.End + 1 &&
+                (best is null || link.Span.Length < best.Span.Length))
             {
-                if (caret >= match.Index && caret <= match.Index + match.Length)
-                {
-                    return (match.Index, match.Length, match.Groups[1].Value.Trim());
-                }
+                best = link;
             }
         }
-        catch (RegexMatchTimeoutException)
-        {
-        }
 
-        return null;
+        return best is null ? null : (best.Span.Start, best.Span.Length, best.Url!);
     }
 
     public static string ToMarkdownLinks(string text)

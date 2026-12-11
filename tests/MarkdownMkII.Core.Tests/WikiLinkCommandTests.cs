@@ -122,4 +122,16 @@ public class WikiLinkCommandTests
         Assert.NotNull(renamed);
         Assert.EndsWith(links + "\n", renamed.Value.Result.Text);
     }
+
+    [Theory]
+    [InlineData("See [spec](<Project Plan.md>) now", "Project", "Project Plan.md")]
+    [InlineData("See [spec](spec.md \"Spec\") now", "spec.md", "spec.md")]
+    [InlineData("[![logo](logo.png)](Home.md)", "Home.md", "Home.md")]
+    [InlineData("[![logo](logo.png)](Home.md)", "logo.png", "logo.png")]
+    public void MarkdownLinkUnderTheCaretIsFound(string text, string caretAt, string url)
+        => Assert.Equal(url, WikiLinks.MarkdownLinkAt(text, text.IndexOf(caretAt, StringComparison.Ordinal))?.Url);
+
+    [Fact]
+    public void MarkdownLinkInCodeIsNotFollowed()
+        => Assert.Null(WikiLinks.MarkdownLinkAt("Use `[x](a.md)` here", 8));
 }
