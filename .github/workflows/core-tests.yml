@@ -4,6 +4,8 @@ on:
   push:
     branches: [main, "cursor/**"]
   pull_request:
+  # The release workflow runs these checks before publishing.
+  workflow_call:
 
 jobs:
   test:

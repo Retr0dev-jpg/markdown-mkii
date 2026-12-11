@@ -2,14 +2,22 @@ name: Build and Latest Release
 
 on:
   push:
-    branches: [main, master]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
+  # The pull request checks, on the commit being released: nothing is published unless they pass.
+  verify:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/core-tests.yml
+
   release:
+    needs: verify
+    # A manual run from another branch must not become the Latest release that installations update to.
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     steps:
       - name: Checkout
