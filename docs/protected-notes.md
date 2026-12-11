@@ -30,7 +30,7 @@ Every dialog that checks the password or the recovery code (unlock, password cha
 | Password | Not stored; PBKDF2-HMAC-SHA256, 600,000 iterations, a random 32-byte salt |
 | Recovery code | 32 random bytes; the database stores only the master key wrapped with this code |
 
-Every AES-GCM record has a format version, a random 96-bit nonce, and a 128-bit tag. Authenticated data includes the archive, the note, the item type, and, where relevant, the revision or attachment identifier. Changing the password, recovering, and renewing the code replace the master key (see above) and turn off the local Hello enrollment, which had encrypted the previous key.
+Every AES-GCM record has a format version, a random 96-bit nonce, and a 128-bit tag. Authenticated data includes the archive, the note, the item type, and, where relevant, the revision or attachment identifier. The archive identifier lives in the `Protection` row: an archive without that row or identifier (only an edit outside the app does that) does not open, and restore refuses such a backup. Changing the password, recovering, and renewing the code replace the master key (see above) and turn off the local Hello enrollment, which had encrypted the previous key.
 
 The `WindowsHelloProtection` adapter requires a non-exportable RSA key from the **Microsoft Passport Key Storage Provider**, decryption usage, a mandatory authentication policy, and RSA-OAEP-SHA256. Activation proves the full cryptographic path before storing the enrollment. If the provider rejects the algorithm or the policy, activation fails with no fallback to another provider. The `UserConsentVerifier` availability check only decides whether to show the option: it does not unlock data.
 
