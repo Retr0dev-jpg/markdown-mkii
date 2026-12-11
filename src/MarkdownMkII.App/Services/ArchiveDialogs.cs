@@ -78,6 +78,8 @@ public static class ArchiveDialogs
             MinWidth = 280
         };
         var dialog = Dialog(title, box, Strings.T("Ok"));
+        // Enter in the text box confirms.
+        dialog.DefaultButton = ContentDialogButton.Primary;
         dialog.Opened += (_, _) =>
         {
             box.Focus(FocusState.Programmatic);
@@ -280,7 +282,9 @@ public static class ArchiveDialogs
         };
         panel.Children.Add(box);
         panel.Children.Add(name);
-        if (await ShowAsync(Dialog(Strings.T("ArchiveCategory"), panel, Strings.T("Ok"))) != ContentDialogResult.Primary)
+        var dialog = Dialog(Strings.T("ArchiveCategory"), panel, Strings.T("Ok"));
+        dialog.DefaultButton = ContentDialogButton.Primary;
+        if (await ShowAsync(dialog) != ContentDialogResult.Primary)
             return;
         if (note.IsProtected && !string.IsNullOrWhiteSpace(name.Text))
         {
