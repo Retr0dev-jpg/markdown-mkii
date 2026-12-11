@@ -134,14 +134,11 @@ public static partial class MarkdownEditing
         }
 
         var block = text.Substring(selected.Value.SelectionStart, selected.Value.SelectionLength);
-        if (!block.EndsWith('\n'))
-        {
-            block += "\n";
-        }
-
         var insertAt = selected.Value.SelectionStart + selected.Value.SelectionLength;
-        var rebuilt = text[..insertAt] + block + text[insertAt..];
-        return new EditResult(rebuilt, insertAt, block.Length);
+        // The last section of a note often has no final line break: the copy then starts on a new line.
+        var separator = block.EndsWith('\n') || block.EndsWith('\r') ? string.Empty : PreferredNewline(text);
+        var rebuilt = text[..insertAt] + separator + block + text[insertAt..];
+        return new EditResult(rebuilt, insertAt + separator.Length, block.Length);
     }
 
     public static EditResult WrapDetails(string text, int start, int length, string? summary = null)
