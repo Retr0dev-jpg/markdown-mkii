@@ -53,7 +53,8 @@ public sealed partial class CommandPaletteDialog : ContentDialog
         IEnumerable<Group> groups;
         if (string.IsNullOrWhiteSpace(SearchBox.Text))
         {
-            var last = recent.Take(5).ToHashSet();
+            // Ids the palette does not list ("palette" itself, or a removed command) must not take a slot.
+            var last = recent.Where(commands.ContainsKey).Take(5).ToHashSet();
             groups = new[]
             {
                 new Group(Strings.T("CommandRecent"), ids.Where(last.Contains).Select(id => commands[id]).ToArray()),

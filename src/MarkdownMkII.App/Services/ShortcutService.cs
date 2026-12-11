@@ -47,7 +47,9 @@ public static class ShortcutService
         else
             s.Shortcuts.Remove(id);
     });
-    public static async Task ExecuteAsync(PaletteCommand command)
+    /// <param name="remember">Adds the command to the palette's recent list. Shortcuts do not, so that keys such
+    /// as Ctrl+Z or Ctrl+S neither rewrite the settings file nor fill that list.</param>
+    public static async Task ExecuteAsync(PaletteCommand command, bool remember = true)
     {
         if (!command.Command.CanExecute(null))
             return;
@@ -57,12 +59,23 @@ public static class ShortcutService
                 await asyncCommand.ExecuteAsync(null);
             else
                 command.Command.Execute(null);
-            await SettingsService.Instance.UpdateStateAsync(s => s.RecentCommands = new[] { command.Id }.Concat(s.RecentCommands).Distinct().Take(20).ToList());
+            if (remember && SettingsService.Instance.Current.RecentCommands.FirstOrDefault() != command.Id)
+                await SettingsService.Instance.UpdateStateAsync(s => s.RecentCommands = new[] { command.Id }.Concat(s.RecentCommands).Distinct().Take(20).ToList());
+        }
+        catch (OperationCanceledException)
+        {
         }
         catch (Exception ex)
         {
             DiagnosticsService.LogError("Command", command.Id, ex);
-            await ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"), ErrorMessages.Text(ex));
+            try
+            {
+                await ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"), ErrorMessages.Text(ex));
+            }
+            catch (Exception dialogError)
+            {
+                DiagnosticsService.LogError("Command", "Error message could not be shown", dialogError);
+            }
         }
     }
 
@@ -78,7 +91,7 @@ public static class ShortcutService
         var command = EditorPalette.Commands(vm).FirstOrDefault(c => (editorFocus || c.IsGlobal) && CommandGesture.TryParse(c.Shortcut, out var bound) && Interop.KeyboardText.ForCurrentLayout(bound) == gesture);
         if (command is null || !command.Command.CanExecute(null) || (!command.IsGlobal && vm.CurrentNote is null))
             return false;
-        _ = ExecuteAsync(command);
+        _ = ExecuteAsync(command, remember: false);
         return true;
     }
 }
