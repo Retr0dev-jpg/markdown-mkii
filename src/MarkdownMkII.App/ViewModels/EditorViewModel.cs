@@ -611,7 +611,7 @@ public partial class EditorViewModel : ObservableObject
         }
 
         var (start, _) = host.GetSelection();
-        var result = MarkdownSnippets.TryExpand(CurrentNote.Text, start, fileName: CurrentNote.FileName);
+        var result = MarkdownSnippets.TryExpand(CurrentNote.Text, start, fileName: CurrentNote.SnippetFileName);
         if (result is null)
         {
             return false;
@@ -991,7 +991,7 @@ public partial class EditorViewModel : ObservableObject
         var line = new LineMap(CurrentNote.Text).LineOfOffset(start);
         var node = CurrentNote.Outline.LastOrDefault(item => item.SourceLine <= line) ??
                    CurrentNote.Outline.FirstOrDefault();
-        var title = node?.Title ?? Path.GetFileNameWithoutExtension(CurrentNote.FileName);
+        var title = node?.Title ?? CurrentNote.Title;
         var id = node?.Id ?? MarkdownEditing.HeadingAnchor(title);
         _ = CopyToClipboardAsync($"[{title}](#{id})");
     }

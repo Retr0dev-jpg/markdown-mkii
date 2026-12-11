@@ -191,6 +191,9 @@ public partial class NoteEditorViewModel : ObservableObject
 
     public string FileName => Title;
 
+    /// <summary>A file name whose stem is the title, for snippets that strip the extension: a title like "Release 1.2" has none.</summary>
+    internal string SnippetFileName => FilePath is { } path ? Path.GetFileName(path) : Title + ".md";
+
     public override string ToString() => CardTitle;
 
     public string Header
