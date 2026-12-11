@@ -71,16 +71,13 @@ public sealed class MarkdownTransfer(NoteDatabase database)
                 var title = fields.GetValueOrDefault("title");
                 if (string.IsNullOrWhiteSpace(title))
                     title = WikiIndex.NoteTitle(item.Path, snapshot.Text);
-                var category = fields.GetValueOrDefault("category");
-                var note = await database.CreateAsync(title ?? item.Title, snapshot.Text, token);
-                var categoryId = string.IsNullOrWhiteSpace(category) ? null : await database.AddCategoryAsync(category);
-                var favorite = fields.GetValueOrDefault("mkii_favorite") == "true";
                 Enum.TryParse<NoteColor>(fields.GetValueOrDefault("mkii_color"), true, out var color);
-                await database.UpdateMetadataAsync(note.Summary.Id, note.Summary.Title, favorite, color, categoryId, metadata.Tags);
-                await database.RememberImportAsync(item.Path, hash, note.Summary.Id);
+                var note = await database.ImportNoteAsync(item.Path, hash, string.IsNullOrWhiteSpace(title) ? item.Title : title, snapshot.Text,
+                    fields.GetValueOrDefault("category"), fields.GetValueOrDefault("mkii_favorite") == "true", color, metadata.Tags, token);
                 notes.Add((item.Path, note.Summary.Id, root));
             }
-            catch (Exception ex)when (ex is IOException or UnauthorizedAccessException)
+            // One damaged or refused file is reported; the others are still imported.
+            catch (Exception ex)when (ex is not (OperationCanceledException or OutOfMemoryException))
             {
                 warnings.Add(Path.GetFileName(item.Path) + ": " + ex.Message);
             }
@@ -90,59 +87,71 @@ public sealed class MarkdownTransfer(NoteDatabase database)
         foreach (var(path, noteId, root)in notes)
         {
             token.ThrowIfCancellationRequested();
-            var note = await database.GetAsync(noteId, token);
-            if (note is null)
-                continue;
-            var markdown = note.Markdown;
-            var replacements = new List<(int Start, int Length, string Text)>();
-            foreach (var link in MarkdownReference.Parse(markdown))
+            try
             {
-                var url = link.Target;
-                if (url.Length == 0 || url.StartsWith('#') || !link.Wiki && IsExternal(url))
+                var note = await database.GetAsync(noteId, token);
+                if (note is null)
                     continue;
-                var parts = url.Split('#', 2);
-                var fragment = parts.Length > 1 ? "#" + parts[1] : "";
-                var full = ResolvePath(Path.GetDirectoryName(path)!, parts[0]);
-                string? target = null;
-                if (!link.Image && imported.Find(full, link.Wiki ? ResolvePath(root, parts[0]) : null, link.Wiki ? parts[0] : null) is { } targetId)
-                    target = "note://" + targetId + fragment;
-                else if (link.Wiki && !link.Image)
-                {
-                    var matches = await database.ResolveAsync(parts[0], token);
-                    if (matches.Count == 1)
-                        target = "note://" + matches[0].Id + fragment;
-                }
-
-                if (target is null && includeAttachments && full is not null && !DocumentStore.IsMarkdown(full) && IsUnder(root, full) && IsPlainFile(root, full))
-                {
-                    try
-                    {
-                        using var input = File.OpenRead(full);
-                        var asset = await database.AddAttachmentAsync(input, Path.GetFileName(full), token, noteId);
-                        target = "attachment://" + asset;
-                    }
-                    catch (Exception ex)when (ex is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
-                    {
-                        warnings.Add(Path.GetFileName(full) + ": " + ex.Message);
-                    }
-                }
-
-                if (target is null)
-                    warnings.Add(Path.GetFileName(path) + ": " + url);
-                else
-                    replacements.Add((link.Start, link.Length, link.ReplaceWith(target)));
+                var markdown = await RewriteLinksAsync(note.Markdown, path, noteId, root, imported, includeAttachments, warnings, token);
+                if (markdown != note.Markdown)
+                    await database.SaveAsync(note.Summary.Id, markdown, note.Version, true, token);
             }
-
-            foreach (var replacement in replacements.OrderByDescending(r => r.Start))
-                markdown = markdown.Remove(replacement.Start, replacement.Length).Insert(replacement.Start, replacement.Text);
-            if (markdown != note.Markdown)
-                await database.SaveAsync(note.Summary.Id, markdown, note.Version, true, token);
-            foreach (var link in NoteDatabase.ExtractLinks(markdown).Where(l => !l.Target.Contains(':') && !l.Target.StartsWith('#')))
-                if ((await database.ResolveAsync(link.Target, token)).Count != 1)
-                    warnings.Add(note.Summary.Title + ": [[" + link.Target + "]]");
+            // A note open in the editor and saved meanwhile (NoteConflictException) keeps its text:
+            // overwriting it would make the editor's next save fail.
+            catch (Exception ex)when (ex is not (OperationCanceledException or OutOfMemoryException))
+            {
+                warnings.Add(Path.GetFileName(path) + ": " + ex.Message);
+            }
         }
 
         return new(notes.Select(n => n.Id).ToArray(), warnings.Distinct().ToArray());
+    }
+
+    // Unresolved targets are reported here, once each.
+    private async Task<string> RewriteLinksAsync(string markdown, string path, string noteId, string root, ImportedNotes imported, bool includeAttachments, List<string> warnings, CancellationToken token)
+    {
+        var replacements = new List<(int Start, int Length, string Text)>();
+        foreach (var link in MarkdownReference.Parse(markdown))
+        {
+            var url = link.Target;
+            if (url.Length == 0 || url.StartsWith('#') || !link.Wiki && IsExternal(url))
+                continue;
+            var parts = url.Split('#', 2);
+            var fragment = parts.Length > 1 ? "#" + parts[1] : "";
+            var full = ResolvePath(Path.GetDirectoryName(path)!, parts[0]);
+            string? target = null;
+            if (!link.Image && imported.Find(full, link.Wiki ? ResolvePath(root, parts[0]) : null, link.Wiki ? parts[0] : null) is { } targetId)
+                target = "note://" + targetId + fragment;
+            else if (link.Wiki && !link.Image)
+            {
+                var matches = await database.ResolveAsync(parts[0], token);
+                if (matches.Count == 1)
+                    target = "note://" + matches[0].Id + fragment;
+            }
+
+            if (target is null && includeAttachments && full is not null && !DocumentStore.IsMarkdown(full) && IsUnder(root, full) && IsPlainFile(root, full))
+            {
+                try
+                {
+                    using var input = File.OpenRead(full);
+                    var asset = await database.AddAttachmentAsync(input, Path.GetFileName(full), token, noteId);
+                    target = "attachment://" + asset;
+                }
+                catch (Exception ex)when (ex is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
+                {
+                    warnings.Add(Path.GetFileName(full) + ": " + ex.Message);
+                }
+            }
+
+            if (target is null)
+                warnings.Add(Path.GetFileName(path) + ": " + url);
+            else
+                replacements.Add((link.Start, link.Length, link.ReplaceWith(target)));
+        }
+
+        foreach (var replacement in replacements.OrderByDescending(r => r.Start))
+            markdown = markdown.Remove(replacement.Start, replacement.Length).Insert(replacement.Start, replacement.Text);
+        return markdown;
     }
 
     /// <summary>

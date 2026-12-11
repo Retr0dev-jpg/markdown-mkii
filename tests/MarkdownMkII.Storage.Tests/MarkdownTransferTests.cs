@@ -89,8 +89,66 @@ public sealed class MarkdownTransferTests : IDisposable
         var daily = (await db.GetAsync(Assert.Single(await db.ResolveAsync("2024-05-01")).Id))!;
         Assert.Equal(["note://" + project, "note://" + plan, "note://" + plan], NoteDatabase.ExtractLinks(daily.Markdown).Select(l => l.Target).Take(3));
         Assert.Contains("[[Notes]]", daily.Markdown);
-        Assert.Contains("2024-05-01.md: Notes", result.Warnings);
-        Assert.DoesNotContain(result.Warnings, w => w.Contains("Project X") || w.Contains("Plan", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(["2024-05-01.md: Notes"], result.Warnings);
+    }
+
+    [Fact]
+    public async Task AFailedFileLeavesNothingBehindAndTheImportGoesOn()
+    {
+        Directory.CreateDirectory(root);
+        await File.WriteAllTextAsync(Path.Combine(root, "bad.md"), "# Bad\n");
+        await File.WriteAllTextAsync(Path.Combine(root, "good.md"), "# Good\n");
+        var db = new NoteDatabase(Path.Combine(root, "notes.db"));
+        await db.InitializeAsync();
+        using (var connection = new SqliteConnection("Data Source=" + db.FilePath))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "CREATE TRIGGER RefuseBad BEFORE INSERT ON ImportSources WHEN new.Source LIKE '%BAD.MD' BEGIN SELECT RAISE(ABORT,'refused'); END;";
+            command.ExecuteNonQuery();
+        }
+
+        var result = await new MarkdownTransfer(db).ImportAsync(await MarkdownTransfer.InspectAsync([root]));
+
+        Assert.Equal("Good", (await db.SummaryAsync(Assert.Single(result.NoteIds)))!.Title);
+        Assert.Contains(result.Warnings, w => w.StartsWith("bad.md: ", StringComparison.Ordinal));
+        Assert.Empty(await db.ResolveAsync("Bad"));
+    }
+
+    [Fact]
+    public async Task ADamagedEarlierImportIsReportedWithoutStoppingTheOthers()
+    {
+        Directory.CreateDirectory(root);
+        var first = Path.Combine(root, "first.md");
+        await File.WriteAllTextAsync(first, "# First\n");
+        var db = new NoteDatabase(Path.Combine(root, "notes.db"));
+        var transfer = new MarkdownTransfer(db);
+        await transfer.ImportAsync(await MarkdownTransfer.InspectAsync([first]));
+        using (var connection = new SqliteConnection("Data Source=" + db.FilePath))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE Notes SET Cipher=x'00'";
+            command.ExecuteNonQuery();
+        }
+        await File.WriteAllTextAsync(Path.Combine(root, "second.md"), "# Second\n");
+
+        var result = await transfer.ImportAsync(await MarkdownTransfer.InspectAsync([root]));
+
+        Assert.Equal("Second", (await db.SummaryAsync(Assert.Single(result.NoteIds)))!.Title);
+        Assert.Contains(result.Warnings, w => w.StartsWith("first.md: ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task InPageAnchorsAndReportedLinksAreNotReportedAgain()
+    {
+        Directory.CreateDirectory(root);
+        await File.WriteAllTextAsync(Path.Combine(root, "a.md"), "# A\n\nSee [details](#details) and [[Missing]].\n\n## Details\n");
+        var db = new NoteDatabase(Path.Combine(root, "notes.db"));
+
+        var result = await new MarkdownTransfer(db).ImportAsync(await MarkdownTransfer.InspectAsync([root]));
+
+        Assert.Equal(["a.md: Missing"], result.Warnings);
     }
 
     [Fact]

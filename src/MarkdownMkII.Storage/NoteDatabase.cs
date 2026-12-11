@@ -219,15 +219,16 @@ public sealed partial class NoteDatabase : INoteRepository, INoteResources
         };
     }, token);
     public Task<NoteDocument?> GetAsync(string id, CancellationToken token = default) => Read(db => Get(db, id), token);
-    public Task<NoteDocument> CreateAsync(string title, string markdown = "", CancellationToken token = default) => Write(db =>
+    public Task<NoteDocument> CreateAsync(string title, string markdown = "", CancellationToken token = default) => Write(db => Get(db, InsertNote(db, title, markdown))!, token);
+    private string InsertNote(SqliteConnection db, string title, string markdown)
     {
         var id = Id();
         var now = Now();
         Execute(db, "INSERT INTO Notes(Id,Title,Markdown,Preview,Created,Modified) VALUES($id,$title,$text,$preview,$now,$now)", ("$id", id), ("$title", CleanLabel(title)), ("$text", markdown), ("$preview", Preview(markdown)), ("$now", now));
         Checkpoint(db, id, markdown, true);
         IndexLinks(db, id, markdown);
-        return Get(db, id)!;
-    }, token);
+        return id;
+    }
     public Task<NoteDocument> SaveAsync(string id, string markdown, long expectedVersion, bool checkpoint = false, CancellationToken token = default)
         => Write(db =>
         {
