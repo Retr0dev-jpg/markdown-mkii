@@ -1133,6 +1133,10 @@
   <data name="ArchiveRestoreDescription" xml:space="preserve"><value>Il backup sostituirà l’archivio e le preferenze. Prima verrà conservata una copia dei dati attuali.</value></data>
   <data name="ArchiveRestoreDone" xml:space="preserve"><value>Archivio ripristinato. La copia precedente è nei dettagli tecnici dell’archivio.</value></data>
   <data name="ArchiveSaveFailed" xml:space="preserve"><value>Salvataggio non riuscito</value></data>
+  <data name="SaveFailedTitle" xml:space="preserve"><value>Modifiche non salvate</value></data>
+  <data name="SaveFailedBody" xml:space="preserve"><value>Impossibile salvare «{0}» ({1}). Salva una copia per conservare le modifiche, oppure scartale per continuare.</value></data>
+  <data name="SaveFailedCopy" xml:space="preserve"><value>Salva una copia</value></data>
+  <data name="SaveFailedDiscard" xml:space="preserve"><value>Scarta le modifiche</value></data>
   <data name="ArchiveSaving" xml:space="preserve"><value>Salvataggio…</value></data>
   <data name="ArchiveSearchNotes" xml:space="preserve"><value>Cerca note…</value></data>
   <data name="ArchiveTags" xml:space="preserve"><value>Tag</value></data>

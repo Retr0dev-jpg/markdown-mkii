@@ -1133,6 +1133,10 @@
   <data name="ArchiveRestoreDescription" xml:space="preserve"><value>The backup will replace your archive and preferences. A copy of the current data will be saved first.</value></data>
   <data name="ArchiveRestoreDone" xml:space="preserve"><value>Archive restored. The previous copy is in the archive folder shown in technical details.</value></data>
   <data name="ArchiveSaveFailed" xml:space="preserve"><value>Save failed</value></data>
+  <data name="SaveFailedTitle" xml:space="preserve"><value>Changes not saved</value></data>
+  <data name="SaveFailedBody" xml:space="preserve"><value>“{0}” could not be saved ({1}). Save a copy to keep your changes, or discard them to continue.</value></data>
+  <data name="SaveFailedCopy" xml:space="preserve"><value>Save a copy</value></data>
+  <data name="SaveFailedDiscard" xml:space="preserve"><value>Discard changes</value></data>
   <data name="ArchiveSaving" xml:space="preserve"><value>Saving…</value></data>
   <data name="ArchiveSearchNotes" xml:space="preserve"><value>Search notes…</value></data>
   <data name="ArchiveTags" xml:space="preserve"><value>Tags</value></data>

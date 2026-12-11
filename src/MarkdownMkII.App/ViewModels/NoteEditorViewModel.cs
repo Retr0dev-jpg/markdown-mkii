@@ -63,6 +63,20 @@ public partial class NoteEditorViewModel : ObservableObject
         FileProfile = file.Profile;
         CompleteLocalSave(new EditorSaveSnapshot(file.Text), file.LastWriteTimeUtc);
     }
+    /// <summary>The text last loaded or saved, which discarding the changes returns to.</summary>
+    internal string? SavedText => savedSnapshot?.Text;
+
+    /// <summary>Continues editing the copy just written at <paramref name="path"/>, after the original could not be saved.</summary>
+    internal void MoveLocalFile(string path, DateTimeOffset writeTimeUtc, EditorSaveSnapshot snapshot)
+    {
+        FilePath = Path.GetFullPath(path);
+        Title = Path.GetFileNameWithoutExtension(FilePath);
+        CompleteLocalSave(snapshot, writeTimeUtc);
+        // Relative links and images now resolve against the new folder.
+        ForgetParseInputs();
+        Reparse();
+    }
+
     internal void CompleteLocalSave(EditorSaveSnapshot snapshot, DateTimeOffset writeTimeUtc)
     {
         FileWriteTimeUtc = writeTimeUtc;

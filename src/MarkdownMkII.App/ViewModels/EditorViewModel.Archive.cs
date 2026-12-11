@@ -41,7 +41,7 @@ public partial class EditorViewModel
             }
             catch (Exception ex)
             {
-                DiagnosticsService.LogError("Archive", "Aggiornamento metadati fallito", ex);
+                DiagnosticsService.LogError("Archive", "Updating the note metadata failed", ex);
             }
         };
         var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
@@ -148,13 +148,26 @@ public partial class EditorViewModel
             // A persistent failure (read-only file, full disk) would otherwise log and retry every few seconds forever.
             if (saveRetry.Fail(ex))
                 DiagnosticsService.LogError(local ? "LocalFile" : "Archive", local ? "Saving the local file failed" : "Saving the note failed", ex);
-            if (ex is not (NoteConflictException or NoteLockedException) && CurrentNote?.IsDirty == true)
+            // A conflict, a deleted note or a locked archive fails the same way on every retry.
+            if (ex is not (NoteConflictException or NoteLockedException or KeyNotFoundException) && CurrentNote?.IsDirty == true)
             {
                 saveDeadline.Interval = saveRetry.Delay;
                 saveDeadline.Start();
             }
-            return false;
+            return requested && await LeaveAfterFailedSaveAsync(ex);
         }
+    }
+
+    /// <summary>
+    /// Switching or closing needs a save that just failed. With nothing unsaved only a history checkpoint is lost, so the
+    /// editor may move on; otherwise the user can keep the changes in a copy or discard them instead of being stuck.
+    /// </summary>
+    private async Task<bool> LeaveAfterFailedSaveAsync(Exception error)
+    {
+        if (CurrentNote is not { } tab || (tab.IsDirty && !await ResolveSaveFailureAsync(tab, error)))
+            return false;
+        SaveError = null;
+        return true;
     }
 
     private DateTimeOffset lastMaintenanceAttempt = DateTimeOffset.MinValue;
@@ -171,7 +184,7 @@ public partial class EditorViewModel
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Security", "Manutenzione dell'archivio rinviata", ex);
+            DiagnosticsService.LogError("Security", "Archive maintenance postponed", ex);
         }
     }
 
