@@ -1161,8 +1161,10 @@
   <data name="ArchiveImportFolderItem.Text" xml:space="preserve"><value>Importa cartella…</value></data>
   <data name="ArchiveExportAllItem.Text" xml:space="preserve"><value>Esporta raccolta…</value></data>
   <data name="OrganizationIntro.Text" xml:space="preserve"><value>Categorie e tag sono condivisi da tutte le note. Rinominare aggiorna le associazioni; eliminare lascia intatte le note.</value></data>
+  <data name="OrganizationKindBox.Header" xml:space="preserve"><value>Mostra</value></data>
   <data name="OrganizationNameBox.PlaceholderText" xml:space="preserve"><value>Nuovo nome…</value></data>
   <data name="OrganizationAddButton.Content" xml:space="preserve"><value>Aggiungi</value></data>
+  <data name="OrganizationNoteCount" xml:space="preserve"><value>Note: {0}</value></data>
   <data name="SettingsCategoryShortcuts.Content" xml:space="preserve"><value>Scorciatoie</value></data>
   <data name="SettingsCategoryOrganization.Content" xml:space="preserve"><value>Categorie e tag</value></data>
   <data name="ArchiveBackupCard.Header" xml:space="preserve"><value>Backup completo</value></data>

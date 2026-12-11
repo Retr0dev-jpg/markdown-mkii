@@ -29,7 +29,7 @@ public class ResourceWordingTests
     public void Counts_Follow_A_Label(string language)
     {
         var strings = AppSources.Catalog(language);
-        string[] counts = ["FindCount", "IssueCount", "BulkSelected", "BulkConfirm", "BulkProgress", "SecurityDamagedNotes"];
+        string[] counts = ["FindCount", "IssueCount", "BulkSelected", "BulkConfirm", "BulkProgress", "SecurityDamagedNotes", "OrganizationNoteCount"];
         Assert.All(counts, key => Assert.Matches(@":\s\{0\}", strings[key]));
     }
 
