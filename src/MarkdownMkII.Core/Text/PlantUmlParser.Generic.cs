@@ -47,7 +47,7 @@ public static partial class PlantUmlParser
         return dialects;
     }
 
-    [GeneratedRegex(@"\[([^\[\]]+)\]", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\[([^\[\]]+)\]", RegexOptions.CultureInvariant, RegexTimeout)]
     private static partial Regex SaltWidget();
 
     private static IEnumerable<string> DitaaBox(string line)

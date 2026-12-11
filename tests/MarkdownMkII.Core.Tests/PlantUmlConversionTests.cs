@@ -404,4 +404,16 @@ public class PlantUmlConversionTests
         Assert.Empty(parsed.Preview.Blocks.OfType<DiagramBlockIr>());
         Assert.Single(parsed.Preview.Blocks.OfType<CodeBlockIr>());
     }
+
+    [Theory]
+    [InlineData("@startsalt\n{\n")]
+    [InlineData("@startgantt\n")]
+    public void Unclosed_Brackets_Are_Scanned_In_Linear_Time(string start)
+    {
+        var source = start + new string('[', 40_000) + "\n[Done]\n@end";
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.True(PlantUmlParser.TryParse(source, out var diagram));
+        Assert.True(watch.ElapsedMilliseconds < 1_000, $"{watch.ElapsedMilliseconds} ms");
+        Assert.Equal(["Done"], diagram.Nodes.Select(node => node.Label));
+    }
 }
