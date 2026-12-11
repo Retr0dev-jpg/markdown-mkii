@@ -19,7 +19,7 @@ public partial class EditorViewModel
 
     [RelayCommand(CanExecute = nameof(HasNote))]
     public Task EnsureAliasAsync()
-        => PromptFrontMatterAsync("CmdEnsureAlias.Label", CurrentNote?.Title ?? string.Empty, FrontMatter.EnsureAlias);
+        => PromptFrontMatterAsync(Strings.T("YamlAliasTitle"), CurrentNote?.Title ?? string.Empty, FrontMatter.EnsureAlias);
 
     [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public Task EnsureTagsAsync()
@@ -38,23 +38,23 @@ public partial class EditorViewModel
 
     [RelayCommand(CanExecute = nameof(HasNote))]
     public Task EnsureStatusAsync()
-        => PromptFrontMatterAsync("CmdEnsureStatus.Label", "draft", FrontMatter.EnsureStatus);
+        => PromptFrontMatterAsync(Strings.T("YamlStatusTitle"), "draft", FrontMatter.EnsureStatus);
 
     [RelayCommand(CanExecute = nameof(HasNote))]
     public Task EnsureAuthorAsync()
-        => PromptFrontMatterAsync("CmdEnsureAuthor.Label", Environment.UserName, FrontMatter.EnsureAuthor);
+        => PromptFrontMatterAsync(Strings.T("YamlAuthorTitle"), Environment.UserName, FrontMatter.EnsureAuthor);
 
     [RelayCommand(CanExecute = nameof(HasNote))]
     public Task EnsureCssclassAsync()
-        => PromptFrontMatterAsync("CmdEnsureCssclass.Label", string.Empty, FrontMatter.EnsureCssclass);
+        => PromptFrontMatterAsync(Strings.T("YamlCssclassTitle"), string.Empty, FrontMatter.EnsureCssclass);
 
     [RelayCommand(CanExecute = nameof(HasNote))]
     public Task EnsureLangAsync()
-        => PromptFrontMatterAsync("CmdEnsureLang.Label", "it", FrontMatter.EnsureLang);
+        => PromptFrontMatterAsync(Strings.T("YamlLangTitle"), "it", FrontMatter.EnsureLang);
 
     [RelayCommand(CanExecute = nameof(HasNote))]
     public Task EnsureTypeAsync()
-        => PromptFrontMatterAsync("CmdEnsureType.Label", "note", FrontMatter.EnsureType);
+        => PromptFrontMatterAsync(Strings.T("YamlTypeTitle"), "note", FrontMatter.EnsureType);
 
     [RelayCommand(CanExecute = nameof(HasNote))]
     public void StripEmptyYamlKeys()
@@ -114,13 +114,13 @@ public partial class EditorViewModel
     }
 
     private async Task PromptFrontMatterAsync(
-        string titleKey,
+        string title,
         string initialValue,
         Func<string, string, string> transform)
     {
         if (CurrentNote is not { } tab || host is null) return;
 
-        var value = await host.PromptAsync(Strings.T(titleKey), initialValue);
+        var value = await host.PromptAsync(title, initialValue);
         if (string.IsNullOrWhiteSpace(value) || !ReferenceEquals(tab, CurrentNote)) return;
 
         ApplyEdit(tab, (text, _, _) => new EditResult(transform(text, value.Trim()), 0, 0));

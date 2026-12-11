@@ -359,12 +359,12 @@ public partial class EditorViewModel
             return;
         if (items.Count == 0)
         {
-            await ArchiveDialogs.MessageAsync(Strings.T("CmdHistory.Label"), Strings.T("HistoryEmpty"));
+            await ArchiveDialogs.MessageAsync(Strings.T("HistoryTitle"), Strings.T("HistoryEmpty"));
             return;
         }
 
         var labels = items.Select((r, i) => $"{r.Created.LocalDateTime:g} · {i + 1}").ToArray();
-        var chosen = await picker.PickAsync(Strings.T("CmdHistory.Label"), Strings.T("HistorySearch"), labels);
+        var chosen = await picker.PickAsync(Strings.T("HistoryTitle"), Strings.T("HistorySearch"), labels);
         var index = Array.IndexOf(labels, chosen);
         if (index < 0)
             return;
@@ -515,7 +515,7 @@ public partial class EditorViewModel
     {
         if (CurrentNote is not { } tab || host is null)
             return;
-        var title = await host.PromptAsync(Strings.T("CmdRenameHeading.Label"), "");
+        var title = await host.PromptAsync(Strings.T("RenameHeadingTitle"), "");
         if (string.IsNullOrWhiteSpace(title))
             return;
         ApplyEdit(tab, (t, s, l) => MarkdownEditing.RenameHeading(t, s, title)?.Result ?? new(t, s, l));
