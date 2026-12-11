@@ -55,4 +55,14 @@ public class LineCommandTests
         Assert.Equal("p\r\nq r\ns", MarkdownEditing.JoinLines(text, 3, 0).Text);
         Assert.Equal("p\r\nq\nr\ns", MarkdownEditing.SortSelectedLines("p\r\nr\nq\ns", 3, 3).Text);
     }
+
+    [Fact]
+    public void FenceCommandsKeepTheLineEndingsOfOtherLines()
+    {
+        const string text = "a\r\nb\n```\nx\n```\nc";
+        var inside = text.IndexOf('x');
+        Assert.Equal(new EditResult("a\r\nb\nx\nc", 5, 0), MarkdownEditing.UnwrapFence(text, inside, 0));
+        Assert.Equal(new EditResult("a\r\nb\n```js\nx\n```\nc", 5, 5), MarkdownEditing.SetFenceLanguage(text, inside, "js"));
+        Assert.Equal(new EditResult("x\ny", 2, 0), MarkdownEditing.UnwrapFence("x\n```\n```\ny", 3, 0));
+    }
 }

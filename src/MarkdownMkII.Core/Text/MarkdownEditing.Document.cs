@@ -65,11 +65,6 @@ public static partial class MarkdownEditing
         }
 
         var map = new LineMap(text);
-        if (map.LineCount == 0)
-        {
-            return Replace(text, 0, 0, " ^" + id, 1, id.Length + 1);
-        }
-
         var line = map.LineOfOffset(Math.Clamp(start, 0, Math.Max(0, text.Length)));
         var lineText = map.LineText(line);
         if (BlockIdSuffix().IsMatch(lineText) || ProtectedLines(text, map)[line])
@@ -140,21 +135,20 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         var map = new LineMap(text);
         var line = map.LineOfOffset(Math.Clamp(start, 0, text.Length));
-        var fence = FenceFold.At(FenceFold.Ranges(text), line);
-        if (fence is null || fence.Value.EndLine <= fence.Value.StartLine)
+        if (FenceFold.At(FenceFold.Ranges(text), line) is not { } fence)
         {
             return null;
         }
 
-        var lines = Lines(map);
-        if (fence.Value.EndLine >= lines.Count)
+        var body = Lines(map).Skip(fence.StartLine + 1).Take(fence.EndLine - fence.StartLine - 1).ToList();
+        if (body.Count == 0)
         {
-            return null;
+            var fenceStart = map.OffsetOfLine(fence.StartLine);
+            return Replace(text, fenceStart, map.OffsetOfLine(fence.EndLine + 1) - fenceStart, string.Empty, fenceStart, 0);
         }
 
-        lines.RemoveAt(fence.Value.EndLine);
-        lines.RemoveAt(fence.Value.StartLine);
-        return RebuildLines(lines, text, map.OffsetOfLine(fence.Value.StartLine), 0);
+        var (rebuilt, bodyStart, _) = SpliceLines(text, map, fence.StartLine, fence.EndLine, body);
+        return new EditResult(rebuilt, bodyStart, 0);
     }
 
     public static EditResult? SetFenceLanguage(string text, int start, string? language)
@@ -168,8 +162,7 @@ public static partial class MarkdownEditing
             return null;
         }
 
-        var lines = Lines(map);
-        var open = lines[fence.Value.StartLine];
+        var open = map.LineText(fence.Value.StartLine);
         var indentLength = 0;
         while (indentLength < open.Length && (open[indentLength] == ' ' || open[indentLength] == '\t'))
         {
@@ -195,8 +188,8 @@ public static partial class MarkdownEditing
             return null;
         }
 
-        lines[fence.Value.StartLine] = next;
-        return RebuildLines(lines, text, map.OffsetOfLine(fence.Value.StartLine), next.Length);
+        var openStart = map.OffsetOfLine(fence.Value.StartLine);
+        return Replace(text, openStart, open.Length, next, openStart, next.Length);
     }
 
     public static EditResult? StripHtmlComments(string text)
