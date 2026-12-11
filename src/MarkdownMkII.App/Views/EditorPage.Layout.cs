@@ -1,4 +1,5 @@
-﻿using MarkdownMkII.Core.Models;
+﻿using MarkdownMkII.Core.Editor;
+using MarkdownMkII.Core.Models;
 using MarkdownMkII.Core.Text;
 using MarkdownMkII.Services;
 using Microsoft.UI.Dispatching;
@@ -287,26 +288,25 @@ public sealed partial class EditorPage
 
     private void OnEditorSplitterPressed(object sender, PointerRoutedEventArgs e)
         => BeginSplit(
+            Splitter.EditorPreview,
             EditorPreviewHost,
-            0,
-            2,
             e,
             (UIElement)sender,
             ViewModel.CurrentNote?.ViewMode == EditorViewMode.SplitVertical);
 
     private void OnPreviewSplitterPressed(object sender, PointerRoutedEventArgs e)
-        => BeginSplit(WorkGrid, 0, 2, e, (UIElement)sender, false);
+        => BeginSplit(Splitter.Outline, WorkGrid, e, (UIElement)sender, false);
 
-    private void BeginSplit(Grid host, int left, int right, PointerRoutedEventArgs e, UIElement source, bool rows)
+    private void BeginSplit(Splitter kind, Grid host, PointerRoutedEventArgs e, UIElement source, bool rows)
     {
         isSplitting = true;
+        splitKind = kind;
         splitGrid = host;
         splitUsesRows = rows;
-        splitLeft = left;
-        splitRight = right;
-        lastSplitX = rows
+        lastSplitX = splitStartX = rows
             ? e.GetCurrentPoint(host).Position.Y
             : e.GetCurrentPoint(host).Position.X;
+        splitStartWidth = OutlineWidth();
         source.CapturePointer(e.Pointer);
         e.Handled = true;
     }
@@ -321,25 +321,25 @@ public sealed partial class EditorPage
         var position = splitUsesRows
             ? e.GetCurrentPoint(splitGrid).Position.Y
             : e.GetCurrentPoint(splitGrid).Position.X;
+        if (splitKind == Splitter.Outline)
+        {
+            // Only the outline column moves: the work area keeps its star width and follows the window.
+            OutlineColumn.Width = new GridLength(PaneSplit.DragOutline(splitStartWidth, position - splitStartX));
+            e.Handled = true;
+            return;
+        }
+
         var delta = position - lastSplitX;
         lastSplitX = position;
         if (splitUsesRows)
         {
-            var left = splitGrid.RowDefinitions[splitLeft];
-            var right = splitGrid.RowDefinitions[splitRight];
-            var leftSize = Math.Max(80, left.ActualHeight + delta);
-            var rightSize = Math.Max(80, right.ActualHeight - delta);
-            left.Height = new GridLength(leftSize);
-            right.Height = new GridLength(rightSize);
+            EditorRow.Height = new GridLength(Math.Max(80, EditorRow.ActualHeight + delta));
+            PreviewRow.Height = new GridLength(Math.Max(80, PreviewRow.ActualHeight - delta));
         }
         else
         {
-            var left = splitGrid.ColumnDefinitions[splitLeft];
-            var right = splitGrid.ColumnDefinitions[splitRight];
-            var leftWidth = Math.Max(left.MinWidth, left.ActualWidth + delta);
-            var rightWidth = Math.Max(right.MinWidth, right.ActualWidth - delta);
-            left.Width = new GridLength(leftWidth);
-            right.Width = new GridLength(rightWidth);
+            EditorColumn.Width = new GridLength(Math.Max(EditorColumn.MinWidth, EditorColumn.ActualWidth + delta));
+            PreviewColumn.Width = new GridLength(Math.Max(PreviewColumn.MinWidth, PreviewColumn.ActualWidth - delta));
         }
 
         e.Handled = true;
@@ -367,36 +367,42 @@ public sealed partial class EditorPage
 
         isSplitting = false;
         splitGrid = null;
-        double editorStar;
-        var previewStar = 1d;
-        if (ViewModel.CurrentNote?.ViewMode == EditorViewMode.SplitVertical)
+        var mode = ViewModel.CurrentNote?.ViewMode ?? EditorViewMode.Editor;
+        var vertical = mode == EditorViewMode.SplitVertical;
+        var layout = PaneSplit.End(
+            splitKind,
+            mode,
+            OutlinePanel.Visibility == Visibility.Visible,
+            vertical ? EditorRow.ActualHeight : EditorColumn.ActualWidth,
+            vertical ? PreviewRow.ActualHeight : PreviewColumn.ActualWidth,
+            OutlineWidth());
+        if (layout is { EditorStar: { } editorStar, PreviewStar: { } previewStar })
         {
-            var editorHeight = Math.Max(1, EditorRow.ActualHeight);
-            var previewHeight = Math.Max(1, PreviewRow.ActualHeight);
-            var totalHeight = editorHeight + previewHeight;
-            editorStar = Math.Clamp(editorHeight / totalHeight * 2, 0.2, 8);
-            previewStar = Math.Clamp(previewHeight / totalHeight * 2, 0.2, 8);
-            EditorRow.Height = new GridLength(editorStar, GridUnitType.Star);
-            PreviewRow.Height = new GridLength(previewStar, GridUnitType.Star);
-        }
-        else
-        {
-            var editorWidth = Math.Max(1, EditorColumn.ActualWidth);
-            var previewWidth = Math.Max(1, PreviewColumn.ActualWidth);
-            var total = editorWidth + previewWidth;
-            editorStar = Math.Clamp(editorWidth / total * 2, 0.2, 8);
-            previewStar = Math.Clamp(previewWidth / total * 2, 0.2, 8);
-            EditorColumn.Width = new GridLength(editorStar, GridUnitType.Star);
-            PreviewColumn.Width = new GridLength(previewStar, GridUnitType.Star);
+            if (vertical)
+            {
+                EditorRow.Height = new GridLength(editorStar, GridUnitType.Star);
+                PreviewRow.Height = new GridLength(previewStar, GridUnitType.Star);
+            }
+            else
+            {
+                EditorColumn.Width = new GridLength(editorStar, GridUnitType.Star);
+                PreviewColumn.Width = new GridLength(previewStar, GridUnitType.Star);
+            }
+
+            _ = SettingsService.Instance.UpdateStateAsync(s =>
+            {
+                s.Editor.EditorPaneStar = editorStar;
+                s.Editor.PreviewPaneStar = previewStar;
+            });
         }
 
-        var outline = Math.Clamp(OutlineColumn.ActualWidth, 140, 480);
-        OutlineColumn.Width = new GridLength(outline);
-        _ = SettingsService.Instance.UpdateStateAsync(s =>
+        if (layout.OutlineWidth is { } outline)
         {
-            s.Editor.EditorPaneStar = editorStar;
-            s.Editor.PreviewPaneStar = previewStar;
-            s.Editor.OutlinePaneWidth = outline;
-        });
+            OutlineColumn.Width = new GridLength(outline);
+            _ = SettingsService.Instance.UpdateStateAsync(s => s.Editor.OutlinePaneWidth = outline);
+        }
     }
+
+    // The width set during a drag, which layout may not have measured yet.
+    private double OutlineWidth() => OutlineColumn.Width.IsAbsolute ? OutlineColumn.Width.Value : OutlineColumn.ActualWidth;
 }

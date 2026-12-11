@@ -49,9 +49,10 @@ public sealed partial class EditorPage : Page, IEditorHost
     private bool isRefreshingPreview;
     private bool isRebuildingChrome;
     private bool isSplitting;
-    private int splitLeft;
-    private int splitRight;
+    private MarkdownMkII.Core.Editor.Splitter splitKind;
     private double lastSplitX;
+    private double splitStartX;
+    private double splitStartWidth;
     private Grid? splitGrid;
     private bool splitUsesRows;
     private bool immersive;
