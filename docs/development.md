@@ -66,7 +66,7 @@ The first three projects also run on Linux; the Windows-registry anchor test exi
 ./scripts/verify.ps1 -IncludeApp -Configuration Release
 ```
 
-The script requires PowerShell 7 (`pwsh`). With `-AppBuild MSIX` or `-AppBuild Unpackaged` it builds only one variant.
+The script runs in Windows PowerShell (`powershell -File scripts/verify.ps1`) and in PowerShell 7 (`pwsh`). With `-AppBuild MSIX` or `-AppBuild Unpackaged` it builds only one variant.
 
 ## Continuous integration
 
