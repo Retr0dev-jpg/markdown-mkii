@@ -261,8 +261,13 @@ public sealed partial class EditorPage : Page, IEditorHost
         {
             EditorBox.Document.Selection.ScrollIntoView(PointOptions.Start);
         }
-        catch
+        catch (System.Runtime.InteropServices.COMException)
         {
+            // A collapsed or detached editor has no layout to scroll; the selection is set all the same.
+        }
+        catch (Exception ex)
+        {
+            DiagnosticsService.LogError("Editor", "Selection could not be scrolled into view", ex);
         }
     }
 
