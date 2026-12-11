@@ -166,6 +166,20 @@ public class TableEditingTests
         Assert.Equal(2, ParsedTable.Rows(tab.Text));
         Assert.Equal(headerOnly + "\n|  |  |\n", MarkdownEditing.AddTableRow(headerOnly, headerOnly.Length, 0)!.Value.Text);
     }
+
+    [Fact]
+    public void DeleteTableRow_Keeps_The_Header_And_Delimiter_Rows()
+    {
+        const string table = "| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n";
+
+        Assert.Null(MarkdownEditing.DeleteTableRow(table, 2, 0));
+        Assert.Null(MarkdownEditing.DeleteTableRow(table, table.IndexOf("---", StringComparison.Ordinal), 0));
+        var deleted = MarkdownEditing.DeleteTableRow(table, table.IndexOf('1', StringComparison.Ordinal), 0)!.Value;
+        Assert.Equal("| A | B |\n| --- | --- |\n| 3 | 4 |\n", deleted.Text);
+        var empty = MarkdownEditing.DeleteTableRow(deleted.Text, deleted.Text.IndexOf('3', StringComparison.Ordinal), 0)!.Value;
+        Assert.Equal("| A | B |\n| --- | --- |\n", empty.Text);
+        Assert.Equal(1, ParsedTable.Rows(empty.Text));
+    }
 }
 
 internal static class ParsedTable

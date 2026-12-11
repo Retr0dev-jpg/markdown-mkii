@@ -259,13 +259,8 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         var map = new LineMap(text);
         var line = map.LineOfOffset(Math.Clamp(start, 0, text.Length));
-        if (!IsTableRow(map.LineText(line)) || IsSeparatorRow(map.LineText(line)))
-        {
-            return null;
-        }
-
-        var block = TableLineRange(map, line);
-        if (block is null || block.Value.Last - block.Value.First < 2)
+        // Only body rows: without its header or delimiter row the table stops rendering.
+        if (TableLineRange(map, line) is not { } block || line <= block.First + 1)
         {
             return null;
         }
