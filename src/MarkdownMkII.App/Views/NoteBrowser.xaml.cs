@@ -34,6 +34,8 @@ public sealed partial class NoteBrowser : UserControl
     private Dictionary<string, int> catalogRanks = [];
     private int catalogRevision;
     private int pageCursor;
+    // Superseded loads finish on their own; the indicator stays until none is running.
+    private int loadingPages;
     private readonly SemaphoreSlim changes = new(1, 1);
     private bool ready;
     private bool filtering;
@@ -262,6 +264,7 @@ public sealed partial class NoteBrowser : UserControl
         bool IsCurrent() => CanRefresh && version == generation && !token.IsCancellationRequested
             && session == NoteArchive.Database.SessionVersion;
         if (!IsCurrent()) { source.HasMoreItems = false; return 0; }
+        loadingPages++;
         LoadingIndicator.Visibility = Visibility.Visible;
         try
         {
@@ -310,7 +313,7 @@ public sealed partial class NoteBrowser : UserControl
             if (IsCurrent()) ShowLoadError();
             return 0;
         }
-        finally { if (IsCurrent()) LoadingIndicator.Visibility = Visibility.Collapsed; }
+        finally { if (--loadingPages == 0) LoadingIndicator.Visibility = Visibility.Collapsed; }
     }
 
     private void UpdateEmptyState(int count)
