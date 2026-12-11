@@ -16,6 +16,7 @@ public partial class EditorViewModel
     private sealed record PendingSave(NoteEditorViewModel Tab, EditorSaveSnapshot Snapshot, long Version);
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer saveDelay;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer saveDeadline;
+    private readonly SaveRetryPolicy saveRetry = new();
     [ObservableProperty]
     public partial string? SaveError { get; set; }
 
@@ -49,7 +50,7 @@ public partial class EditorViewModel
         saveDelay.Interval = TimeSpan.FromMilliseconds(750);
         saveDeadline = dispatcher.CreateTimer();
         saveDeadline.IsRepeating = false;
-        saveDeadline.Interval = TimeSpan.FromSeconds(5);
+        saveDeadline.Interval = SaveRetryPolicy.FirstDelay;
         saveDelay.Tick += async (_, _) => await FlushAsync();
         saveDeadline.Tick += async (_, _) => await FlushAsync();
     }
@@ -130,6 +131,8 @@ public partial class EditorViewModel
 
             // Cleared only once this flush has saved: a flush queued behind a failing one must neither hide nor outlive that failure.
             SaveError = null;
+            saveRetry.Succeed();
+            saveDeadline.Interval = SaveRetryPolicy.FirstDelay;
             if (wrote && CurrentNote?.IsLocalFile != true) _ = RetryProtectionMaintenanceAsync();
             return true;
         }
@@ -138,18 +141,18 @@ public partial class EditorViewModel
             SaveError = Strings.T("LocalFileSaveFailed");
             return await ResolveLocalConflictAsync(requested) && await FlushAsync(requested);
         }
-        catch (Exception ex) when (CurrentNote?.IsLocalFile == true)
-        {
-            SaveError = Strings.T("LocalFileSaveFailed");
-            DiagnosticsService.LogError("LocalFile", "Salvataggio file locale non riuscito", ex);
-            if (CurrentNote?.IsDirty == true) saveDeadline.Start();
-            return false;
-        }
         catch (Exception ex)
         {
-            SaveError = Strings.T("ArchiveSaveFailed");
-            DiagnosticsService.LogError("Archive", "Salvataggio nota non riuscito", ex);
-            if (ex is not (NoteConflictException or NoteLockedException) && CurrentNote?.IsDirty == true) saveDeadline.Start();
+            var local = CurrentNote?.IsLocalFile == true;
+            SaveError = Strings.T(local ? "LocalFileSaveFailed" : "ArchiveSaveFailed");
+            // A persistent failure (read-only file, full disk) would otherwise log and retry every few seconds forever.
+            if (saveRetry.Fail(ex))
+                DiagnosticsService.LogError(local ? "LocalFile" : "Archive", local ? "Saving the local file failed" : "Saving the note failed", ex);
+            if (ex is not (NoteConflictException or NoteLockedException) && CurrentNote?.IsDirty == true)
+            {
+                saveDeadline.Interval = saveRetry.Delay;
+                saveDeadline.Start();
+            }
             return false;
         }
     }

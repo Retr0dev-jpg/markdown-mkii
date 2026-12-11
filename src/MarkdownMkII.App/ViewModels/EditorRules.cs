@@ -77,3 +77,31 @@ internal static class EditorRules
         return escaped.ToString();
     }
 }
+
+/// <summary>Spaces out the retries of a failing save and logs each kind of failure once, until a save succeeds.</summary>
+internal sealed class SaveRetryPolicy
+{
+    public static readonly TimeSpan FirstDelay = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan LongestDelay = TimeSpan.FromMinutes(5);
+    private int failures;
+    private Type? lastFailure;
+
+    public TimeSpan Delay => failures <= 1
+        ? FirstDelay
+        : TimeSpan.FromTicks(Math.Min(LongestDelay.Ticks, FirstDelay.Ticks << Math.Min(failures - 1, 16)));
+
+    /// <summary>Counts a failure; true when it should be logged (the first one, or one of a different kind).</summary>
+    public bool Fail(Exception error)
+    {
+        failures++;
+        if (error.GetType() == lastFailure) return false;
+        lastFailure = error.GetType();
+        return true;
+    }
+
+    public void Succeed()
+    {
+        failures = 0;
+        lastFailure = null;
+    }
+}
