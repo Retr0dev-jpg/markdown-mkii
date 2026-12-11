@@ -409,21 +409,24 @@ public static partial class MarkdownEditing
         var map = new LineMap(text);
         var (first, last) = SelectedLines(map, start, length);
         var lines = Lines(map);
-        var code = MarkdownFence.CodeLines(map);
+        // Code inside the quote belongs to it, but code outside quotes ends it, even on a line that starts with '>'.
+        var code = MarkdownFence.QuoteDepths(map);
         if (length == 0)
         {
-            while (first > 0 && !code[first - 1] && lines[first - 1].TrimStart().StartsWith('>'))
+            while (first > 0 && code[first - 1] != 0 && lines[first - 1].TrimStart().StartsWith('>'))
             {
                 first--;
             }
 
-            while (last + 1 < lines.Count && !code[last + 1] && lines[last + 1].TrimStart().StartsWith('>'))
+            while (last + 1 < lines.Count && code[last + 1] != 0 && lines[last + 1].TrimStart().StartsWith('>'))
             {
                 last++;
             }
         }
 
-        if (AnyCodeLine(map, first, last))
+        // As in ToggleQuote, quoted code moves only as a whole block.
+        if (Enumerable.Range(first, last - first + 1).Any(line => code[line] == 0) ||
+            first > 0 && code[first] > 0 && code[first - 1] > 0 || last + 1 < lines.Count && code[last] > 0 && code[last + 1] > 0)
         {
             return null;
         }
