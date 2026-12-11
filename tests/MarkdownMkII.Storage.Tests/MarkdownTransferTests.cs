@@ -75,7 +75,7 @@ public sealed class MarkdownTransferTests : IDisposable
         Directory.CreateDirectory(Path.Combine(vault, "daily"));
         Directory.CreateDirectory(Path.Combine(vault, "projects"));
         Directory.CreateDirectory(Path.Combine(vault, "archive"));
-        await File.WriteAllTextAsync(Path.Combine(vault, "projects", "Project X.md"), "## Overview\n");
+        await File.WriteAllTextAsync(Path.Combine(vault, "projects", "Project X.md"), "# Overview\n");
         await File.WriteAllTextAsync(Path.Combine(vault, "projects", "Plan.markdown"), "# Something else\n");
         await File.WriteAllTextAsync(Path.Combine(vault, "projects", "Notes.md"), "# First notes\n");
         await File.WriteAllTextAsync(Path.Combine(vault, "archive", "Notes.md"), "# Second notes\n");
