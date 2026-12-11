@@ -115,18 +115,23 @@ public static class LinkResolver
 
     public static string EncodeHtml(string value)
     {
-        var builder = new StringBuilder(value.Length);
+        if (value.AsSpan().IndexOfAny("&<>\"'") < 0)
+        {
+            return value;
+        }
+
+        var builder = new StringBuilder(value.Length + 16);
         foreach (var ch in value)
         {
-            builder.Append(ch switch
+            switch (ch)
             {
-                '&' => "&amp;",
-                '<' => "&lt;",
-                '>' => "&gt;",
-                '"' => "&quot;",
-                '\'' => "&#39;",
-                _ => ch.ToString()
-            });
+                case '&': builder.Append("&amp;"); break;
+                case '<': builder.Append("&lt;"); break;
+                case '>': builder.Append("&gt;"); break;
+                case '"': builder.Append("&quot;"); break;
+                case '\'': builder.Append("&#39;"); break;
+                default: builder.Append(ch); break;
+            }
         }
 
         return builder.ToString();
