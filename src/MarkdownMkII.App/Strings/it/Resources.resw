@@ -486,6 +486,7 @@
   <data name="EditorMenuSections" xml:space="preserve"><value>Sezioni comprimibili</value></data>
   <data name="EditorMenuSelectAll" xml:space="preserve"><value>Seleziona tutto</value></data>
   <data name="ArchiveActionFailed" xml:space="preserve"><value>Operazione non riuscita</value></data>
+  <data name="ArchiveAttachmentTooLarge" xml:space="preserve"><value>Il file supera {0} MB, il limite per gli allegati.</value></data>
   <data name="ErrorAccessDenied" xml:space="preserve"><value>Windows ha negato l’accesso al file o alla cartella.</value></data>
   <data name="ErrorNotFound" xml:space="preserve"><value>Il file o la cartella non esiste più.</value></data>
   <data name="ErrorInvalidFile" xml:space="preserve"><value>Il file è danneggiato o non è nel formato previsto.</value></data>

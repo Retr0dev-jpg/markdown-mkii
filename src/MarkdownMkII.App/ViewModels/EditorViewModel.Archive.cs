@@ -393,7 +393,10 @@ public partial class EditorViewModel
         catch (Exception ex)
         {
             DiagnosticsService.LogError("Editor", "Image not attached", ex);
-            await ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"), ex.Message);
+            var reason = ex is AttachmentTooLargeException
+                ? Strings.Format(Strings.DefaultMap, "ArchiveAttachmentTooLarge", NoteDatabase.MaxAttachmentBytes / (1024 * 1024))
+                : ErrorMessages.Text(ex);
+            await ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"), reason);
         }
     }
 

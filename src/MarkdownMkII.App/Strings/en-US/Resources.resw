@@ -486,6 +486,7 @@
   <data name="EditorMenuSections" xml:space="preserve"><value>Collapsible sections</value></data>
   <data name="EditorMenuSelectAll" xml:space="preserve"><value>Select all</value></data>
   <data name="ArchiveActionFailed" xml:space="preserve"><value>Operation failed</value></data>
+  <data name="ArchiveAttachmentTooLarge" xml:space="preserve"><value>The file is larger than {0} MB, the limit for attachments.</value></data>
   <data name="ErrorAccessDenied" xml:space="preserve"><value>Windows denied access to the file or folder.</value></data>
   <data name="ErrorNotFound" xml:space="preserve"><value>The file or folder no longer exists.</value></data>
   <data name="ErrorInvalidFile" xml:space="preserve"><value>The file is damaged or is not in the expected format.</value></data>
