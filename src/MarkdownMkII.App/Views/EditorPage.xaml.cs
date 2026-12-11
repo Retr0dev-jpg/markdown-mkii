@@ -127,8 +127,7 @@ public sealed partial class EditorPage : Page, IEditorHost
         NoteSecurity.Clearing -= OnSecurityClearing; NoteSecurity.Clearing += OnSecurityClearing;
         NoteSecurity.Changed -= OnSecurityChanged; NoteSecurity.Changed += OnSecurityChanged;
         ViewModel.AttachHost(this); WireEditorScroller();
-        Visibility = Visibility.Visible;
-        EditorBox.IsReadOnly = false; LoadCurrentNote();
+        if (ShowSurfaceIfAllowed()) LoadCurrentNote();
     }
     private void OnSubscriptionsUnloaded(object sender, RoutedEventArgs e)
     {
@@ -191,7 +190,8 @@ public sealed partial class EditorPage : Page, IEditorHost
     {
         if (!IsLoaded) return;
         if (e.PropertyName == nameof(EditorViewModel.SaveStatus)) UpdateStatus();
-        if (e.PropertyName == nameof(EditorViewModel.CurrentNote)) LoadCurrentNote();
+        // A note reopened after a protection change is the first sign the change ended: no security event follows it.
+        if (e.PropertyName == nameof(EditorViewModel.CurrentNote) && ShowSurfaceIfAllowed()) LoadCurrentNote();
     }
 
     private void OnPageLoaded(object sender, RoutedEventArgs e)
