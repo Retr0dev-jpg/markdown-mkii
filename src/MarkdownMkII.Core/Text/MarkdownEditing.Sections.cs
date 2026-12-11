@@ -94,8 +94,9 @@ public static partial class MarkdownEditing
             return unchanged;
         }
 
-        var blockA = EnsureTrailingNewline(text[aStart..aEnd]);
-        var blockB = EnsureTrailingNewline(text[bStart..bEnd]);
+        var newline = PreferredNewline(text);
+        var blockA = EnsureTrailingNewline(text[aStart..aEnd], newline);
+        var blockB = EnsureTrailingNewline(text[bStart..bEnd], newline);
         var middle = text[aEnd..bStart];
         var rebuilt = text[..aStart] + blockB + middle + blockA + text[bEnd..];
         var caret = direction < 0 ? aStart : aStart + blockB.Length + middle.Length;
@@ -271,13 +272,10 @@ public static partial class MarkdownEditing
         var rebuilt = new System.Text.StringBuilder(text.Length);
         for (var line = 0; line < map.LineCount; line++)
         {
-            if (line > 0)
-            {
-                rebuilt.Append('\n');
-            }
-
             var raw = map.LineText(line);
+            var span = map.LineSpan(line);
             rebuilt.Append(code[line] || ThematicBreak().IsMatch(raw) ? raw : NormalizeListLine(raw));
+            rebuilt.Append(text, span.Start + raw.Length, span.Length - raw.Length);
         }
 
         return new EditResult(rebuilt.ToString(), 0, 0);
@@ -378,8 +376,8 @@ public static partial class MarkdownEditing
         return RebuildLines(lines, text, map.OffsetOfLine(line), atx.Length);
     }
 
-    private static string EnsureTrailingNewline(string block)
-        => block.Length == 0 || block.EndsWith('\n') ? block : block + "\n";
+    private static string EnsureTrailingNewline(string block, string newline)
+        => block.Length == 0 || block.EndsWith('\n') || block.EndsWith('\r') ? block : block + newline;
 
     public static EditResult DuplicateLines(string text, int start, int length)
     {

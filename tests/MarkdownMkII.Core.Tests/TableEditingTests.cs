@@ -254,6 +254,24 @@ public class TableEditingTests
     }
 
     [Fact]
+    public void Inserted_Lines_Use_The_Line_Ending_Of_The_Document()
+    {
+        const string table = "| a |\r\n| --- |\r\n| 1 |\r\n";
+        var row = table.IndexOf('1', StringComparison.Ordinal);
+
+        Assert.Equal(table + "| |\r\n", MarkdownEditing.AddTableRow(table, row, 0)!.Value.Text);
+        Assert.Equal(table + "| |\r\n", MarkdownEditing.AddTableRow(table.TrimEnd(), row, 0)!.Value.Text);
+        Assert.Equal(table + "| 1 |\r\n", MarkdownEditing.DuplicateTableRow(table, row, 0)!.Value.Text);
+        Assert.Equal("- 1\r\n", MarkdownEditing.TableToList(table, 0, 0)!.Value.Text);
+        Assert.Equal("x\r\n| A | B |\r\n| --- | --- |\r\n| 1 | 2 |\r\n", MarkdownEditing.InsertTableFromDelimited("x\r\n", 3, 0, "A,B\n1,2").Text);
+        Assert.Equal("- a\r\n- a\r\n", MarkdownEditing.DuplicateListItem("- a\r\n", 0, 0)!.Value.Text);
+        Assert.Equal("| Item |\r\n| --- |\r\n| a |\r\n| b |\r\n", MarkdownEditing.ListToTable("- a\r\n- b\r\n", 0, 0)!.Value.Text);
+        Assert.Equal("- a\r\n- b\r\n", MarkdownEditing.NormalizeListMarkers("* a\r\n+ b\r\n").Text);
+        const string sections = "# A\r\nx\r\n# B\r\ny";
+        Assert.Equal("# B\r\ny\r\n# A\r\nx\r\n", MarkdownEditing.MoveHeadingSection(sections, sections.IndexOf("# B", StringComparison.Ordinal), -1)!.Value.Text);
+    }
+
+    [Fact]
     public void Format_Pads_Cells_By_Their_Display_Width()
     {
         const string table = "| Task | Done |\n|---|---|\n| Ship | ✅ |\n| 测试 | ❌ |\n| Café | 😀 |\n";

@@ -137,24 +137,28 @@ public static partial class MarkdownEditing
         }
 
         var header = map.LineText(block.First);
-        var inserted = EmptyTableRow(TableIndent(header), TableCellRanges(header).Count) + "\n";
+        var row = EmptyTableRow(TableIndent(header), TableCellRanges(header).Count);
         // From the header or the delimiter row, the new row becomes the first body row.
-        var insertAt = map.OffsetOfLine(Math.Max(line, block.First + 1) + 1);
-        if (insertAt > text.Length)
-        {
-            insertAt = text.Length;
-        }
+        var (rebuilt, rowStart) = InsertLineAfter(text, map, Math.Max(line, block.First + 1), row);
+        var cells = TableCellRanges(row);
+        var first = cells.Count == 0 ? (Start: 1, Length: 0) : cells[0];
+        return new EditResult(rebuilt, rowStart + first.Start, first.Length);
+    }
 
-        if (insertAt == text.Length && text.Length > 0 && text[^1] != '\n')
-        {
-            inserted = "\n" + inserted;
-        }
+    /// <summary>Converts the LF line breaks of generated Markdown to the line ending of <paramref name="document"/>.</summary>
+    private static string WithNewlines(string markdown, string document)
+    {
+        var newline = PreferredNewline(document);
+        return newline == "\n" ? markdown : markdown.Replace("\n", newline, StringComparison.Ordinal);
+    }
 
-        var rebuilt = text[..insertAt] + inserted + text[insertAt..];
-        var newLine = insertAt + (inserted[0] == '\n' ? 1 : 0);
-        var newCells = TableCellRanges(inserted.Trim('\n'));
-        var first = newCells.Count == 0 ? (Start: 1, Length: 0) : newCells[0];
-        return new EditResult(rebuilt, newLine + first.Start, first.Length);
+    /// <summary>Inserts <paramref name="content"/> as a new line after <paramref name="line"/>, with the document's line ending.</summary>
+    private static (string Text, int LineStart) InsertLineAfter(string text, LineMap map, int line, string content)
+    {
+        var newline = PreferredNewline(text);
+        var insertAt = map.OffsetOfLine(line + 1);
+        var prefix = insertAt == text.Length && text.Length > 0 && text[^1] is not ('\r' or '\n') ? newline : string.Empty;
+        return (text[..insertAt] + prefix + content + newline + text[insertAt..], insertAt + prefix.Length);
     }
 
     public static EditResult? DuplicateTableRow(string text, int start, int length)
@@ -168,22 +172,9 @@ public static partial class MarkdownEditing
             return null;
         }
 
-        var copy = raw + "\n";
         // A copy of the header goes below the delimiter row, as the first body row.
-        var insertAt = map.OffsetOfLine((line == block.First ? line + 1 : line) + 1);
-        if (insertAt > text.Length)
-        {
-            insertAt = text.Length;
-        }
-
-        if (insertAt == text.Length && text.Length > 0 && text[^1] != '\n')
-        {
-            copy = "\n" + copy;
-        }
-
-        var rebuilt = text[..insertAt] + copy + text[insertAt..];
-        var caret = insertAt + (copy[0] == '\n' ? 1 : 0);
-        return new EditResult(rebuilt, caret, raw.Length);
+        var (rebuilt, rowStart) = InsertLineAfter(text, map, line == block.First ? line + 1 : line, raw);
+        return new EditResult(rebuilt, rowStart, raw.Length);
     }
 
     public static EditResult? DuplicateListItem(string text, int start, int length)
@@ -197,16 +188,8 @@ public static partial class MarkdownEditing
             return null;
         }
 
-        var copy = raw + "\n";
-        var insertAt = map.OffsetOfLine(line + 1);
-        if (insertAt == text.Length && text.Length > 0 && text[^1] != '\n')
-        {
-            copy = "\n" + copy;
-        }
-
-        var rebuilt = text[..insertAt] + copy + text[insertAt..];
-        var caret = insertAt + (copy[0] == '\n' ? 1 : 0);
-        return new EditResult(rebuilt, caret, raw.Length);
+        var (rebuilt, lineStart) = InsertLineAfter(text, map, line, raw);
+        return new EditResult(rebuilt, lineStart, raw.Length);
     }
 
     public static EditResult? MoveListItem(string text, int start, int length, int direction)
@@ -706,7 +689,7 @@ public static partial class MarkdownEditing
         (start, length) = Clamp(text, start, length);
         var rows = ParseDelimited(source);
         return rows.Count == 0 ? new EditResult(text, start, length) :
-            InsertText(text, start, length, MarkdownTables.FromRows(rows));
+            InsertText(text, start, length, WithNewlines(MarkdownTables.FromRows(rows), text));
     }
 
     public static EditResult? TableToList(string text, int start, int length)
@@ -755,7 +738,8 @@ public static partial class MarkdownEditing
 
         var first = map.LineSpan(block.Value.First);
         var last = map.LineSpan(block.Value.Last);
-        var markdown = string.Join('\n', bullets) + "\n";
+        var newline = PreferredNewline(text);
+        var markdown = string.Join(newline, bullets) + newline;
         return InsertText(text, first.Start, last.Start + last.Length - first.Start, markdown);
     }
 
@@ -801,7 +785,7 @@ public static partial class MarkdownEditing
             ? ["Item"]
             : Enumerable.Range(1, width).Select(index => "Col" + index).ToList();
         rows.Insert(0, header);
-        var table = MarkdownTables.FromRows(rows);
+        var table = WithNewlines(MarkdownTables.FromRows(rows), text);
         var firstSpan = map.LineSpan(firstItem);
         var lastSpan = map.LineSpan(lastItem);
         return InsertText(text, firstSpan.Start, lastSpan.Start + lastSpan.Length - firstSpan.Start, table);
