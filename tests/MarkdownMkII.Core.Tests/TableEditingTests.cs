@@ -34,6 +34,23 @@ public class TableEditingTests
     }
 
     [Fact]
+    public void Body_Rows_Of_Dashes_Are_Data()
+    {
+        const string table = "| A | B |\n| --- | --- |\n| 1 | 2 |\n| - | - |\n";
+        var dashes = table.IndexOf("| - |", StringComparison.Ordinal);
+        var two = table.IndexOf('2');
+
+        Assert.Equal("A,B\n1,2\n-,-\n", MarkdownEditing.TableToDelimited(table, 0));
+        Assert.Contains("<tr><td>-</td><td>-</td></tr>", MarkdownEditing.TableToHtml(table, 0));
+        Assert.Equal("- 1 — 2\n- - — -\n", MarkdownEditing.TableToList(table, 0, 0)!.Value.Text);
+        Assert.Equal("| A   | B   |\n| --- | --- |\n| 1   | 2   |\n| -   | -   |\n", MarkdownEditing.FormatTable(table, 0, 0)!.Value.Text);
+        Assert.Equal("| A | B |\n| :---: | --- |\n| 1 | 2 |\n| - | - |\n", MarkdownEditing.AlignTableColumn(table, 2, 0, "center")!.Value.Text);
+        Assert.Equal(new EditResult(table, dashes + 2, 1), MarkdownEditing.AdvanceTableCell(table, two, 0, reverse: false));
+        Assert.Equal(new EditResult(table, two, 1), MarkdownEditing.AdvanceTableCell(table, dashes + 2, 0, reverse: true));
+        Assert.Equal("| A | B |\n| --- | --- |\n| - | - |\n| 1 | 2 |\n", MarkdownEditing.MoveTableRow(table, dashes, 0, -1)!.Value.Text);
+    }
+
+    [Fact]
     public void Pipe_Lines_Without_A_Delimiter_Row_Are_Not_A_Table()
     {
         const string verse = "| Roses are red\nA paragraph\n";

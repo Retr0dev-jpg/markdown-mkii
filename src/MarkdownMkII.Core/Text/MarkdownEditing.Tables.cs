@@ -17,10 +17,12 @@ public static partial class MarkdownEditing
             return null;
         }
 
-        while (line >= 0 && IsSeparatorRow(map.LineText(line)))
+        // Only the line under the header is the delimiter row: a body row of dashes is data, as in GFM.
+        var delimiter = block.First + 1;
+        if (line == delimiter)
         {
             line += reverse ? -1 : 1;
-            if (line < 0 || line >= map.LineCount || !IsTableRow(map.LineText(line)))
+            if (line > block.Last)
             {
                 return null;
             }
@@ -43,13 +45,8 @@ public static partial class MarkdownEditing
                 return new EditResult(text, lineStart + next.Start, next.Length);
             }
 
-            var nextLine = line + 1;
-            while (nextLine < map.LineCount && IsSeparatorRow(map.LineText(nextLine)))
-            {
-                nextLine++;
-            }
-
-            if (nextLine < map.LineCount && IsTableRow(map.LineText(nextLine)))
+            var nextLine = line + 1 == delimiter ? line + 2 : line + 1;
+            if (nextLine <= block.Last)
             {
                 var nextCells = TableCellRanges(map.LineText(nextLine));
                 if (nextCells.Count == 0)
@@ -89,13 +86,8 @@ public static partial class MarkdownEditing
             return new EditResult(text, lineStart + previous.Start, previous.Length);
         }
 
-        var previousLine = line - 1;
-        while (previousLine >= 0 && IsSeparatorRow(map.LineText(previousLine)))
-        {
-            previousLine--;
-        }
-
-        if (previousLine < 0 || !IsTableRow(map.LineText(previousLine)))
+        var previousLine = line - 1 == delimiter ? line - 2 : line - 1;
+        if (previousLine < block.First)
         {
             var first = cells[0];
             return new EditResult(text, lineStart + first.Start, first.Length);
@@ -286,7 +278,7 @@ public static partial class MarkdownEditing
                 }
 
                 cells.Insert(column + 1, cells[column]);
-                lines[i] = JoinTableRow(cells, IsSeparatorRow(lines[i]), TableIndent(lines[i]));
+                lines[i] = JoinTableRow(cells, i == first + 1, TableIndent(lines[i]));
             }
 
             return RebuildTable(lines, text, caret, column + 1, caret.Offset);
@@ -308,7 +300,7 @@ public static partial class MarkdownEditing
                 }
 
                 cells.RemoveAt(column);
-                lines[i] = JoinTableRow(cells, IsSeparatorRow(lines[i]), TableIndent(lines[i]));
+                lines[i] = JoinTableRow(cells, i == first + 1, TableIndent(lines[i]));
             }
 
             return RebuildTable(lines, text, caret, column);
@@ -341,7 +333,7 @@ public static partial class MarkdownEditing
                 }
 
                 (cells[column], cells[target]) = (cells[target], cells[column]);
-                lines[i] = JoinTableRow(cells, IsSeparatorRow(lines[i]), TableIndent(lines[i]));
+                lines[i] = JoinTableRow(cells, i == first + 1, TableIndent(lines[i]));
             }
 
             return RebuildTable(lines, text, caret, target, caret.Offset);
@@ -358,40 +350,15 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         var map = new LineMap(text);
         var line = map.LineOfOffset(Math.Clamp(start, 0, text.Length));
-        if (!IsTableRow(map.LineText(line)) || IsSeparatorRow(map.LineText(line)))
+        if (TableLineRange(map, line) is not { } block)
         {
             return null;
         }
 
-        var block = TableLineRange(map, line);
-        if (block is null)
-        {
-            return null;
-        }
-
-        var sep = -1;
-        for (var i = block.Value.First; i <= block.Value.Last; i++)
-        {
-            if (IsSeparatorRow(map.LineText(i)))
-            {
-                sep = i;
-                break;
-            }
-        }
-
-        var bodyFirst = sep >= 0 ? sep + 1 : block.Value.First + 1;
-        if (line < bodyFirst || line > block.Value.Last)
-        {
-            return null;
-        }
-
+        // Body rows start under the delimiter row; the header and the delimiter row stay where they are.
+        var bodyFirst = block.First + 2;
         var target = line + direction;
-        if (target == sep)
-        {
-            target += direction;
-        }
-
-        if (target < bodyFirst || target > block.Value.Last)
+        if (line < bodyFirst || target < bodyFirst || target > block.Last)
         {
             return null;
         }
@@ -415,23 +382,14 @@ public static partial class MarkdownEditing
         return MutateTable(text, start, (map, first, last, caret) =>
         {
             var lines = Lines(map);
-            for (var i = first; i <= last; i++)
+            var cells = SplitTableRow(lines[first + 1]);
+            if (caret.Column >= cells.Count)
             {
-                if (!IsSeparatorRow(lines[i]))
-                {
-                    continue;
-                }
-
-                var cells = SplitTableRow(lines[i]);
-                if (caret.Column >= cells.Count)
-                {
-                    return new EditResult(text, start, length);
-                }
-
-                cells[caret.Column] = spec;
-                lines[i] = JoinTableRow(cells, separator: true, TableIndent(lines[i]));
+                return new EditResult(text, start, length);
             }
 
+            cells[caret.Column] = spec;
+            lines[first + 1] = JoinTableRow(cells, separator: true, TableIndent(lines[first + 1]));
             return RebuildTable(lines, text, caret, caret.Column, caret.Offset);
         });
     }
@@ -445,12 +403,7 @@ public static partial class MarkdownEditing
         {
             var column = caret.Column;
             var lines = Lines(map);
-            var bodyStart = first + 1;
-            if (bodyStart <= last && IsSeparatorRow(lines[bodyStart]))
-            {
-                bodyStart++;
-            }
-
+            var bodyStart = first + 2;
             if (bodyStart > last)
             {
                 return new EditResult(text, start, length);
@@ -543,7 +496,7 @@ public static partial class MarkdownEditing
         var rows = new List<string>();
         for (var i = block.Value.First; i <= block.Value.Last; i++)
         {
-            if (IsSeparatorRow(map.LineText(i)))
+            if (i == block.Value.First + 1)
             {
                 continue;
             }
@@ -574,7 +527,7 @@ public static partial class MarkdownEditing
         var rows = new List<List<string>>();
         for (var i = block.Value.First; i <= block.Value.Last; i++)
         {
-            if (IsSeparatorRow(map.LineText(i)))
+            if (i == block.Value.First + 1)
             {
                 continue;
             }
@@ -641,7 +594,7 @@ public static partial class MarkdownEditing
 
                 var cells = SplitTableRow(lines[i]);
                 width = Math.Max(width, cells.Count);
-                parsed.Add((i, cells, IsSeparatorRow(lines[i])));
+                parsed.Add((i, cells, i == first + 1));
             }
 
             if (parsed.Count == 0 || width == 0)
@@ -711,7 +664,7 @@ public static partial class MarkdownEditing
         var bullets = new List<string>();
         for (var i = block.Value.First; i <= block.Value.Last; i++)
         {
-            if (IsSeparatorRow(map.LineText(i)))
+            if (i == block.Value.First + 1)
             {
                 continue;
             }
