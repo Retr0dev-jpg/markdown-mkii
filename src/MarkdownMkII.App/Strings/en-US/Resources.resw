@@ -251,6 +251,15 @@
   <data name="Template.daily" xml:space="preserve"><value>Daily note</value></data>
   <data name="Template.meeting" xml:space="preserve"><value>Meeting</value></data>
   <data name="Template.zettel" xml:space="preserve"><value>Zettel</value></data>
+  <data name="TemplateBold" xml:space="preserve"><value>Bold</value></data>
+  <data name="TemplateItalic" xml:space="preserve"><value>italic</value></data>
+  <data name="TemplateCode" xml:space="preserve"><value>code</value></data>
+  <data name="TemplateNotes" xml:space="preserve"><value>Notes</value></data>
+  <data name="TemplateAttendees" xml:space="preserve"><value>Attendees</value></data>
+  <data name="TemplateAgenda" xml:space="preserve"><value>Agenda</value></data>
+  <data name="TemplateActions" xml:space="preserve"><value>Action items</value></data>
+  <data name="TemplateWeeks" xml:space="preserve"><value>Weeks</value></data>
+  <data name="TemplateMonths" xml:space="preserve"><value>Months</value></data>
   <data name="SettingsDefaultTemplate.Header" xml:space="preserve"><value>New note template</value></data>
   <data name="SettingsDefaultTemplate.Description" xml:space="preserve"><value>Used for new notes.</value></data>
   <data name="VaultReplaceQuery" xml:space="preserve"><value>Find in vault</value></data>

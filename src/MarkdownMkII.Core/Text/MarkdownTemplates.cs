@@ -2,6 +2,35 @@
 
 namespace MarkdownMkII.Core.Text;
 
+/// <summary>The words the templates write into a note; the app passes them in the interface language.</summary>
+public sealed record TemplateText(
+    string Bold,
+    string Italic,
+    string Code,
+    string Notes,
+    string Attendees,
+    string Agenda,
+    string Actions,
+    string Weeks,
+    string Months)
+{
+    public static TemplateText English { get; } =
+        new("Bold", "italic", "code", "Notes", "Attendees", "Agenda", "Action items", "Weeks", "Months");
+
+    /// <summary>The app resource keys of the words, in the order of the constructor.</summary>
+    public static IReadOnlyList<string> ResourceKeys { get; } =
+    [
+        "TemplateBold", "TemplateItalic", "TemplateCode", "TemplateNotes", "TemplateAttendees",
+        "TemplateAgenda", "TemplateActions", "TemplateWeeks", "TemplateMonths"
+    ];
+
+    public static TemplateText FromResources(Func<string, string> lookup)
+    {
+        var words = ResourceKeys.Select(lookup).ToArray();
+        return new(words[0], words[1], words[2], words[3], words[4], words[5], words[6], words[7], words[8]);
+    }
+}
+
 public static class MarkdownTemplates
 {
     public const string BlankId = "blank";
@@ -30,21 +59,21 @@ public static class MarkdownTemplates
             ? (id ?? StarterId).Trim().ToLowerInvariant()
             : StarterId;
 
-    public static string Render(string? id, string title)
+    public static string Render(string? id, string title, TemplateText? text = null)
     {
         var now = DateTimeOffset.Now;
         var resolved = TitleOrDefault(title);
         var raw = NormalizeId(id) switch
         {
             BlankId => Blank(resolved),
-            DailyId => Daily(resolved),
-            MeetingId => Meeting(resolved, now),
+            DailyId => Daily(resolved, text: text),
+            MeetingId => Meeting(resolved, now, text),
             ZettelId => Zettel(resolved, now),
             WeeklyId => Weekly(resolved, now),
-            MonthlyId => Monthly(resolved, now),
-            YearlyId => Yearly(resolved, now),
-            QuarterlyId => Quarterly(resolved, now),
-            _ => Starter(resolved)
+            MonthlyId => Monthly(resolved, now, text),
+            YearlyId => Yearly(resolved, now, text),
+            QuarterlyId => Quarterly(resolved, now, text),
+            _ => Starter(resolved, text)
         };
         return Expand(raw, resolved, now);
     }
@@ -68,8 +97,9 @@ public static class MarkdownTemplates
     public static string Blank(string title)
         => "# " + TitleOrDefault(title) + "\n\n";
 
-    public static string Starter(string title)
+    public static string Starter(string title, TemplateText? text = null)
     {
+        text ??= TemplateText.English;
         title = TitleOrDefault(title);
         return Lines(
             "---",
@@ -83,7 +113,7 @@ public static class MarkdownTemplates
             "",
             "## ",
             "",
-            "**Grassetto**, *corsivo*, `codice`, [link](https://example.com).",
+            "**" + text.Bold + "**, *" + text.Italic + "*, `" + text.Code + "`, [link](https://example.com).",
             "",
             "```csharp",
             "Console.WriteLine(\"Markdown MkII\");",
@@ -91,8 +121,9 @@ public static class MarkdownTemplates
             "");
     }
 
-    public static string Daily(string? title = null, DateTimeOffset? now = null)
+    public static string Daily(string? title = null, DateTimeOffset? now = null, TemplateText? text = null)
     {
+        text ??= TemplateText.English;
         var stamp = now ?? DateTimeOffset.Now;
         var day = stamp.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         title = string.IsNullOrWhiteSpace(title) ? day : title.Trim();
@@ -106,11 +137,12 @@ public static class MarkdownTemplates
             day = parsed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         }
 
-        return Lines("---", "title: " + title, "date: " + day, "tags: daily", "---", "", "# " + title, "", "- [ ] ", "", "## Note", "", "");
+        return Lines("---", "title: " + title, "date: " + day, "tags: daily", "---", "", "# " + title, "", "- [ ] ", "", "## " + text.Notes, "", "");
     }
 
-    public static string Meeting(string title, DateTimeOffset? now = null)
+    public static string Meeting(string title, DateTimeOffset? now = null, TemplateText? text = null)
     {
+        text ??= TemplateText.English;
         title = TitleOrDefault(title);
         var day = (now ?? DateTimeOffset.Now).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         return Lines(
@@ -122,18 +154,18 @@ public static class MarkdownTemplates
             "",
             "# " + title,
             "",
-            "## Partecipanti",
+            "## " + text.Attendees,
             "",
             "- ",
             "",
-            "## Ordine del giorno",
+            "## " + text.Agenda,
             "",
             "1. ",
             "",
-            "## Note",
+            "## " + text.Notes,
             "",
             "",
-            "## Azioni",
+            "## " + text.Actions,
             "",
             "- [ ] ");
     }
@@ -156,26 +188,29 @@ public static class MarkdownTemplates
         return Lines(["---", "title: " + title, "tags: weekly", "---", "", "# " + title, "", .. days, ""]);
     }
 
-    public static string Monthly(string? title = null, DateTimeOffset? now = null)
+    public static string Monthly(string? title = null, DateTimeOffset? now = null, TemplateText? text = null)
     {
+        text ??= TemplateText.English;
         var stamp = now ?? DateTimeOffset.Now;
         var stem = stamp.ToString("yyyy-MM", CultureInfo.InvariantCulture);
         title = string.IsNullOrWhiteSpace(title) ? stem : title.Trim();
-        return Lines("---", "title: " + title, "tags: monthly", "---", "", "# " + title, "", "## Settimane", "", "- [[" + WeeklyStem(stamp.DateTime) + "]]", "");
+        return Lines("---", "title: " + title, "tags: monthly", "---", "", "# " + title, "", "## " + text.Weeks, "", "- [[" + WeeklyStem(stamp.DateTime) + "]]", "");
     }
 
-    public static string Yearly(string? title = null, DateTimeOffset? now = null)
+    public static string Yearly(string? title = null, DateTimeOffset? now = null, TemplateText? text = null)
     {
+        text ??= TemplateText.English;
         var stamp = now ?? DateTimeOffset.Now;
         var stem = stamp.ToString("yyyy", CultureInfo.InvariantCulture);
         title = string.IsNullOrWhiteSpace(title) ? stem : title.Trim();
         var months = Enumerable.Range(1, 12)
             .Select(month => "- [[" + stem + "-" + month.ToString("00", CultureInfo.InvariantCulture) + "]]");
-        return Lines(["---", "title: " + title, "tags: yearly", "---", "", "# " + title, "", "## Mesi", "", .. months, ""]);
+        return Lines(["---", "title: " + title, "tags: yearly", "---", "", "# " + title, "", "## " + text.Months, "", .. months, ""]);
     }
 
-    public static string Quarterly(string? title = null, DateTimeOffset? now = null)
+    public static string Quarterly(string? title = null, DateTimeOffset? now = null, TemplateText? text = null)
     {
+        text ??= TemplateText.English;
         var stamp = now ?? DateTimeOffset.Now;
         var stem = QuarterlyStem(stamp.DateTime);
         title = string.IsNullOrWhiteSpace(title) ? stem : title.Trim();
@@ -185,7 +220,7 @@ public static class MarkdownTemplates
         var months = Enumerable.Range(startMonth, 3).Select(month =>
             "- [[" + year.ToString("0000", CultureInfo.InvariantCulture) + "-" +
             month.ToString("00", CultureInfo.InvariantCulture) + "]]");
-        return Lines(["---", "title: " + title, "tags: quarterly", "---", "", "# " + title, "", "## Mesi", "", .. months, ""]);
+        return Lines(["---", "title: " + title, "tags: quarterly", "---", "", "# " + title, "", "## " + text.Months, "", .. months, ""]);
     }
 
     public static string QuarterlyStem(DateTime date)

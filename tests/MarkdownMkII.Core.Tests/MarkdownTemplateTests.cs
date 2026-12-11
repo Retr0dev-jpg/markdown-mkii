@@ -17,7 +17,7 @@ public class MarkdownTemplateTests
         Assert.Contains("date: ", daily);
         Assert.Contains("tags: daily", daily);
         Assert.Equal(MarkdownTemplates.StarterId, MarkdownTemplates.NormalizeId("nope"));
-        Assert.Contains("Partecipanti", MarkdownTemplates.Meeting("Sync"));
+        Assert.Contains("## Attendees\n", MarkdownTemplates.Meeting("Sync"));
     }
 
     [Fact]
@@ -30,13 +30,13 @@ public class MarkdownTemplateTests
 
         var monday = new DateTimeOffset(2026, 9, 14, 9, 0, 0, TimeSpan.Zero);
         Assert.Equal(
-            "---\ntitle: 2026-09-14\ndate: 2026-09-14\ntags: daily\n---\n\n# 2026-09-14\n\n- [ ] \n\n## Note\n\n",
+            "---\ntitle: 2026-09-14\ndate: 2026-09-14\ntags: daily\n---\n\n# 2026-09-14\n\n- [ ] \n\n## Notes\n\n",
             MarkdownTemplates.Daily(null, monday));
         Assert.Equal(
             "---\ntitle: 2026-W38\ntags: weekly\n---\n\n# 2026-W38\n\n" + string.Concat(Enumerable.Range(14, 7).Select(day => $"- [[2026-09-{day}]]\n")),
             MarkdownTemplates.Weekly(null, monday));
         Assert.Equal(
-            "---\ntitle: 2026-Q3\ntags: quarterly\n---\n\n# 2026-Q3\n\n## Mesi\n\n- [[2026-07]]\n- [[2026-08]]\n- [[2026-09]]\n",
+            "---\ntitle: 2026-Q3\ntags: quarterly\n---\n\n# 2026-Q3\n\n## Months\n\n- [[2026-07]]\n- [[2026-08]]\n- [[2026-09]]\n",
             MarkdownTemplates.Quarterly(null, monday));
     }
 
@@ -64,5 +64,47 @@ public class MarkdownTemplateTests
         {
             System.Globalization.CultureInfo.CurrentCulture = saved;
         }
+    }
+
+    [Fact]
+    public void Templates_Write_The_Words_The_App_Passes()
+    {
+        var italian = new TemplateText("Grassetto", "corsivo", "codice", "Note", "Partecipanti", "Ordine del giorno", "Azioni", "Settimane", "Mesi");
+        Assert.Contains("**Grassetto**, *corsivo*, `codice`, [link]", MarkdownTemplates.Render(MarkdownTemplates.StarterId, "T", italian));
+        Assert.Contains("## Partecipanti\n", MarkdownTemplates.Render(MarkdownTemplates.MeetingId, "T", italian));
+        Assert.Contains("## Mesi\n", MarkdownTemplates.Render(MarkdownTemplates.YearlyId, "T", italian));
+
+        var meeting = MarkdownTemplates.Render(MarkdownTemplates.MeetingId, "Sync", TemplateText.English);
+        foreach (var heading in new[] { "## Attendees\n", "## Agenda\n", "## Notes\n", "## Action items\n" })
+        {
+            Assert.Contains(heading, meeting);
+        }
+
+        Assert.Contains("**Bold**, *italic*, `code`", MarkdownTemplates.Render(MarkdownTemplates.StarterId, "T"));
+        Assert.Contains("## Notes\n", MarkdownTemplates.Render(MarkdownTemplates.DailyId, "T"));
+        Assert.Contains("## Weeks\n", MarkdownTemplates.Render(MarkdownTemplates.MonthlyId, "T"));
+        Assert.Contains("## Months\n", MarkdownTemplates.Render(MarkdownTemplates.QuarterlyId, "T"));
+    }
+
+    [Fact]
+    public void Template_Words_Are_In_Both_Resource_Files()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "MarkdownMkII.slnx")))
+        {
+            root = root.Parent;
+        }
+
+        Assert.NotNull(root);
+        foreach (var language in new[] { "it", "en-US" })
+        {
+            var keys = System.Xml.Linq.XDocument.Load(Path.Combine(root.FullName, "src", "MarkdownMkII.App", "Strings", language, "Resources.resw"))
+                .Root!.Elements("data").Select(element => (string?)element.Attribute("name")).ToHashSet();
+            Assert.All(TemplateText.ResourceKeys, key => Assert.Contains(key, keys));
+        }
+
+        var words = TemplateText.FromResources(key => key + "!");
+        Assert.Equal("TemplateBold!", words.Bold);
+        Assert.Equal("TemplateMonths!", words.Months);
     }
 }
