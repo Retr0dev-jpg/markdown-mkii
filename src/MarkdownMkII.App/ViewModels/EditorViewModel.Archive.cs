@@ -98,7 +98,6 @@ public partial class EditorViewModel
         checkpoint |= SaveError is not null;
         saveDelay.Stop();
         saveDeadline.Stop();
-        SaveError = null;
         try
         {
             var wrote = await saves.FlushAsync(force =>
@@ -129,6 +128,8 @@ public partial class EditorViewModel
                 }
             }, checkpoint);
 
+            // Cleared only once this flush has saved: a flush queued behind a failing one must neither hide nor outlive that failure.
+            SaveError = null;
             if (wrote && CurrentNote?.IsLocalFile != true) _ = RetryProtectionMaintenanceAsync();
             return true;
         }
