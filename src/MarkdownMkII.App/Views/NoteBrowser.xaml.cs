@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Data;
 using Windows.Foundation;
 using Windows.System;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Media;
 using MarkdownMkII.Services;
 using MarkdownMkII.Services.Localization;
@@ -44,6 +45,7 @@ public sealed partial class NoteBrowser : UserControl
     private int labelGeneration;
     private CancellationTokenSource? request;
     private Button? hoveredMenuButton;
+    private string? announcedEmptyState;
     private bool CanRefresh => ready && App.MainWindow is MainWindow { IsClosed: false } && !NoteSecurity.Blocking;
     public NoteBrowser()
     {
@@ -338,6 +340,7 @@ public sealed partial class NoteBrowser : UserControl
             });
         EmptyText.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
         ClearQueryButton.Visibility = count == 0 && narrowed ? Visibility.Visible : Visibility.Collapsed;
+        AnnounceEmptyState(count == 0 ? EmptyText.Text : null);
     }
 
     private void ShowLoadError()
@@ -345,7 +348,22 @@ public sealed partial class NoteBrowser : UserControl
         EmptyText.Text = Strings.T("ArchiveLoadFailed");
         EmptyText.Visibility = RetryButton.Visibility = Visibility.Visible;
         ClearQueryButton.Visibility = Visibility.Collapsed;
+        // Every failure is announced, a retry that fails again included.
+        announcedEmptyState = null;
+        AnnounceEmptyState(EmptyText.Text);
     }
+
+    // Each refresh hides the empty state first, so it is announced when it appears or changes, not after every keystroke.
+    private void AnnounceEmptyState(string? text)
+    {
+        if (text == announcedEmptyState) return;
+        announcedEmptyState = text;
+        if (text is not null) AnnounceLiveRegion(EmptyText);
+    }
+
+    // A polite live region is announced only when the app raises this event.
+    private static void AnnounceLiveRegion(TextBlock text) =>
+        FrameworkElementAutomationPeer.CreatePeerForElement(text)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
 
     private sealed partial class IncrementalNotes(Func<IncrementalNotes, Task<uint>> load)
         : ObservableCollection<ArchiveNoteCard>, ISupportIncrementalLoading
@@ -564,9 +582,13 @@ public sealed partial class NoteBrowser : UserControl
     private void UpdateSelectionCount()
     {
         var count = selectedIds.Count;
-        SelectionCount.Text = Strings.Format(Strings.DefaultMap, "BulkSelected", count);
+        var text = Strings.Format(Strings.DefaultMap, "BulkSelected", count);
+        // Selection syncs run on every click; only a visible count that changed is announced.
+        var announce = selecting && SelectionCount.Text != text;
+        SelectionCount.Text = text;
         SelectAllBox.IsChecked = count == 0 ? false : count >= catalogIds.Count ? true : null;
         BulkActionsButton.IsEnabled = count > 0;
+        if (announce) AnnounceLiveRegion(SelectionCount);
     }
     private void SelectAllResults() { selectedIds.UnionWith(catalogIds); ApplySelection(); }
     private void OnSelectAllClick(object sender, RoutedEventArgs e)
