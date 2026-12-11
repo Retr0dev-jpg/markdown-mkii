@@ -1,7 +1,7 @@
 ﻿param(
     # Patch number of the release being submitted; the Store needs a higher version every time.
     [Parameter(Mandatory)][int]$VersionPatch,
-    [string]$OutputDir = (Join-Path $PSScriptRoot '..\artifacts\store')
+    [string]$OutputDir
 )
 
 # Builds the Microsoft Store upload (x64 + ARM64 bundle) with the .NET SDK alone, locally and in CI.
@@ -9,6 +9,8 @@
 # without Visual Studio, and it only improves crash reports in Partner Center.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+# Windows PowerShell 5.1 leaves $PSScriptRoot empty in the parameter defaults of an advanced script ([Parameter] above).
+if (-not $OutputDir) { $OutputDir = Join-Path $root 'artifacts\store' }
 # GetFullPath alone would resolve a relative path against the process folder, not the current location.
 $OutputDir = [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDir))
 # The folder is deleted before the build, so it must be new, empty, or inside artifacts.
