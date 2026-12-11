@@ -33,6 +33,7 @@ public sealed partial class EditorPage
             : Visibility.Visible;
         PreviewScroller.Visibility = mode == EditorViewMode.Editor ? Visibility.Collapsed : Visibility.Visible;
         EditorSplitter.Visibility = split ? Visibility.Visible : Visibility.Collapsed;
+        LineNumberColumn.Width = editor.ShowLineNumbers ? GridLength.Auto : new GridLength(0);
         LayoutEditorPreview(mode);
         var focus = ViewModel.CurrentNote?.FocusMode == true;
         var showOutline = SettingsService.Instance.Editor.ShowOutline && !focus;
@@ -115,15 +116,17 @@ public sealed partial class EditorPage
     private void ApplyEditorSettings()
     {
         var editor = SettingsService.Instance.Editor;
-        EditorBox.TextWrapping = editor.WordWrap ? TextWrapping.Wrap : TextWrapping.NoWrap;
-        EditorBox.FontFamily = new FontFamily(editor.FontFamily);
-        EditorBox.FontSize = editor.FontSize;
+        // Setting the font, wrapping or line spacing reflows the whole document even when the value is the same.
+        var wrapping = editor.WordWrap ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        if (EditorBox.TextWrapping != wrapping) EditorBox.TextWrapping = wrapping;
+        if (EditorBox.FontFamily?.Source != editor.FontFamily) EditorBox.FontFamily = new FontFamily(editor.FontFamily);
+        if (EditorBox.FontSize != editor.FontSize) EditorBox.FontSize = editor.FontSize;
         try
         {
             var spacing = (float)Math.Clamp(editor.LineHeight <= 0 ? 1.35 : editor.LineHeight, 1.0, 2.5);
-            EditorBox.Document.GetDefaultParagraphFormat().SetLineSpacing(
-                Microsoft.UI.Text.LineSpacingRule.Multiple,
-                spacing);
+            var format = EditorBox.Document.GetDefaultParagraphFormat();
+            if (format.LineSpacingRule != Microsoft.UI.Text.LineSpacingRule.Multiple || format.LineSpacing != spacing)
+                format.SetLineSpacing(Microsoft.UI.Text.LineSpacingRule.Multiple, spacing);
         }
         catch (Exception ex)
         {
@@ -133,24 +136,19 @@ public sealed partial class EditorPage
         EditorBox.DisabledFormattingAccelerators = DisabledFormattingAccelerators.All;
         // History lives in TextUndoHistory; a native stack would keep extra copies of deleted text.
         EditorBox.Document.UndoLimit = 0;
-        LineNumberColumn.Width = editor.ShowLineNumbers ? GridLength.Auto : new GridLength(0);
-        LineNumberScroller.Visibility = editor.ShowLineNumbers ? Visibility.Visible : Visibility.Collapsed;
-        MinimapColumn.Width = editor.ShowMinimap ? new GridLength(76) : new GridLength(0);
-        MinimapPanel.Visibility = editor.ShowMinimap ? Visibility.Visible : Visibility.Collapsed;
         highlightTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(50, editor.HighlightDebounceMs));
         parseTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(50, SettingsService.Instance.Preview.LivePreviewDelayMs));
         gutterFont = default;
-        RebuildLineNumbers();
-        ApplyPreviewZoom();
+        // Line numbers, outline and minimap also depend on the view and focus modes: ApplyViewMode owns them.
+        ApplyViewMode(ViewModel.CurrentNote?.ViewMode ?? EditorViewMode.Editor);
         UpdateCurrentLineHighlight();
     }
 
-    private void ApplyPreviewZoom()
+    /// <summary>The settings a rendered preview depends on; the editor font and the panes do not matter.</summary>
+    private static (double Zoom, bool RemoteImages, bool LivePreview) PreviewSettings()
     {
-        if (ViewModel.CurrentNote?.Preview is not null)
-        {
-            RefreshPreview(force: true);
-        }
+        var preview = SettingsService.Instance.Preview;
+        return (preview.Zoom, preview.LoadRemoteImages, preview.LivePreview);
     }
 
     private void RebuildMinimap()

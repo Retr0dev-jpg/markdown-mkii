@@ -36,6 +36,7 @@ public sealed partial class EditorPage : Page, IEditorHost
     private string? minimapText;
     private DispatcherQueueTimer? minimapTimer;
     private DispatcherQueueTimer? findTimer;
+    private (double Zoom, bool RemoteImages, bool LivePreview) renderedPreviewSettings;
     private Microsoft.UI.Xaml.Media.FontFamily? minimapFont;
     private double minimapHeight;
     private double minimapWidth;
@@ -112,7 +113,7 @@ public sealed partial class EditorPage : Page, IEditorHost
         InitializeEditorMenus();
 
         ApplyEditorSettings();
-        ApplyPreviewZoom();
+        renderedPreviewSettings = PreviewSettings();
         EditorBox.ActualThemeChanged += (_, _) => { ApplyHighlight(); minimapText = null; RebuildMinimap(); };
         FindBox.TextChanged += (_, _) => OnFindQueryChanged();
         MatchCaseBox.Click += (_, _) => UpdateFindCount();
@@ -381,7 +382,9 @@ public sealed partial class EditorPage : Page, IEditorHost
             DispatcherQueue.TryEnqueue(() =>
             {
                 ApplyEditorSettings();
-                ApplyViewMode(ViewModel.CurrentNote?.ViewMode ?? EditorViewMode.Editor);
+                if (PreviewSettings() == renderedPreviewSettings) return;
+                renderedPreviewSettings = PreviewSettings();
+                RefreshPreview(force: true);
             });
         }
     }
