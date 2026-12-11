@@ -23,7 +23,7 @@ public sealed partial class EditorPage
             RequestedTheme = ActualTheme,
             XamlRoot = XamlRoot
         };
-        var result = await dialog.ShowAsync();
+        var result = await ArchiveDialogs.ShowAsync(dialog);
         return result == ContentDialogResult.Primary ? box.Text : null;
     }
 
@@ -134,7 +134,7 @@ public sealed partial class EditorPage
             }
         };
 
-        var result = await dialog.ShowAsync();
+        var result = await ArchiveDialogs.ShowAsync(dialog);
         if (chosen is null && result == ContentDialogResult.Primary)
         {
             chosen = list.SelectedItem as PickerRow;
