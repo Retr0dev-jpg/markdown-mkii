@@ -404,12 +404,12 @@ public static class ArchiveDialogs
             var name = await NoteArchive.Database.AttachmentNameAsync(asset, id);
             if (name is null)
                 continue;
-            var folder = Path.Combine(Path.GetDirectoryName(destination)!, Path.GetFileNameWithoutExtension(destination) + "_assets");
+            var folder = ExportPaths.AssetFolder(destination);
             Directory.CreateDirectory(folder);
             var path = Path.Combine(folder, asset + Path.GetExtension(name));
             using (var output = File.Create(path))
                 await NoteArchive.Database.CopyAttachmentAsync(asset, output, token, id);
-            markdown = markdown.Remove(match.Start, match.Length).Insert(match.Start, match.ReplaceWith(Path.GetRelativePath(Path.GetDirectoryName(destination)!, path).Replace('\\', '/')));
+            markdown = markdown.Remove(match.Start, match.Length).Insert(match.Start, match.ReplaceWith(ExportPaths.AssetUrl(destination, path)));
         }
 
         var options = SettingsService.Instance.Export;
