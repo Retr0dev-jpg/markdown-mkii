@@ -818,7 +818,7 @@ public static partial class MarkdownEditing
         }
         else if (rest.Contains('\t') || rest.Contains(','))
         {
-            var parsed = ParseDelimited(rest);
+            var parsed = DelimitedText.Parse(rest, rest.Contains('\t') ? '\t' : ',', trimCells: true);
             cells = parsed.Count == 0 ? [rest] : parsed[0];
         }
         else

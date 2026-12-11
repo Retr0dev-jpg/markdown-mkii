@@ -37,5 +37,6 @@ public class ListEditingTests
             "| Col1 | Col2 | Col3 |\n| --- | --- | --- |\n| a \\| b | c |  |\n| d |  | f |\n",
             MarkdownEditing.ListToTable("- a \\| b | c\n- d |  | f\n", 0, 0)!.Value.Text);
         Assert.Equal("| Col1 | Col2 |\n| --- | --- |\n| milk | eggs |\n", MarkdownEditing.ListToTable("- milk, eggs\n", 0, 0)!.Value.Text);
+        Assert.Equal("| Col1 | Col2 |\n| --- | --- |\n| a; b | c |\n", MarkdownEditing.ListToTable("- a; b, c\n", 0, 0)!.Value.Text);
     }
 }
