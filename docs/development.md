@@ -157,7 +157,7 @@ To change the icon, edit the colors or the shapes in the script and run it again
 
 - **Encoding:** C#, XAML, RESW, project files, the solution, the manifest, and PowerShell scripts are UTF-8 **with BOM** (see `.editorconfig`); without a BOM, Visual Studio reads files that contain only ASCII as Windows-1252. Documentation, JSON, and YAML are UTF-8 without a BOM.
 - **Warnings:** the build uses `-warnaserror`, so new warnings must not appear.
-- **Interface text:** every string exists in `src/MarkdownMkII.App/Strings/it/Resources.resw` and `src/MarkdownMkII.App/Strings/en-US/Resources.resw`, with the same keys and the same placeholders. A parity test checks this.
+- **Interface text:** every string exists in `src/MarkdownMkII.App/Strings/it/Resources.resw` and `src/MarkdownMkII.App/Strings/en-US/Resources.resw`, with the same keys and the same placeholders. `ResourceParityTests` checks this, and that every key used in code, in XAML (`x:Uid`, `x:Bind` calls to `Strings`) and in the manifest exists.
 - **Counts:** a number goes after a label (“Matches: {0}”, “Risultati: {0}”), so the text stays correct for one item; the resources have no plural forms.
 - **Commands:** every editor command is registered once in `EditorPalette`. Menus, shortcuts, and command search read from there.
 - **Code comments:** in English and brief, only to explain constraints the code alone does not show.
