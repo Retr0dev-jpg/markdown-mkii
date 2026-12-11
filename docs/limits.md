@@ -11,7 +11,7 @@ What the app deliberately does not do, or does only in part. Extending any of th
 | Math | [MkTeX](https://github.com/Retr0dev-jpg/mktex#not-supported) lays out TeX math mode (AMS symbols and environments, macros, `\tag`) with STIX Two Math. Text-mode paragraphs, `\verb`, `\href` links, `CD` diagrams, `\sideset`, `\mathchoice`, and OpenType kerning are not supported. HTML export draws formulas as SVG; Copy as HTML keeps the TeX source. |
 | Embedded notes | At most 4 levels and 32 embeds per note; notes longer than 200,000 characters are not embedded. Cycles and limits show a placeholder. |
 | Network locations | Links and images that point to another computer (`\\server\share`, `//server/...`, `file://server/...`) are never opened or loaded, not even with remote images allowed, because Windows would send your sign-in credentials to that computer. A note opened from a network share therefore shows its relative images as text. |
-| Large documents | At 1,000,000 characters or 10,000 lines, highlighting is reduced. Parsing and preview can still take time. |
+| Large documents | At 1,000,000 characters or 10,000 lines, or above 20,000 colored spans (a very long table), highlighting is reduced. Parsing and preview can still take time. |
 | Periodic notes | Commands exist to create daily, weekly, monthly, quarterly, and yearly notes, but there is no calendar view. |
 
 ## Archive

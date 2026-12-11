@@ -19,6 +19,7 @@
     <Compile Include="../../src/MarkdownMkII.App/Services/SettingsService.cs" Link="Services/SettingsService.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/Localization/ResourceKey.cs" Link="Services/Localization/ResourceKey.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Editor/EditorContext.cs" Link="Editor/EditorContext.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Editor/HighlightSpans.cs" Link="Editor/HighlightSpans.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Preview/PreviewLinks.cs" Link="Preview/PreviewLinks.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Preview/CodeRuns.cs" Link="Preview/CodeRuns.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Preview/EmbedContextBuilder.cs" Link="Preview/EmbedContextBuilder.cs" />

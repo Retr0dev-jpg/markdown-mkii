@@ -54,11 +54,7 @@ public sealed class MarkdownHighlighter
                 range.CharacterFormat.BackgroundColor = background.Color;
             range.CharacterFormat.Hidden = FormatEffect.Off;
 
-            var spans = highContrast
-                ? []
-                : syntax is null
-                    ? MarkdownSpanClassifier.Classify(text, largeFile)
-                    : MarkdownSpanClassifier.Classify(syntax, text, largeFile);
+            var spans = highContrast ? [] : HighlightSpans.ToPaint(text, largeFile, syntax);
             foreach (var span in spans)
             {
                 if (span.Start < 0 || span.Length <= 0)
