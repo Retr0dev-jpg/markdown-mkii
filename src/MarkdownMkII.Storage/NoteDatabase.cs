@@ -369,23 +369,40 @@ public sealed partial class NoteDatabase : INoteRepository, INoteResources
     private bool UpdateMetadata(SqliteConnection db, string id, string title, bool favorite, NoteColor color, string? categoryId, IEnumerable<string> tags)
     {
         var labels = tags.Select(t => CleanLabel(t.TrimStart('#'))).Where(t => t.Length > 0).DistinctBy(Normalize).ToArray();
-            if (Protected(db, id))
-            {
-                RequireAccess(db, id);
-                var category = categoryId is null ? null : Scalar(db, "SELECT Name FROM CatalogCategories WHERE Id=$id", ("$id", categoryId)) as string;
-                PutMetadata(db, id, ReadMetadata(db, id) with { Title = CleanLabel(title), Favorite = favorite, Color = color, CategoryId = categoryId, Category = category, Tags = labels });
-                Execute(db, "UPDATE Notes SET Modified=$now WHERE Id=$id", ("$now", Now()), ("$id", id));
-                return true;
-            }
-            Execute(db, "UPDATE Notes SET Title=$title,Favorite=$favorite,Color=$color,CategoryId=$category,Modified=$now WHERE Id=$id", ("$title", CleanLabel(title)), ("$favorite", favorite), ("$color", Enum.IsDefined(color) ? (int)color : 0), ("$category", categoryId), ("$now", Now()), ("$id", id));
-            Execute(db, "DELETE FROM NoteTags WHERE NoteId=$id", ("$id", id));
-            foreach (var tag in labels)
-            {
-                var tagId = EnsureLabel(db, "Tags", tag);
-                Execute(db, "INSERT INTO NoteTags(NoteId,TagId) VALUES($id,$tag)", ("$id", id), ("$tag", tagId));
-            }
+        if (Protected(db, id))
+        {
+            RequireAccess(db, id);
+            var category = categoryId is null ? null : Scalar(db, "SELECT Name FROM CatalogCategories WHERE Id=$id", ("$id", categoryId)) as string;
+            PutMetadata(db, id, ReadMetadata(db, id) with { Title = CleanLabel(title), Favorite = favorite, Color = color, CategoryId = categoryId, Category = category, Tags = labels });
+            Execute(db, "UPDATE Notes SET Modified=$now WHERE Id=$id", ("$now", Now()), ("$id", id));
+            return true;
+        }
+
+        if (categoryId is not null)
+            categoryId = PublishPrivateCategory(db, categoryId);
+        Execute(db, "UPDATE Notes SET Title=$title,Favorite=$favorite,Color=$color,CategoryId=$category,Modified=$now WHERE Id=$id", ("$title", CleanLabel(title)), ("$favorite", favorite), ("$color", Enum.IsDefined(color) ? (int)color : 0), ("$category", categoryId), ("$now", Now()), ("$id", id));
+        Execute(db, "DELETE FROM NoteTags WHERE NoteId=$id", ("$id", id));
+        foreach (var tag in labels)
+        {
+            var tagId = EnsureLabel(db, "Tags", tag);
+            Execute(db, "INSERT INTO NoteTags(NoteId,TagId) VALUES($id,$tag)", ("$id", id), ("$tag", tagId));
+        }
 
         return true;
+    }
+
+    // With hidden details a category used only by protected notes exists only in the session catalog; a public
+    // note that takes it makes it public, under the same id (or a public one with the same name).
+    private static string PublishPrivateCategory(SqliteConnection db, string categoryId)
+    {
+        if (Scalar(db, "SELECT 1 FROM main.Categories WHERE Id=$id", ("$id", categoryId)) is not null
+            || Scalar(db, "SELECT Name FROM session.Categories WHERE Id=$id", ("$id", categoryId)) is not string name)
+            return categoryId;
+        var normalized = Normalize(name);
+        if (Scalar(db, "SELECT Id FROM main.Categories WHERE Normalized=$normalized", ("$normalized", normalized)) is string existing)
+            return existing;
+        Execute(db, "INSERT INTO Categories(Id,Name,Normalized) VALUES($id,$name,$normalized)", ("$id", categoryId), ("$name", CleanLabel(name)), ("$normalized", normalized));
+        return categoryId;
     }
 
     private static string EnsureLabel(SqliteConnection db, string table, string name)
