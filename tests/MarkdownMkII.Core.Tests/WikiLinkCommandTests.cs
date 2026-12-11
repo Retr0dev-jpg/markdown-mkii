@@ -30,6 +30,13 @@ public class WikiLinkCommandTests
         Assert.Equal("```md\n[[#Old]]\n```\n\n[[#New|label]] `[[#Old]]`\n", renamed);
     }
 
+    [Theory]
+    [InlineData("![[Note]] ![[pic.png]] ![[#Section]] [[Link]] `![[Code]]` ![[Other#Part]]", new[] { "Note", "Other" })]
+    [InlineData("[[Link]] and [[Other|o]], no embed", new string[0])]
+    [InlineData("", new string[0])]
+    public void NoteEmbedsAreTheEmbedsOfOtherNotes(string text, string[] targets)
+        => Assert.Equal(targets, WikiLinks.NoteEmbeds(text).Select(hit => hit.Target));
+
     [Fact]
     public void CaretInsideCodeIsNotOnAWikilink()
     {

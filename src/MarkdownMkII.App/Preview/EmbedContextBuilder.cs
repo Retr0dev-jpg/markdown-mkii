@@ -32,7 +32,7 @@ public sealed class EmbedContextBuilder(
         {
             if (depth >= MaxDepth)
                 return;
-            foreach (var link in WikiLinks.Find(text).Where(l => l.IsEmbed && l.Target.Length > 0 && !WikiIndex.IsMediaTarget(l.Target)))
+            foreach (var link in WikiLinks.NoteEmbeds(text))
             {
                 if (notes >= MaxNotes)
                     return;
@@ -127,7 +127,6 @@ public sealed class EmbedContextCache
         entry = null;
     }
 
-    private static string Targets(string markdown) => string.Join('\n', WikiLinks.Find(markdown)
-        .Where(link => link.IsEmbed && link.Target.Length > 0 && !WikiIndex.IsMediaTarget(link.Target))
-        .Select(link => NotePreviewContext.Key(link.Target)));
+    private static string Targets(string markdown)
+        => string.Join('\n', WikiLinks.NoteEmbeds(markdown).Select(link => NotePreviewContext.Key(link.Target)));
 }

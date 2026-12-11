@@ -28,6 +28,15 @@ public static class WikiLinks
     public static IReadOnlyList<WikiLinkHit> Find(MarkdownDocument document)
         => Links(document).Select(Hit).ToList();
 
+    /// <summary>
+    /// The <c>![[note]]</c> embeds of other notes, not media or the note's own sections. The archive preview asks on
+    /// every refresh, on the UI thread, so text without <c>![[</c> is not parsed.
+    /// </summary>
+    public static IEnumerable<WikiLinkHit> NoteEmbeds(string text)
+        => string.IsNullOrEmpty(text) || !text.Contains("![[", StringComparison.Ordinal)
+            ? []
+            : Find(text).Where(hit => hit.IsEmbed && hit.Target.Length > 0 && !WikiIndex.IsMediaTarget(hit.Target));
+
     private static WikiLinkHit Hit(WikiLinkInline link)
         => new(link.Span.Start, link.Span.Length, link.Target, link.Text, link.Heading, link.IsEmbed);
 
