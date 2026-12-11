@@ -24,5 +24,6 @@
     <Compile Include="../../src/MarkdownMkII.App/Services/Interop/IntegrityAnchorStore.cs" Link="Services/Interop/IntegrityAnchorStore.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/ExportPaths.cs" Link="Services/ExportPaths.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/ShortcutGestures.cs" Link="Services/ShortcutGestures.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Services/ErrorMessages.cs" Link="Services/ErrorMessages.cs" />
   </ItemGroup>
 </Project>

@@ -62,7 +62,7 @@ public static class ShortcutService
         catch (Exception ex)
         {
             DiagnosticsService.LogError("Command", command.Id, ex);
-            await ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"), ex.Message);
+            await ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"), ErrorMessages.Text(ex));
         }
     }
 

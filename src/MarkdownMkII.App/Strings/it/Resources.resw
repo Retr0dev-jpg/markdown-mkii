@@ -1110,6 +1110,11 @@
   <data name="EditorMenuSections" xml:space="preserve"><value>Sezioni comprimibili</value></data>
   <data name="EditorMenuSelectAll" xml:space="preserve"><value>Seleziona tutto</value></data>
   <data name="ArchiveActionFailed" xml:space="preserve"><value>Operazione non riuscita</value></data>
+  <data name="ErrorAccessDenied" xml:space="preserve"><value>Windows ha negato l’accesso al file o alla cartella.</value></data>
+  <data name="ErrorNotFound" xml:space="preserve"><value>Il file o la cartella non esiste più.</value></data>
+  <data name="ErrorInvalidFile" xml:space="preserve"><value>Il file è danneggiato o non è nel formato previsto.</value></data>
+  <data name="ErrorFileAccess" xml:space="preserve"><value>Impossibile leggere o scrivere il file. Potrebbe essere aperto in un altro programma, oppure il disco potrebbe essere pieno.</value></data>
+  <data name="ErrorUnexpected" xml:space="preserve"><value>Impossibile completare l’operazione. I dettagli sono nel registro diagnostico.</value></data>
   <data name="ArchiveAddTag" xml:space="preserve"><value>Aggiungi un tag…</value></data>
   <data name="ArchiveBackupDone" xml:space="preserve"><value>Backup creato.</value></data>
   <data name="ArchiveBackupTitle" xml:space="preserve"><value>Backup dell’archivio</value></data>

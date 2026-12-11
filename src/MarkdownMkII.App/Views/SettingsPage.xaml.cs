@@ -47,11 +47,7 @@ public sealed partial class SettingsPage : Page
         }
     }
 
-    private async void OnBackup(object sender, RoutedEventArgs e)
-    {
-        try { await MarkdownMkII.Services.ArchiveBackup.CreateAsync(); }
-        catch (Exception ex) { await MarkdownMkII.Services.ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"), ex.Message); }
-    }
+    private async void OnBackup(object sender, RoutedEventArgs e) => await MarkdownMkII.Services.ArchiveDialogs.RunAsync(MarkdownMkII.Services.ArchiveBackup.CreateAsync);
     private async void OnRestoreBackup(object sender, RoutedEventArgs e) => await MarkdownMkII.Services.ArchiveBackup.RestoreAsync();
     private async void OnFactoryResetClick(object sender, RoutedEventArgs e) => await MarkdownMkII.Services.ArchiveReset.RunAsync();
 

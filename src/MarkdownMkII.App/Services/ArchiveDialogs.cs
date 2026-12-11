@@ -130,7 +130,7 @@ public static class ArchiveDialogs
             DiagnosticsService.LogError("Archive", "Archive action failed", ex);
             try
             {
-                await MessageAsync(Strings.T("ArchiveActionFailed"), ex.Message);
+                await MessageAsync(Strings.T("ArchiveActionFailed"), ErrorMessages.Text(ex));
             }
             catch (Exception dialogError)
             {

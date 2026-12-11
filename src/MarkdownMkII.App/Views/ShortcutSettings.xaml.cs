@@ -109,7 +109,8 @@ public sealed partial class ShortcutSettings : UserControl
                 DiagnosticsService.LogError("Shortcuts", "Shortcut not assigned", ex);
                 args.Cancel = true;
                 dialog.IsPrimaryButtonEnabled = false;
-                message.Text = ex is ArgumentException or InvalidOperationException ? ex.Message : Strings.T("ArchiveActionFailed");
+                // Validation messages are already localized; anything else gets a generic explanation.
+                message.Text = ex is ArgumentException or InvalidOperationException ? ex.Message : ErrorMessages.Text(ex);
             }
             finally
             {
