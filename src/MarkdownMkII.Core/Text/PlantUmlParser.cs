@@ -143,45 +143,92 @@ public static partial class PlantUmlParser
         return true;
     }
 
+    [GeneratedRegex(@"^network(?:\s+(?<name>[^{]+?))?\s*\{$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout)]
+    private static partial Regex NwdiagNetwork();
+
+    [GeneratedRegex(@"^group\b[^{]*\{$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout)]
+    private static partial Regex NwdiagGroup();
+
+    [GeneratedRegex(@"^[\w.-]+\s*=", RegexOptions.CultureInvariant, RegexTimeout)]
+    private static partial Regex NwdiagAttribute();
+
+    [GeneratedRegex(@"^(?<from>""[^""]+""|[\w.-]+)\s*--\s*(?<to>""[^""]+""|[\w.-]+)(?:\s*\[.*\])?$", RegexOptions.CultureInvariant, RegexTimeout)]
+    private static partial Regex NwdiagPeer();
+
+    [GeneratedRegex(@"^(?<name>""[^""]+""|[\w.-]+)(?:\s*\[.*\])?$", RegexOptions.CultureInvariant, RegexTimeout)]
+    private static partial Regex NwdiagHost();
+
+    /// <summary>
+    /// Networks and hosts, each network linked to its hosts, so a host listed in two networks joins them. Attributes
+    /// (<c>address = ...</c>, <c>[shape = cloud]</c>) and group blocks are not drawn.
+    /// </summary>
     private static bool TryParseNwdiag(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
         var nodes = new Dictionary<string, string>(StringComparer.Ordinal);
         var edges = new List<GraphEdge>();
-        string? previousInNetwork = null;
+        string? network = null;
+        var groupDepth = 0;
         foreach (var raw in Split(code))
         {
-            var line = raw.Trim();
-            if (line.Length == 0 ||
-                line.StartsWith("@startuml", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("@enduml", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("'", StringComparison.Ordinal) ||
-                line.StartsWith("nwdiag", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("network ", StringComparison.OrdinalIgnoreCase) ||
-                line is "{" or "}")
+            var line = raw.Trim().TrimEnd(';').TrimEnd();
+            if (groupDepth > 0)
             {
-                if (line.StartsWith("network ", StringComparison.OrdinalIgnoreCase) || line == "}")
-                {
-                    previousInNetwork = null;
-                }
-
+                groupDepth += line.EndsWith('{') ? 1 : line == "}" ? -1 : 0;
                 continue;
             }
 
-            var name = line.TrimEnd(';').Trim();
-            if (name.Length == 0 || !char.IsLetter(name[0]))
+            if (line.Length == 0 || line.StartsWith('\'') || line.StartsWith('@') || line.StartsWith("nwdiag", StringComparison.OrdinalIgnoreCase) ||
+                NwdiagAttribute().IsMatch(line))
             {
                 continue;
             }
 
-            var id = name;
-            nodes.TryAdd(id, name);
-            if (previousInNetwork is not null)
+            if (NwdiagGroup().IsMatch(line))
             {
-                edges.Add(new GraphEdge(previousInNetwork, id, null));
+                groupDepth = 1;
+                continue;
             }
 
-            previousInNetwork = id;
+            if (line == "}")
+            {
+                network = null;
+                continue;
+            }
+
+            var block = NwdiagNetwork().Match(line);
+            if (block.Success)
+            {
+                // A space cannot occur in a host name, so network keys never collide with hosts.
+                var name = Unquote(block.Groups["name"].Value.Trim());
+                network = "network " + (name.Length > 0 ? name : nodes.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                nodes.TryAdd(network, name.Length > 0 ? name : "network");
+                continue;
+            }
+
+            var peer = NwdiagPeer().Match(line);
+            if (peer.Success)
+            {
+                var from = Unquote(peer.Groups["from"].Value);
+                var to = Unquote(peer.Groups["to"].Value);
+                nodes.TryAdd(from, from);
+                nodes.TryAdd(to, to);
+                edges.Add(new GraphEdge(from, to, null, EdgeStyle.Line));
+                continue;
+            }
+
+            var host = NwdiagHost().Match(line);
+            if (!host.Success)
+            {
+                continue;
+            }
+
+            var key = Unquote(host.Groups["name"].Value);
+            nodes.TryAdd(key, key);
+            if (network is not null)
+            {
+                edges.Add(new GraphEdge(network, key, null, EdgeStyle.Line));
+            }
         }
 
         if (nodes.Count == 0)
@@ -189,11 +236,7 @@ public static partial class PlantUmlParser
             return false;
         }
 
-        diagram = new GraphDiagram(
-            false,
-            nodes.Select(pair => new GraphNode(pair.Key, pair.Value)).ToList(),
-            edges,
-            GraphKind.Flow);
+        diagram = new GraphDiagram(false, Nodes(nodes), edges, GraphKind.Flow);
         return true;
     }
 

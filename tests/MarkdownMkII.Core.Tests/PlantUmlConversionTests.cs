@@ -348,4 +348,33 @@ public class PlantUmlConversionTests
         var label = diagram.Nodes.ToDictionary(node => node.Id, node => node.Label);
         Assert.Equal(edges, string.Join(" ", diagram.Edges.Select(edge => label[edge.From] + ">" + label[edge.To])));
     }
+
+    [Fact]
+    public void Nwdiag_Hosts_Shared_By_Networks_Link_Them()
+    {
+        var diagram = Parse("""
+            @startuml
+            nwdiag {
+              inet [shape = cloud];
+              inet -- router;
+              network dmz {
+                address = "210.x.x.x/24"
+                router;
+                web01 [address = "210.x.x.1"];
+              }
+              network internal {
+                web01 [address = "172.x.x.1"];
+              }
+              group web {
+                color = "#FFAAAA";
+                web01;
+              }
+            }
+            @enduml
+            """);
+        Assert.Equal(["inet", "router", "dmz", "web01", "internal"], diagram.Nodes.Select(node => node.Label));
+        var label = diagram.Nodes.ToDictionary(node => node.Id, node => node.Label);
+        Assert.Equal("inet>router dmz>router dmz>web01 internal>web01", string.Join(" ", diagram.Edges.Select(edge => label[edge.From] + ">" + label[edge.To])));
+        Assert.All(diagram.Edges, edge => Assert.Equal(EdgeStyle.Line, edge.Style));
+    }
 }
