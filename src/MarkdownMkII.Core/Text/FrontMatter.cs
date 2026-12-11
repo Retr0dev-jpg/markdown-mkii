@@ -1,8 +1,9 @@
 ﻿using System.Text;
+using System.Text.RegularExpressions;
 
 namespace MarkdownMkII.Core.Text;
 
-public static class FrontMatter
+public static partial class FrontMatter
 {
     /// <summary>
     /// Reads top-level <c>key: value</c> entries. Indented lines, block lists and block scalars belong to
@@ -46,10 +47,13 @@ public static class FrontMatter
 
     /// <summary>Sets one key and leaves every other line of the front matter untouched.</summary>
     public static string Upsert(string markdown, string key, string value)
+        => UpsertFormatted(markdown, key, FormatValue(value ?? string.Empty));
+
+    /// <summary>Like <see cref="Upsert"/>, with a value already written as YAML.</summary>
+    private static string UpsertFormatted(string markdown, string key, string formatted)
     {
         markdown ??= string.Empty;
         key = (key ?? string.Empty).Trim();
-        value ??= string.Empty;
         if (key.Length == 0)
         {
             return markdown;
@@ -57,7 +61,7 @@ public static class FrontMatter
 
         if (!TryLocate(markdown, out var start, out var end, out _))
         {
-            return "---\n" + key + ": " + FormatValue(value) + "\n---\n" + markdown;
+            return "---\n" + key + ": " + formatted + "\n---\n" + markdown;
         }
 
         var entries = Entries(markdown[start..end]);
@@ -65,7 +69,7 @@ public static class FrontMatter
         if (index >= 0)
         {
             var existing = entries[index];
-            entries[index] = existing with { Lines = [existing.Key + ": " + FormatValue(value)] };
+            entries[index] = existing with { Lines = [existing.Key + ": " + formatted] };
         }
         else
         {
@@ -75,7 +79,7 @@ public static class FrontMatter
                 insertAt--;
             }
 
-            entries.Insert(insertAt, new Entry(key, [key + ": " + FormatValue(value)]));
+            entries.Insert(insertAt, new Entry(key, [key + ": " + formatted]));
         }
 
         return Replace(markdown, start, end, entries);
@@ -307,11 +311,14 @@ public static class FrontMatter
         return markdown[..start] + builder + markdown[end..];
     }
 
-    /// <summary>Quotes a scalar only when plain YAML would read it differently.</summary>
+    /// <summary>
+    /// Quotes a scalar only when plain YAML would read it as something else; a typed flow list such as
+    /// <c>[a, b]</c> stays a list, while <c>[WIP] Plan</c> or <c>[[Note]]</c> become strings.
+    /// </summary>
     internal static string FormatValue(string value)
     {
         value ??= string.Empty;
-        if (value.Length == 0 || (value.StartsWith('[') && value.EndsWith(']')))
+        if (value.Length == 0 || IsFlowList(value))
         {
             return value;
         }
@@ -320,10 +327,43 @@ public static class FrontMatter
             value.Contains(" #", StringComparison.Ordinal) || value.Contains('\n') || value.Contains('\r') ||
             value[0] is '#' or '&' or '*' or '!' or '|' or '>' or '\'' or '"' or '%' or '@' or '`' or '{' or '[' or ',' ||
             value == "-" || value.StartsWith("- ", StringComparison.Ordinal) || value.StartsWith("? ", StringComparison.Ordinal);
-        return needsQuotes
-            ? "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", "\\n") + "\""
-            : value;
+        return needsQuotes ? Quote(value) : value;
     }
+
+    private static string Quote(string value)
+        => "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", "\\n") + "\"";
+
+    /// <summary>A single flow list whose items hold no brackets or braces outside quotes.</summary>
+    private static bool IsFlowList(string value)
+    {
+        if (value.Length < 2 || value[0] != '[' || value[^1] != ']')
+        {
+            return false;
+        }
+
+        var quote = '\0';
+        foreach (var c in value.AsSpan(1, value.Length - 2))
+        {
+            if (quote != '\0')
+            {
+                quote = c == quote ? '\0' : quote;
+            }
+            else if (c is '"' or '\'')
+            {
+                quote = c;
+            }
+            else if (c is '[' or ']' or '{' or '}')
+            {
+                return false;
+            }
+        }
+
+        return quote == '\0';
+    }
+
+    // YAML reads these as numbers, for example 12345678, 1234e567 or 0.5.
+    [GeneratedRegex(@"^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$")]
+    private static partial Regex Numeric();
 
     private static string FormatListItem(string item)
         => item.IndexOfAny([',', ';', '|', '[', ']', '{', '}', '"', '\'', '#']) >= 0 || item.Contains(": ", StringComparison.Ordinal) || item != item.Trim()
@@ -443,7 +483,7 @@ public static class FrontMatter
         }
 
         var value = string.IsNullOrWhiteSpace(id) ? Guid.NewGuid().ToString("N")[..8] : id.Trim();
-        return Upsert(markdown, "id", value);
+        return UpsertFormatted(markdown, "id", Numeric().IsMatch(value) ? Quote(value) : FormatValue(value));
     }
 
     public static string StampUpdated(string markdown, DateTimeOffset now)
@@ -664,7 +704,7 @@ public static class FrontMatter
         }
 
         values.Add(item);
-        return Upsert(markdown, key, FormatList(values));
+        return UpsertFormatted(markdown, key, FormatList(values));
     }
 
     public static string RemoveKey(string markdown, string key)

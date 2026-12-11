@@ -136,4 +136,27 @@ public class FrontMatterTests
         Assert.Equal("---\nalias: [Old, New]\n---\n", FrontMatter.EnsureAlias("---\nalias: Old\n---\n", "New"));
         Assert.Equal("---\ntitle: x\naliases: [New]\n---\n", FrontMatter.EnsureAlias("---\ntitle: x\n---\n", "New"));
     }
+
+    [Fact]
+    public void Bracketed_Values_Are_Quoted_Unless_They_Are_A_Plain_List()
+    {
+        var title = FrontMatter.Upsert(string.Empty, "title", "[WIP] Plan [2]");
+        Assert.Equal("---\ntitle: \"[WIP] Plan [2]\"\n---\n", title);
+        FrontMatter.TrySplit(title, out var fields, out _);
+        Assert.Equal("[WIP] Plan [2]", fields["title"]);
+        Assert.Equal("---\nrelated: \"[[Other note]]\"\n---\n", FrontMatter.Upsert(string.Empty, "related", "[[Other note]]"));
+        Assert.Equal("---\ntags: [a, b]\n---\n", FrontMatter.Upsert(string.Empty, "tags", "[a, b]"));
+        Assert.Equal("---\ndraft: true\n---\n", FrontMatter.Upsert(string.Empty, "draft", "true"));
+        Assert.Equal("---\naliases: [\"a[1]\"]\n---\n", FrontMatter.EnsureAlias(string.Empty, "a[1]"));
+    }
+
+    [Fact]
+    public void Ids_That_Look_Like_Numbers_Stay_Strings()
+    {
+        Assert.Equal("---\nid: \"12345678\"\n---\n", FrontMatter.EnsureId(string.Empty, "12345678"));
+        Assert.Equal("---\nid: \"1234e567\"\n---\n", FrontMatter.EnsureId(string.Empty, "1234e567"));
+        Assert.Equal("---\nid: a1b2c3d4\n---\n", FrontMatter.EnsureId(string.Empty, "a1b2c3d4"));
+        FrontMatter.TrySplit(FrontMatter.EnsureId(string.Empty, "12345678"), out var fields, out _);
+        Assert.Equal("12345678", FrontMatter.Id(fields));
+    }
 }
