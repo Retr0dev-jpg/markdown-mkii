@@ -28,4 +28,14 @@ public class ListEditingTests
         var table = MarkdownEditing.ListToTable(padded, start, end - start)!.Value.Text;
         Assert.Equal("Intro\n\n| Item |\n| --- |\n| milk |\n| eggs |\n\nOutro\n", table);
     }
+
+    [Fact]
+    public void ListToTable_Takes_The_Whole_List_And_Splits_Only_On_Real_Pipes()
+    {
+        Assert.Equal("| Item |\n| --- |\n| apple |\n| banana |\n", MarkdownEditing.ListToTable("- apple\n- banana\n", 0, 0)!.Value.Text);
+        Assert.Equal(
+            "| Col1 | Col2 | Col3 |\n| --- | --- | --- |\n| a \\| b | c |  |\n| d |  | f |\n",
+            MarkdownEditing.ListToTable("- a \\| b | c\n- d |  | f\n", 0, 0)!.Value.Text);
+        Assert.Equal("| Col1 | Col2 |\n| --- | --- |\n| milk | eggs |\n", MarkdownEditing.ListToTable("- milk, eggs\n", 0, 0)!.Value.Text);
+    }
 }

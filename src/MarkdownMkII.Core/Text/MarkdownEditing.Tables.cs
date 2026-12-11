@@ -765,7 +765,12 @@ public static partial class MarkdownEditing
         var map = new LineMap(text);
         var (first, last) = SelectedLines(map, start, length);
         var code = MarkdownFence.CodeLines(map);
-        var rows = new List<List<string>>();
+        if (length == 0)
+        {
+            (first, last) = ListItemRun(map, code, first);
+        }
+
+        var rows = new List<IReadOnlyList<string>>();
         int firstItem = -1, lastItem = -1;
         for (var i = first; i <= last; i++)
         {
@@ -792,41 +797,61 @@ public static partial class MarkdownEditing
         }
 
         var width = rows.Max(row => row.Count);
-        var header = width <= 1
-            ? new List<string> { "Item" }
+        IReadOnlyList<string> header = width <= 1
+            ? ["Item"]
             : Enumerable.Range(1, width).Select(index => "Col" + index).ToList();
-        var source = string.Join(
-            '\n',
-            new[] { string.Join(',', header) }.Concat(rows.Select(row =>
-            {
-                while (row.Count < width)
-                {
-                    row.Add(string.Empty);
-                }
-
-                return string.Join(',', row.Select(cell => QuoteDelimited(cell, ',')));
-            })));
-        var table = InsertTableFromDelimited(string.Empty, 0, 0, source).Text;
+        rows.Insert(0, header);
+        var table = MarkdownTables.FromRows(rows);
         var firstSpan = map.LineSpan(firstItem);
         var lastSpan = map.LineSpan(lastItem);
         return InsertText(text, firstSpan.Start, lastSpan.Start + lastSpan.Length - firstSpan.Start, table);
     }
 
+    /// <summary>Cells of a list item: split on unescaped pipes (keeping empty cells), otherwise on tabs or commas.</summary>
     private static List<string> SplitListCells(string rest)
     {
         rest = (rest ?? string.Empty).Trim();
-        if (rest.Contains('|', StringComparison.Ordinal))
+        List<string> cells;
+        if (TableDelimiters(rest).Count > 0)
         {
-            return rest.Split('|', StringSplitOptions.TrimEntries).Where(cell => cell.Length > 0).ToList();
+            cells = SplitTableRow(rest);
         }
-
-        if (rest.Contains('\t') || rest.Contains(','))
+        else if (rest.Contains('\t') || rest.Contains(','))
         {
             var parsed = ParseDelimited(rest);
-            return parsed.Count == 0 ? [rest] : parsed[0];
+            cells = parsed.Count == 0 ? [rest] : parsed[0];
+        }
+        else
+        {
+            cells = [rest];
         }
 
-        return rest.Length == 0 ? [string.Empty] : [rest];
+        // FromRows escapes pipes again.
+        return cells.ConvertAll(UnescapePipes);
+    }
+
+    /// <summary>The list item lines around <paramref name="line"/>, or just that line when it is not a list item.</summary>
+    private static (int First, int Last) ListItemRun(LineMap map, bool[] code, int line)
+    {
+        bool IsItem(int index) => !code[index] && TryListPrefix(map.LineText(index), out _, out _, out _, out _);
+        if (!IsItem(line))
+        {
+            return (line, line);
+        }
+
+        var first = line;
+        while (first > 0 && IsItem(first - 1))
+        {
+            first--;
+        }
+
+        var last = line;
+        while (last + 1 < map.LineCount && IsItem(last + 1))
+        {
+            last++;
+        }
+
+        return (first, last);
     }
 
     /// <summary>A number in the current or the invariant culture, ignoring a currency or percent sign at either end.</summary>
