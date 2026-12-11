@@ -328,11 +328,7 @@ public static class PreviewBuilder
                         yield return new LinkInline(media, null, WikiIndex.IsImageTarget(path), ConvertInlines(link, ctx));
                         yield break;
                     }
-                    yield return BuildEmbed(
-                        DocumentStore.IsMarkdown(path) ? path[..^Path.GetExtension(path).Length] : path,
-                        heading,
-                        ResolveUrl(link.Url, ctx),
-                        ctx);
+                    yield return BuildEmbed(path, heading, ResolveUrl(link.Url, ctx), ctx);
                     yield break;
                 }
 
@@ -429,7 +425,7 @@ public static class PreviewBuilder
             }
             else if (hit.IsEmbed)
             {
-                yield return BuildEmbed(hit.Target, hit.Heading, url, ctx);
+                yield return BuildEmbed(hit.Target.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? hit.Target : hit.Target + ".md", hit.Heading, url, ctx);
             }
             else
             {
@@ -460,11 +456,14 @@ public static class PreviewBuilder
         };
     }
 
+    /// <param name="target">The embedded path as linked, for example Note.md or notes.txt; empty for the current note.</param>
     private static WikiEmbedInline BuildEmbed(string target, string? heading, string url, BuildContext ctx)
     {
+        var path = (target ?? string.Empty).Trim();
+        target = path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? path[..^3] : path;
         if (ctx.Notes is not null)
         {
-            var note = ctx.Notes.Resolve(target.Length == 0 ? ctx.Notes.CurrentId : target);
+            var note = ctx.Notes.Resolve(path.Length == 0 ? ctx.Notes.CurrentId : path);
             if (note is null || ctx.Depth >= BuildContext.MaxEmbedDepth || ctx.Expanding.Contains(note.Id) ||
                 !string.IsNullOrEmpty(heading) && !WikiIndex.ContainsHeading(note.Markdown, heading))
                 return new WikiEmbedInline(target, heading, url, [], true);
@@ -475,10 +474,7 @@ public static class PreviewBuilder
             var noteBlocks = ast.Where(b => b is not YamlFrontMatterBlock).Select(b => ConvertBlock(b, noteContext)).OfType<PreviewBlock>().ToArray();
             return new WikiEmbedInline(note.Title, heading, "note://" + note.Id, noteBlocks, false);
         }
-        target = (target ?? string.Empty).Trim();
-        var resolved = target.Length == 0
-            ? ctx.DocumentPath
-            : LocalPaths.IsNetworkPath(target) ? null : WikiIndex.Resolve(target, ctx.DocumentPath, ctx.Folders);
+        var resolved = path.Length == 0 ? ctx.DocumentPath : ResolveLocalDocument(path, ctx);
         if (string.IsNullOrEmpty(resolved))
         {
             return new WikiEmbedInline(target, heading, url, [], true);
@@ -593,20 +589,71 @@ public static class PreviewBuilder
         var (path, heading) = LinkResolver.SplitFragment(url);
         var query = path.IndexOf('?');
         path = Uri.UnescapeDataString(query < 0 ? path : path[..query]);
+        var full = LinkResolver.LocalPath(path, ctx.DocumentPath);
         if (DocumentStore.IsMarkdown(path) || !Path.HasExtension(path))
         {
-            var target = path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? path[..^3] : path;
-            if (target.StartsWith('/') || target.StartsWith('\\'))
-            {
-                target = LinkResolver.LocalPath(target, ctx.DocumentPath) ?? target;
-            }
-
-            var resolved = WikiIndex.ResolveOrFallback(target.Replace('\\', '/'), ctx.DocumentPath, ctx.Folders);
+            var resolved = ResolveLocalDocument(path, ctx)
+                ?? (full is not null && Directory.Exists(full) ? full : null)
+                ?? MissingDocumentPath(path, full, ctx);
             return LocalUrl(resolved, heading);
         }
 
-        var full = LinkResolver.LocalPath(path, ctx.DocumentPath);
         return full is not null ? LocalUrl(full, heading) : heading is null ? path : path + "#" + heading;
+    }
+
+    /// <summary>
+    /// Existing file a local link or embed names, or null. The file as written wins (LICENSE, notes.txt); a .md or
+    /// extensionless target then resolves as a note, and <c>[[notes.txt]]</c>, which the wikilink parser turns into
+    /// notes.txt.md, finally falls back to the file it names.
+    /// </summary>
+    private static string? ResolveLocalDocument(string path, BuildContext ctx)
+    {
+        if (path.Length == 0 || LocalPaths.IsNetworkPath(path))
+        {
+            return null;
+        }
+
+        if (LinkResolver.LocalPath(path, ctx.DocumentPath) is { } full && File.Exists(full))
+        {
+            return full;
+        }
+
+        var markdownFile = path.EndsWith(".md", StringComparison.OrdinalIgnoreCase);
+        if (!markdownFile && Path.HasExtension(path))
+        {
+            return null;
+        }
+
+        var stem = markdownFile ? path[..^3] : path;
+        if (stem.StartsWith('/') || stem.StartsWith('\\'))
+        {
+            // Root-relative: anchored to the document's drive, never to the process's current drive.
+            if (LinkResolver.LocalPath(stem, ctx.DocumentPath) is not { } anchored)
+            {
+                return null;
+            }
+
+            stem = anchored;
+        }
+
+        if (stem.Length > 0 && WikiIndex.Resolve(stem.Replace('\\', '/'), ctx.DocumentPath, ctx.Folders) is { } note)
+        {
+            return note;
+        }
+
+        return markdownFile && LinkResolver.LocalPath(stem, ctx.DocumentPath) is { } literal && File.Exists(literal) ? literal : null;
+    }
+
+    // Where a missing document would be: a .md or extensionless target is a note, other Markdown files keep their name.
+    private static string MissingDocumentPath(string path, string? full, BuildContext ctx)
+    {
+        if (!path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) && Path.HasExtension(path))
+        {
+            return full ?? path;
+        }
+
+        var file = path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? path : path + ".md";
+        return LinkResolver.LocalPath(file, ctx.DocumentPath) ?? file.Replace('\\', '/');
     }
 
     private static string LocalUrl(string path, string? heading)

@@ -103,6 +103,41 @@ public sealed class LocalLinkResolutionTests : IDisposable
         Assert.Equal(note, LinkResolver.TryResolveLocal(note, Document));
     }
 
+    [Theory]
+    [InlineData("[License](LICENSE)", "LICENSE")]
+    [InlineData("[log](notes.txt)", "notes.txt")]
+    [InlineData("[readme](README.markdown)", "README.markdown")]
+    [InlineData("[[notes.txt]]", "notes.txt")]
+    [InlineData("[[LICENSE]]", "LICENSE")]
+    [InlineData("[n](other)", "other.md")]
+    [InlineData("[[other]]", "other.md")]
+    [InlineData("[n](other.md#Top)", "other.md#Top")]
+    [InlineData("[gone](gone)", "gone.md")]
+    [InlineData("[gone](gone.txt)", "gone.txt")]
+    [InlineData("[docs](docs/)", @"docs\")]
+    public void Existing_Files_Are_Linked_As_Written_Before_Falling_Back_To_Notes(string markdown, string expected)
+    {
+        File.WriteAllText(Path.Combine(root, "LICENSE"), "MIT");
+        File.WriteAllText(Path.Combine(root, "notes.txt"), "log");
+        File.WriteAllText(Path.Combine(root, "README.markdown"), "# Readme");
+        File.WriteAllText(Path.Combine(root, "other.md"), "# Top");
+        Directory.CreateDirectory(Path.Combine(root, "docs"));
+
+        Assert.Equal(Path.Combine(root, expected), SingleLink(PreviewBuilder.Build(markdown, Document)).Url);
+    }
+
+    [Fact]
+    public void Text_Files_Can_Be_Embedded()
+    {
+        File.WriteAllText(Path.Combine(root, "notes.txt"), "Plain text notes");
+
+        var embed = Assert.IsType<WikiEmbedInline>(Assert.Single(Assert.IsType<ParagraphBlockIr>(Assert.Single(PreviewBuilder.Build("![[notes.txt]]", Document).Blocks)).Inlines));
+
+        Assert.False(embed.Missing);
+        Assert.Equal("notes.txt", embed.Target);
+        Assert.Equal(Path.Combine(root, "notes.txt"), embed.Url);
+    }
+
     private static LinkInline SingleLink(PreviewDocument preview)
         => Assert.IsType<LinkInline>(Assert.Single(Assert.IsType<ParagraphBlockIr>(Assert.Single(preview.Blocks)).Inlines));
 }
