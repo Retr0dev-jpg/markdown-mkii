@@ -127,7 +127,7 @@ public partial class EditorViewModel : ObservableObject
             return;
         }
 
-        var value = await host.PromptAsync(Strings.T("GoToLine"), "1");
+        var value = await host.PromptAsync(Strings.T("GoToLineTitle"), "1");
         if (!int.TryParse(value, out var line) || line < 1 || !ReferenceEquals(tab, CurrentNote))
         {
             return;
@@ -827,7 +827,7 @@ public partial class EditorViewModel : ObservableObject
             return;
         }
 
-        var language = await host.PromptAsync(Strings.T("CmdSetFenceLanguage.Label"), "csharp");
+        var language = await host.PromptAsync(Strings.T("FenceLanguageTitle"), "csharp");
         if (language is null)
         {
             return;

@@ -28,13 +28,15 @@ internal static class EditorRules
 
     /// <summary>
     /// The diagrams the insert picker offers: every Mermaid type MkMermaid draws, plus the PlantUML families that
-    /// convert to a flowchart or a sequence diagram. Other PlantUML dialects would draw as unrelated flowcharts.
+    /// convert to a flowchart or a sequence diagram and the Graphviz engines, whose DOT graph draws as a flowchart.
+    /// Other PlantUML dialects would draw as unrelated flowcharts.
     /// </summary>
     public static IReadOnlyList<string> DiagramKinds { get; } =
     [
         "flowchart", "sequence", "class", "state", "er", "gantt", "pie", "journey", "gitgraph", "quadrant", "requirement", "c4",
         "mindmap", "timeline", "sankey", "xychart", "block", "packet", "kanban", "architecture", "radar", "treemap", "zenuml",
-        "plantuml", "usecase", "object", "deployment"
+        "plantuml", "usecase", "object", "deployment",
+        "dotpuml", "neato", "circo", "fdp", "twopi", "osage", "patchwork", "sfdp"
     ];
 
     /// <summary>The title of the daily, weekly, monthly, quarterly or yearly note that contains <paramref name="day"/>.</summary>
@@ -136,4 +138,16 @@ internal sealed record LocalOverwriteConsent(string Path, DateTime DiskWriteTime
 {
     public bool Allows(string path, DateTime diskWriteTimeUtc)
         => string.Equals(Path, path, StringComparison.OrdinalIgnoreCase) && DiskWriteTimeUtc == diskWriteTimeUtc;
+}
+
+/// <summary>
+/// The note a copy reads from, taken before the copy is confirmed: a lock that finishes while the confirmation is
+/// open clears the tab, its metadata included, so the note's protection can no longer be read from it.
+/// </summary>
+internal readonly record struct CopySource(NoteEditorViewModel? Tab, bool IsProtected)
+{
+    public static CopySource Of(NoteEditorViewModel? tab) => new(tab, tab?.Metadata?.IsProtected == true);
+
+    /// <summary>False once a protected note was closed or the notes locked: its text must not reach the clipboard.</summary>
+    public bool CanCopy(NoteEditorViewModel? current, bool locked) => !IsProtected || (!locked && ReferenceEquals(Tab, current));
 }

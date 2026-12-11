@@ -120,27 +120,33 @@ public partial class EditorViewModel
     private bool saveFailureOpen;
 
     /// <summary>Offers to keep the changes in a copy or to discard them; true when nothing is left unsaved.</summary>
-    private async Task<bool> ResolveSaveFailureAsync(NoteEditorViewModel tab, Exception error)
+    private async Task<bool> ResolveSaveFailureAsync(NoteEditorViewModel tab, Exception error, bool protectCopy)
     {
-        if (saveFailureOpen || NoteSecurity.Blocking || tab.SavedText is not { } savedText)
+        if (saveFailureOpen || NoteSecurity.Blocking || tab.SavedText is null)
             return false;
         saveFailureOpen = true;
+        // Nothing is saved while the user decides; cancelling schedules the retry again.
+        saveDelay.Stop();
+        saveDeadline.Stop();
         try
         {
             var choice = await AskSaveFailureAsync(tab.FilePath is { } path ? Path.GetFileName(path) : tab.Title, error.Message);
             if (choice == SaveFailureChoice.Cancel || NoteSecurity.Blocking || !ReferenceEquals(tab, CurrentNote))
                 return false;
+            // A save already running when the dialog opened may have stored the changes.
+            if (!tab.IsDirty)
+                return true;
             if (choice == SaveFailureChoice.SaveCopy)
             {
-                if (!await SaveCopyAsync(tab))
+                if (!await SaveCopyAsync(tab, protectCopy))
                     return false;
                 // A local document now edits its copy; typing during the picker is saved there next.
                 if (tab.IsLocalFile)
                     return !tab.IsDirty;
             }
 
-            // Discarded, or kept in the copy: the note returns to its saved text, as an edit that can be undone.
-            if (ReferenceEquals(tab, CurrentNote))
+            // Discarded, or kept in the copy: the note returns to the text saved last, as an edit that can be undone.
+            if (ReferenceEquals(tab, CurrentNote) && tab.SavedText is { } savedText)
                 ApplyEdit(tab, (_, _, _) => new EditResult(savedText, 0, 0), focus: false);
             saveRetry.Succeed();
             return !tab.IsDirty;
@@ -148,7 +154,7 @@ public partial class EditorViewModel
         catch (Exception ex)
         {
             DiagnosticsService.LogError("Editor", "Keeping the unsaved changes failed", ex);
-            try { await ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"), ex.Message); }
+            try { await ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"), ErrorMessages.Text(ex)); }
             catch (COMException) { }
             return false;
         }
@@ -158,7 +164,7 @@ public partial class EditorViewModel
         }
     }
 
-    private async Task<bool> SaveCopyAsync(NoteEditorViewModel tab)
+    private async Task<bool> SaveCopyAsync(NoteEditorViewModel tab, bool protect)
     {
         var snapshot = tab.CaptureSaveSnapshot();
         if (tab.FilePath is { } path)
@@ -174,7 +180,7 @@ public partial class EditorViewModel
         }
 
         var title = tab.Title + " " + Strings.T("ArchiveCopySuffix");
-        var note = tab.Metadata?.IsProtected == true
+        var note = protect || tab.Metadata?.IsProtected == true
             ? await NoteArchive.Database.CreateProtectedAsync(title, snapshot.Text, tab.NoteId)
             : await NoteArchive.Database.CreateAsync(title, snapshot.Text);
         NoteArchive.NotifyChanged(ArchiveChangeKind.Inserted, note.Summary);
@@ -196,7 +202,8 @@ public partial class EditorViewModel
             XamlRoot = root.XamlRoot,
             RequestedTheme = root.ActualTheme
         };
-        return await dialog.ShowAsync() switch
+        // The window can be closed while a prompt is open: the gate waits for it, as WinUI shows one dialog at a time.
+        return await ArchiveDialogs.ShowAsync(dialog) switch
         {
             ContentDialogResult.Primary => SaveFailureChoice.SaveCopy,
             ContentDialogResult.Secondary => SaveFailureChoice.Discard,

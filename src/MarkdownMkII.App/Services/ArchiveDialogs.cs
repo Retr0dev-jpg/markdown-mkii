@@ -174,8 +174,8 @@ public static class ArchiveDialogs
             Add(note.Favorite ? "LibraryUnstar.Label" : "LibraryStar.Label", () => ToggleFavoriteAsync(note.Id), note.Favorite ? "\uE735" : "\uE734");
             menu.Items.Add(new MenuFlyoutSeparator());
             Add("CmdRename.Label", () => RenameAsync(note.Id), "\uE70F");
-            Add("ArchiveCategory", () => CategoryAsync(note.Id), "\uE8B7");
-            Add("ArchiveTags", () => TagsAsync(note.Id), "\uE8EC");
+            Add("ArchiveCategoryItem", () => CategoryAsync(note.Id), "\uE8B7");
+            Add("ArchiveTagsItem", () => TagsAsync(note.Id), "\uE8EC");
             var colors = new MenuFlyoutSubItem
             {
                 Text = Strings.T("ArchiveColor"),

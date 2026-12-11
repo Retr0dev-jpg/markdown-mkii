@@ -92,7 +92,8 @@ public partial class EditorViewModel
 
     partial void OnSaveErrorChanged(string? value) => OnPropertyChanged(nameof(SaveStatus));
     partial void OnIsSavingChanged(bool value) => OnPropertyChanged(nameof(SaveStatus));
-    public async Task<bool> FlushAsync(bool checkpoint = false)
+    /// <param name="protectCopy">The note's protection is about to change: a copy kept after a failed save is protected.</param>
+    public async Task<bool> FlushAsync(bool checkpoint = false, bool protectCopy = false)
     {
         if (HasVolatileProtectedDraft && CurrentNote is null) { SaveError = Strings.T("SecurityPendingSave"); return false; }
         var requested = checkpoint;
@@ -139,7 +140,7 @@ public partial class EditorViewModel
         catch (LocalFileConflictException)
         {
             SaveError = Strings.T("LocalFileSaveFailed");
-            return await ResolveLocalConflictAsync(requested) && await FlushAsync(requested);
+            return await ResolveLocalConflictAsync(requested) && await FlushAsync(requested, protectCopy);
         }
         catch (Exception ex)
         {
@@ -148,13 +149,16 @@ public partial class EditorViewModel
             // A persistent failure (read-only file, full disk) would otherwise log and retry every few seconds forever.
             if (saveRetry.Fail(ex))
                 DiagnosticsService.LogError(local ? "LocalFile" : "Archive", local ? "Saving the local file failed" : "Saving the note failed", ex);
+            // Asked before a retry is scheduled: a retry while the save-failure dialog is open would change what it keeps or discards.
+            if (requested && await LeaveAfterFailedSaveAsync(ex, protectCopy))
+                return true;
             // A conflict, a deleted note or a locked archive fails the same way on every retry.
             if (ex is not (NoteConflictException or NoteLockedException or KeyNotFoundException) && CurrentNote?.IsDirty == true)
             {
                 saveDeadline.Interval = saveRetry.Delay;
                 saveDeadline.Start();
             }
-            return requested && await LeaveAfterFailedSaveAsync(ex);
+            return false;
         }
     }
 
@@ -162,9 +166,9 @@ public partial class EditorViewModel
     /// Switching or closing needs a save that just failed. With nothing unsaved only a history checkpoint is lost, so the
     /// editor may move on; otherwise the user can keep the changes in a copy or discard them instead of being stuck.
     /// </summary>
-    private async Task<bool> LeaveAfterFailedSaveAsync(Exception error)
+    private async Task<bool> LeaveAfterFailedSaveAsync(Exception error, bool protectCopy)
     {
-        if (CurrentNote is not { } tab || (tab.IsDirty && !await ResolveSaveFailureAsync(tab, error)))
+        if (CurrentNote is not { } tab || (tab.IsDirty && !await ResolveSaveFailureAsync(tab, error, protectCopy)))
             return false;
         SaveError = null;
         return true;
@@ -269,12 +273,20 @@ public partial class EditorViewModel
     }
 
     [RelayCommand]
-    public async Task CloseEditorAsync()
+    public Task CloseEditorAsync() => CloseEditorCoreAsync(protectCopy: false);
+
+    /// <summary>
+    /// Closes the note before its protection changes. A copy kept after a failed save is protected, so the newest
+    /// edits of a note being protected never stay in a public note.
+    /// </summary>
+    internal Task CloseForProtectionChangeAsync() => CloseEditorCoreAsync(protectCopy: true);
+
+    private async Task CloseEditorCoreAsync(bool protectCopy)
     {
         await navigationGate.WaitAsync();
         try
         {
-            if (!await FlushAsync(true))
+            if (!await FlushAsync(true, protectCopy))
             {
                 NavigateToEditor();
                 return;
@@ -342,14 +354,17 @@ public partial class EditorViewModel
         if (!ReferenceEquals(tab, CurrentNote) || NoteSecurity.Blocking)
             return;
         var items = await NoteArchive.Database.RevisionsAsync(id);
+        // Leaving the editor while the versions load detaches its page, and a lock closes the note.
+        if (host is not { } picker || !ReferenceEquals(tab, CurrentNote) || NoteSecurity.Blocking)
+            return;
         if (items.Count == 0)
         {
-            await ArchiveDialogs.MessageAsync(Strings.T("CmdHistory.Label"), Strings.T("HistoryEmpty"));
+            await ArchiveDialogs.MessageAsync(Strings.T("HistoryTitle"), Strings.T("HistoryEmpty"));
             return;
         }
 
         var labels = items.Select((r, i) => $"{r.Created.LocalDateTime:g} · {i + 1}").ToArray();
-        var chosen = await host.PickAsync(Strings.T("CmdHistory.Label"), Strings.T("HistorySearch"), labels);
+        var chosen = await picker.PickAsync(Strings.T("HistoryTitle"), Strings.T("HistorySearch"), labels);
         var index = Array.IndexOf(labels, chosen);
         if (index < 0)
             return;
@@ -500,7 +515,7 @@ public partial class EditorViewModel
     {
         if (CurrentNote is not { } tab || host is null)
             return;
-        var title = await host.PromptAsync(Strings.T("CmdRenameHeading.Label"), "");
+        var title = await host.PromptAsync(Strings.T("RenameHeadingTitle"), "");
         if (string.IsNullOrWhiteSpace(title))
             return;
         ApplyEdit(tab, (t, s, l) => MarkdownEditing.RenameHeading(t, s, title)?.Result ?? new(t, s, l));
@@ -543,15 +558,14 @@ public partial class EditorViewModel
     {
         try
         {
-            var tab = CurrentNote;
-            if (!await NoteSecurity.ConfirmCopyAsync(tab)) return;
-            var isProtected = tab?.Metadata?.IsProtected == true;
+            var source = CopySource.Of(CurrentNote);
+            if (!await NoteSecurity.ConfirmCopyAsync(source.Tab)) return;
             // A lock while the confirmation was open closes the note; its text must not be copied afterwards.
-            if (isProtected && (NoteSecurity.Blocking || !ReferenceEquals(tab, CurrentNote))) return;
+            if (!source.CanCopy(CurrentNote, NoteSecurity.Blocking || !NoteArchive.Database.IsUnlocked)) return;
             var package = new DataPackage();
             package.SetText(text);
             if (html is not null) package.SetHtmlFormat(HtmlFormatHelper.CreateHtmlFormat(html));
-            MarkdownMkII.Services.Interop.ProtectedClipboard.SetContent(package, isProtected);
+            MarkdownMkII.Services.Interop.ProtectedClipboard.SetContent(package, source.IsProtected);
         }
         catch (Exception ex) { DiagnosticsService.LogError("Editor", "Copy to the clipboard failed", ex); }
     }

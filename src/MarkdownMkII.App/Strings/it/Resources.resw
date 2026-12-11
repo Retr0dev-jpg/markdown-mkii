@@ -86,7 +86,8 @@
   <data name="InfoTitle.Text" xml:space="preserve"><value>Informazioni</value></data>
   <data name="InfoBlurb.Text" xml:space="preserve"><value>Il tuo spazio per scrivere e organizzare le note.</value></data>
   <data name="InfoOpenLog.Content" xml:space="preserve"><value>Apri registro diagnostico</value></data>
-  <data name="GoToLine" xml:space="preserve"><value>Vai alla riga</value></data>
+  <data name="GoToLine" xml:space="preserve"><value>Vai alla riga…</value></data>
+  <data name="GoToLineTitle" xml:space="preserve"><value>Vai alla riga</value></data>
   <data name="SettingsHighlightLine.Header" xml:space="preserve"><value>Evidenzia riga corrente</value></data>
   <data name="CmdCopyHtml.Label" xml:space="preserve"><value>Copia HTML</value></data>
   <data name="CmdDuplicateLine.Label" xml:space="preserve"><value>Duplica riga</value></data>
@@ -230,7 +231,8 @@
   <data name="FrontMatterKey" xml:space="preserve"><value>Campo front matter</value></data>
   <data name="FrontMatterValue" xml:space="preserve"><value>Valore</value></data>
   <data name="MermaidKind" xml:space="preserve"><value>tipo: flowchart, sequence, class, state, er, gantt, pie, mindmap, c4, architecture e altri; quelli PlantUML producono un blocco plantuml</value></data>
-  <data name="CmdHistory.Label" xml:space="preserve"><value>Cronologia locale</value></data>
+  <data name="CmdHistory.Label" xml:space="preserve"><value>Cronologia locale…</value></data>
+  <data name="HistoryTitle" xml:space="preserve"><value>Cronologia locale</value></data>
   <data name="HistoryEmpty" xml:space="preserve"><value>Nessuna versione precedente.</value></data>
   <data name="HistorySearch" xml:space="preserve"><value>Cerca versioni…</value></data>
   <data name="CmdExtractNote.Label" xml:space="preserve"><value>Estrai in nota</value></data>
@@ -280,7 +282,8 @@
   <data name="Template.quarterly" xml:space="preserve"><value>Nota trimestrale</value></data>
   <data name="CmdSortTable.Label" xml:space="preserve"><value>Ordina tabella</value></data>
   <data name="CmdStripFrontMatter.Label" xml:space="preserve"><value>Rimuovi front matter</value></data>
-  <data name="CmdRenameHeading.Label" xml:space="preserve"><value>Rinomina titolo</value></data>
+  <data name="CmdRenameHeading.Label" xml:space="preserve"><value>Rinomina titolo…</value></data>
+  <data name="RenameHeadingTitle" xml:space="preserve"><value>Rinomina titolo</value></data>
   <data name="CmdEnsureTitle.Label" xml:space="preserve"><value>Assegna titolo YAML…</value></data>
   <data name="CmdTransposeTable.Label" xml:space="preserve"><value>Trasponi tabella</value></data>
   <data name="CmdPromoteHeading.Label" xml:space="preserve"><value>Promuovi titolo</value></data>
@@ -298,7 +301,8 @@
   <data name="CmdSortTableDesc.Label" xml:space="preserve"><value>Ordina tabella decrescente</value></data>
   <data name="CmdCheckTasks.Label" xml:space="preserve"><value>Spunta attività</value></data>
   <data name="CmdUncheckTasks.Label" xml:space="preserve"><value>Togli spunta alle attività</value></data>
-  <data name="CmdEnsureAlias.Label" xml:space="preserve"><value>Aggiungi alias YAML</value></data>
+  <data name="CmdEnsureAlias.Label" xml:space="preserve"><value>Aggiungi alias YAML…</value></data>
+  <data name="YamlAliasTitle" xml:space="preserve"><value>Aggiungi alias YAML</value></data>
   <data name="CmdEnsureTags.Label" xml:space="preserve"><value>Aggiungi tag YAML…</value></data>
   <data name="CmdUnwrapWikilinks.Label" xml:space="preserve"><value>Togli wikilink</value></data>
   <data name="CmdWrapDetails.Label" xml:space="preserve"><value>Avvolgi in details</value></data>
@@ -325,17 +329,22 @@
   <data name="CmdMoveListItemUp.Label" xml:space="preserve"><value>Sposta voce elenco su</value></data>
   <data name="CmdMoveListItemDown.Label" xml:space="preserve"><value>Sposta voce elenco giù</value></data>
   <data name="CmdDeleteListItem.Label" xml:space="preserve"><value>Elimina voce elenco</value></data>
-  <data name="CmdEnsureStatus.Label" xml:space="preserve"><value>Assegna stato YAML</value></data>
+  <data name="CmdEnsureStatus.Label" xml:space="preserve"><value>Assegna stato YAML…</value></data>
+  <data name="YamlStatusTitle" xml:space="preserve"><value>Assegna stato YAML</value></data>
   <data name="CmdIndentList.Label" xml:space="preserve"><value>Aumenta rientro elenco</value></data>
   <data name="CmdOutdentList.Label" xml:space="preserve"><value>Riduci rientro elenco</value></data>
   <data name="CmdQuoteToCallout.Label" xml:space="preserve"><value>Citazione in riquadro</value></data>
-  <data name="CmdEnsureAuthor.Label" xml:space="preserve"><value>Assegna autore YAML</value></data>
-  <data name="CmdEnsureCssclass.Label" xml:space="preserve"><value>Assegna cssclass YAML</value></data>
+  <data name="CmdEnsureAuthor.Label" xml:space="preserve"><value>Assegna autore YAML…</value></data>
+  <data name="YamlAuthorTitle" xml:space="preserve"><value>Assegna autore YAML</value></data>
+  <data name="CmdEnsureCssclass.Label" xml:space="preserve"><value>Assegna cssclass YAML…</value></data>
+  <data name="YamlCssclassTitle" xml:space="preserve"><value>Assegna cssclass YAML</value></data>
   <data name="CmdCalloutToQuote.Label" xml:space="preserve"><value>Riquadro in citazione</value></data>
   <data name="CmdLinesToTaskList.Label" xml:space="preserve"><value>Righe in elenco attività</value></data>
   <data name="CmdSentenceCase.Label" xml:space="preserve"><value>Maiuscola di frase</value></data>
-  <data name="CmdEnsureLang.Label" xml:space="preserve"><value>Assegna lingua YAML</value></data>
-  <data name="CmdEnsureType.Label" xml:space="preserve"><value>Assegna tipo YAML</value></data>
+  <data name="CmdEnsureLang.Label" xml:space="preserve"><value>Assegna lingua YAML…</value></data>
+  <data name="YamlLangTitle" xml:space="preserve"><value>Assegna lingua YAML</value></data>
+  <data name="CmdEnsureType.Label" xml:space="preserve"><value>Assegna tipo YAML…</value></data>
+  <data name="YamlTypeTitle" xml:space="preserve"><value>Assegna tipo YAML</value></data>
   <data name="CmdTaskListToLines.Label" xml:space="preserve"><value>Attività in righe</value></data>
   <data name="CmdSortYamlKeys.Label" xml:space="preserve"><value>Ordina chiavi YAML</value></data>
   <data name="CmdCycleCalloutKind.Label" xml:space="preserve"><value>Cambia tipo di riquadro</value></data>
@@ -345,7 +354,8 @@
   <data name="CmdUnwrapFence.Label" xml:space="preserve"><value>Estrai dal blocco di codice</value></data>
   <data name="CmdStripHtmlComments.Label" xml:space="preserve"><value>Rimuovi commenti HTML</value></data>
   <data name="CmdStripEmptyYamlKeys.Label" xml:space="preserve"><value>Rimuovi chiavi YAML vuote</value></data>
-  <data name="CmdSetFenceLanguage.Label" xml:space="preserve"><value>Linguaggio del blocco di codice</value></data>
+  <data name="CmdSetFenceLanguage.Label" xml:space="preserve"><value>Linguaggio del blocco di codice…</value></data>
+  <data name="FenceLanguageTitle" xml:space="preserve"><value>Linguaggio del blocco di codice</value></data>
   <data name="WorkspaceSettings.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Impostazioni</value></data>
   <data name="WorkspaceSettings.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Impostazioni</value></data>
   <data name="WorkspaceInfo.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Informazioni</value></data>
@@ -513,6 +523,7 @@
   <data name="ArchiveBackupTitle" xml:space="preserve"><value>Backup dell’archivio</value></data>
   <data name="ArchiveCategories" xml:space="preserve"><value>Categorie</value></data>
   <data name="ArchiveCategory" xml:space="preserve"><value>Categoria</value></data>
+  <data name="ArchiveCategoryItem" xml:space="preserve"><value>Categoria…</value></data>
   <data name="ArchiveChooseNote" xml:space="preserve"><value>Scegli una nota</value></data>
   <data name="ArchiveCloseEditor" xml:space="preserve"><value>Chiudi editor</value></data>
   <data name="ArchiveColor" xml:space="preserve"><value>Colore</value></data>
@@ -545,6 +556,7 @@
   <data name="ArchiveSaving" xml:space="preserve"><value>Salvataggio…</value></data>
   <data name="ArchiveSearchNotes" xml:space="preserve"><value>Cerca note…</value></data>
   <data name="ArchiveTags" xml:space="preserve"><value>Tag</value></data>
+  <data name="ArchiveTagsItem" xml:space="preserve"><value>Tag…</value></data>
   <data name="ArchiveUncategorized" xml:space="preserve"><value>Senza categoria</value></data>
   <data name="ArchiveAll" xml:space="preserve"><value>Tutte le note</value></data>
   <data name="ArchiveFavorites" xml:space="preserve"><value>Preferite</value></data>

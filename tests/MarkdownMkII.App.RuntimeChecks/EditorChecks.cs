@@ -11,14 +11,11 @@ public static class EditorChecks
 {
     private const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
+    private static object? leftPage;
+
     public static string Run()
     {
-        var app = AppDomain.CurrentDomain.GetAssemblies().Single(assembly => assembly.GetName().Name == "MarkdownMkII.App");
-        var window = app.GetType("MarkdownMkII.App", throwOnError: true)!.GetProperty("MainWindow")!.GetValue(null)
-            ?? throw new InvalidOperationException("The main window is not open.");
-        dynamic frame = Field(window, "ContentFrame");
-        object? page = frame.Content;
-        if (page is null || page.GetType().Name != "EditorPage") throw new InvalidOperationException("Open a note in the editor first.");
+        var page = ShownEditorPage(MainWindow());
 
         dynamic scroller = Field(page, "editorScroller");
         dynamic editor = Field(page, "EditorBox");
@@ -85,37 +82,64 @@ public static class EditorChecks
             $"current-line band {(bandShown ? "aligned" : "hidden")}; panes follow the window.";
     }
 
+    /// <summary>Invoke with a note open in the editor, just before leaving it; <see cref="RunAfterLeaving"/> then inspects that page.</summary>
+    public static string RememberPage()
+    {
+        leftPage = ShownEditorPage(MainWindow());
+        return "Now switch to Settings or Info, pause again, and evaluate RunAfterLeaving().";
+    }
+
     /// <summary>
-    /// Invoke after leaving an open note for Settings or Info. The view model can still hold the old page,
-    /// which must have dropped the note's text, preview and panels, so a lock while away leaves nothing behind.
+    /// Invoke after leaving the page that <see cref="RememberPage"/> saw for Settings or Info. The view model must have
+    /// let it go, and the page must have dropped the note's text, preview and panels, so a lock while away leaves nothing behind.
     /// </summary>
     public static string RunAfterLeaving()
     {
-        var app = AppDomain.CurrentDomain.GetAssemblies().Single(assembly => assembly.GetName().Name == "MarkdownMkII.App");
-        var window = app.GetType("MarkdownMkII.App", throwOnError: true)!.GetProperty("MainWindow")!.GetValue(null)
-            ?? throw new InvalidOperationException("The main window is not open.");
+        var window = MainWindow();
         dynamic frame = Field(window, "ContentFrame");
         object? shown = frame.Content;
         if (shown?.GetType().Name == "EditorPage") throw new InvalidOperationException("Open Settings or Info first.");
-        var viewModel = Field(window, "Editor");
-        var host = viewModel.GetType().GetField("host", Members)!.GetValue(viewModel);
-        if (host is null) return "PASS: the view model holds no editor page.";
+        // The view model's own reference is cleared on unload, so it cannot lead to the page left behind.
+        var page = leftPage ?? throw new InvalidOperationException("Evaluate RememberPage() with a note open in the editor first.");
+        leftPage = null;
 
-        dynamic page = host;
-        object document = page.EditorBox.Document;
+        var failures = new List<string>();
+        var viewModel = Field(window, "Editor");
+        if (viewModel.GetType().GetField("host", Members)!.GetValue(viewModel) is not null) failures.Add("The view model still holds an editor page.");
+        // The named controls are private to the app assembly: dynamic binding from here cannot reach them.
+        dynamic editor = Field(page, "EditorBox");
+        object document = editor.Document;
         var getText = document.GetType().GetMethod("GetText")!;
         var arguments = new object?[] { Enum.ToObject(getText.GetParameters()[0].ParameterType, 0), null };
         getText.Invoke(document, arguments);
-        var failures = new List<string>();
         if (((string?)arguments[1])?.TrimEnd('\r', '\0').Length > 0) failures.Add("The editor still holds text.");
-        if (page.PreviewHost.Content is not null) failures.Add("The preview is still drawn.");
-        if (page.OutlineList.ItemsSource is not null || page.OutgoingList.ItemsSource is not null || page.BacklinksList.ItemsSource is not null)
+        dynamic preview = Field(page, "PreviewHost");
+        if (preview.Content is not null) failures.Add("The preview is still drawn.");
+        dynamic outline = Field(page, "OutlineList"), outgoing = Field(page, "OutgoingList"), backlinks = Field(page, "BacklinksList");
+        if (outline.ItemsSource is not null || outgoing.ItemsSource is not null || backlinks.ItemsSource is not null)
             failures.Add("The outline panels still list rows.");
-        if (page.MinimapCanvas.Children.Count > 0 || page.LineNumbers.Children.Count > 0) failures.Add("The minimap or the gutter is still drawn.");
-        if (((string)page.StatusPath.Text).Length > 0) failures.Add("The status bar still shows the note.");
+        dynamic minimap = Field(page, "MinimapCanvas"), gutter = Field(page, "LineNumbers");
+        if (minimap.Children.Count > 0 || gutter.Children.Count > 0) failures.Add("The minimap or the gutter is still drawn.");
+        dynamic status = Field(page, "StatusPath");
+        if (((string)status.Text).Length > 0) failures.Add("The status bar still shows the note.");
         if (failures.Count != 0)
             throw new InvalidOperationException(string.Join(Environment.NewLine, failures));
-        return "PASS: the page the view model holds is empty.";
+        return "PASS: the view model let the editor page go, and the page is empty.";
+    }
+
+    private static object MainWindow()
+    {
+        var app = AppDomain.CurrentDomain.GetAssemblies().Single(assembly => assembly.GetName().Name == "MarkdownMkII.App");
+        return app.GetType("MarkdownMkII.App", throwOnError: true)!.GetProperty("MainWindow")!.GetValue(null)
+            ?? throw new InvalidOperationException("The main window is not open.");
+    }
+
+    private static object ShownEditorPage(object window)
+    {
+        dynamic frame = Field(window, "ContentFrame");
+        object? page = frame.Content;
+        if (page is null || page.GetType().Name != "EditorPage") throw new InvalidOperationException("Open a note in the editor first.");
+        return page;
     }
 
     private static object Field(object target, string name)
