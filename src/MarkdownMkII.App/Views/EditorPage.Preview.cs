@@ -342,7 +342,8 @@ public sealed partial class EditorPage
     {
         statisticsShownFor = tab;
         StatusWords.Text = (selected ? stats.SelectedWords + "/" : "") + stats.Words + " " + Strings.T("Words");
-        StatusRead.Text = "~" + Math.Max(1, (int)Math.Ceiling(stats.ReadingTime.TotalMinutes)) + " min" + (tab.IsLargeFile ? " · " + Strings.T("LargeFile") : "");
+        StatusRead.Text = Strings.Format(Strings.DefaultMap, "ReadingTime", Math.Max(1, (int)Math.Ceiling(stats.ReadingTime.TotalMinutes)))
+            + (tab.IsLargeFile ? " · " + Strings.T("LargeFile") : "");
     }
 
     private void ClearStatus()
@@ -369,7 +370,7 @@ public sealed partial class EditorPage
             var stack = new StackPanel { Spacing = 8, Width = 220 };
             stack.Children.Add(new TextBlock
             {
-                Text = column.Name + " (" + column.Cards.Count + ")",
+                Text = Strings.Format(Strings.DefaultMap, "KanbanColumnTitle", column.Name, column.Cards.Count),
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
             });
             foreach (var card in column.Cards)

@@ -64,6 +64,7 @@
   <data name="Untitled" xml:space="preserve"><value>Senza titolo</value></data>
   <data name="Words" xml:space="preserve"><value>parole</value></data>
   <data name="LargeFile" xml:space="preserve"><value>file grande</value></data>
+  <data name="ReadingTime" xml:space="preserve"><value>~{0} min</value></data>
   <data name="SaveChangesTitle" xml:space="preserve"><value>Salvare le modifiche?</value></data>
   <data name="LinkUrl" xml:space="preserve"><value>URL del link</value></data>
   <data name="UnsavedDocuments" xml:space="preserve"><value>Documenti non salvati</value></data>
@@ -292,6 +293,7 @@
   <data name="FindInSelection.Content" xml:space="preserve"><value>Nella selezione</value></data>
   <data name="SlideIndex" xml:space="preserve"><value>{0} / {1}</value></data>
   <data name="KanbanEmpty" xml:space="preserve"><value>Nessuna attività da mostrare sulla lavagna.</value></data>
+  <data name="KanbanColumnTitle" xml:space="preserve"><value>{0} ({1})</value></data>
   <data name="SettingsMinimap.Header" xml:space="preserve"><value>Minimap</value></data>
   <data name="SettingsMinimap.Description" xml:space="preserve"><value>Mostra una miniatura navigabile del documento sul bordo destro.</value></data>
   <data name="CmdFocus.Label" xml:space="preserve"><value>Modalità focus</value></data>
