@@ -1,7 +1,7 @@
 ﻿using Markdig.Syntax;
+using MarkdownMkII.Core.Preview;
 using MarkdownMkII.Core.Services;
 using MarkdownMkII.Core.Text;
-using LinkResolver = MarkdownMkII.Core.Preview.LinkResolver;
 
 namespace MarkdownMkII.Core.Markdown;
 
@@ -175,8 +175,8 @@ public static class WikiIndex
     private static readonly Dictionary<string, (DateTime Written, long Length, HeadingIndex Index)> HeadingCache = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// The headings of a Markdown file found by <see cref="Resolve"/>, read again only when its time or size changes;
-    /// null for other files, files over 2 MB and files that cannot be read. Diagnostics call this on every reparse.
+    /// The headings of a Markdown file found by <see cref="ResolveWikilink"/>, read again only when its time or size
+    /// changes; null for other files, files over 2 MB and files that cannot be read.
     /// </summary>
     internal static HeadingIndex? HeadingsOf(string path)
     {
@@ -223,13 +223,30 @@ public static class WikiIndex
         }
     }
 
-    /// <summary>Forgets the cached headings of files on disk.</summary>
+    private static readonly ExpiringCache<(string Document, string Target, bool Headings), (string? Path, HeadingIndex? Headings)> RecentWikilinks =
+        new(TimeSpan.FromSeconds(3), 4096);
+
+    /// <summary>
+    /// <see cref="ResolveWikilink"/> from a local document and, when asked, the headings of the other file it finds.
+    /// Diagnostics check every link on every reparse, so each answer is reused for three seconds, like the preview's
+    /// links: on a mapped network drive each probe is a round trip.
+    /// </summary>
+    internal static (string? Path, HeadingIndex? Headings) ProbeWikilink(string target, string document, bool headings)
+        => RecentWikilinks.GetOrAdd((document, target, headings), key =>
+        {
+            var path = ResolveWikilink(key.Target, key.Document);
+            return (path, key.Headings && path is not null && !string.Equals(path, key.Document, StringComparison.OrdinalIgnoreCase) ? HeadingsOf(path) : null);
+        });
+
+    /// <summary>Forgets the cached headings and wikilink targets of files on disk.</summary>
     public static void ClearHeadingCache()
     {
         lock (HeadingCache)
         {
             HeadingCache.Clear();
         }
+
+        RecentWikilinks.Clear();
     }
 
     public static string NoteTitle(string path, string? markdown = null)
