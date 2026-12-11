@@ -87,4 +87,12 @@ public class SectionEditingTests
         Assert.Null(MarkdownEditing.ToSetextHeading(fenced, fenced.IndexOf("# comment", StringComparison.Ordinal)));
         Assert.Equal("```bash\n# comment\n```\n\nReal\n====\n", MarkdownEditing.ToSetextHeading(fenced, fenced.IndexOf("# Real", StringComparison.Ordinal))!.Value.Text);
     }
+
+    [Fact]
+    public void WrapDetails_Escapes_And_Shortens_The_Summary_On_Character_Boundaries()
+    {
+        var line = new string('a', 79) + "😀 more";
+        Assert.Contains("<summary>" + new string('a', 79) + "😀</summary>", MarkdownEditing.WrapDetails(line, 0, line.Length).Text);
+        Assert.Contains("<summary>a &lt;b&gt; &amp; c</summary>", MarkdownEditing.WrapDetails("a <b> & c", 0, 9).Text);
+    }
 }

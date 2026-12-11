@@ -160,10 +160,16 @@ public static partial class MarkdownEditing
         {
             var first = selected.Split('\n')[0].Trim().TrimStart('#', '-', '*', ' ');
             title = first.Length == 0 ? "Details" : first;
-            if (title.Length > 80)
+            var characters = new System.Globalization.StringInfo(title);
+            if (characters.LengthInTextElements > 80)
             {
-                title = title[..80].Trim();
+                title = characters.SubstringByTextElements(0, 80).Trim();
             }
+
+            // The text becomes HTML element content.
+            title = title.Replace("&", "&amp;", StringComparison.Ordinal)
+                .Replace("<", "&lt;", StringComparison.Ordinal)
+                .Replace(">", "&gt;", StringComparison.Ordinal);
         }
 
         var newline = PreferredNewline(text);
