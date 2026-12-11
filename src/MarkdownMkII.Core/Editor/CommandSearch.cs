@@ -12,7 +12,7 @@ public static class CommandSearch
         if (string.IsNullOrWhiteSpace(query))
         {
             var available = source.Select(e => e.Id).ToHashSet();
-            return recents.Take(5).Concat(frequent).Distinct().Where(available.Contains).Take(12).ToArray();
+            return recents.Where(available.Contains).Take(5).Concat(frequent.Where(available.Contains)).Distinct().Take(12).ToArray();
         }
 
         var terms = Fold(query).Split(' ', StringSplitOptions.RemoveEmptyEntries);

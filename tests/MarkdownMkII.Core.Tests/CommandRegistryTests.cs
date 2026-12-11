@@ -26,4 +26,12 @@ public sealed class CommandRegistryTests
         Assert.Equal(new[] { "bold" }, CommandSearch.Find(commands, "fòrte", [], []));
         Assert.Equal(new[] { "open", "bold" }, CommandSearch.Find(commands, "", ["open", "hidden"], ["open", "bold"]));
     }
+
+    [Fact]
+    public void RecentCommandsThatAreUnavailableDoNotTakeRecentSlots()
+    {
+        CommandSearchEntry[] commands = [.. new[] { "a1", "a2", "a3", "f1" }.Select(id => new CommandSearchEntry(id, id, "c", "")),
+            .. new[] { "u1", "u2", "u3" }.Select(id => new CommandSearchEntry(id, id, "c", "", false))];
+        Assert.Equal(new[] { "a1", "a2", "a3", "f1" }, CommandSearch.Find(commands, "", ["u1", "u2", "u3", "a1", "a2", "a3"], ["f1", "a1"]));
+    }
 }
