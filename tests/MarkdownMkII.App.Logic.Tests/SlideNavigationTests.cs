@@ -50,6 +50,17 @@ public sealed class SlideNavigationTests
     }
 
     [Fact]
+    public void StepBuildsThePreviewThatAnEditorModeParseSkipped()
+    {
+        var tab = new NoteEditorViewModel { Text = "# One\n\na\n\n# Two\n\nb\n" };
+        tab.Reparse(includePreview: false);
+
+        tab.ShiftSlide(1);
+
+        Assert.Equal(0, tab.SlideIndex);
+    }
+
+    [Fact]
     public void WithoutSlidesNothingChanges()
     {
         var tab = new NoteEditorViewModel { Text = "", KanbanMode = true };

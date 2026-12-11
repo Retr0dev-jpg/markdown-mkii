@@ -140,8 +140,8 @@ public sealed partial class EditorPage
             return [new TextBlock { Text = string.Empty }];
         }
 
-        // Without Live preview typing does not reparse: print the text as it is now.
-        if (tab.Parsed?.Text != tab.Text) tab.Reparse();
+        // Without Live preview typing does not reparse, and Editor mode parses without the preview: print the text as it is now.
+        if (tab.Parsed?.Text != tab.Text || !tab.HasPreview) tab.Reparse();
         if (tab.Preview is null)
         {
             return [new TextBlock { Text = string.Empty }];

@@ -107,9 +107,9 @@ public sealed partial class EditorPage
 
         if (tab.ViewMode == MarkdownMkII.Core.Models.EditorViewMode.Editor)
         {
-            // Keep the outline current without building a hidden native visual
+            // Keep the outline current without building the preview IR or a hidden native visual
             // tree (especially expensive for multi-megabyte paragraphs). A reparse rebinds it through Outline.
-            if (tab.Parsed?.Text != tab.Text) tab.Reparse();
+            if (tab.Parsed?.Text != tab.Text) tab.Reparse(includePreview: false);
             else BindOutline();
             TagsLine.Text = tab.Metadata?.Tags.Count > 0
                 ? string.Join("  ", tab.Metadata.Tags.Select(tag => "#" + tag)) : string.Empty;
@@ -129,8 +129,9 @@ public sealed partial class EditorPage
             {
                 parseTimer.Stop(); parseTimer.Start(); return;
             }
-            // The last parse still holds unless the text or an embedded note changed since; a reparse rebinds the outline.
-            var reparse = tab.Parsed?.Text != tab.Text || !SameEmbeds(previous, tab.NoteResources);
+            // The last parse still holds unless the text or an embedded note changed since, or it was made in Editor
+            // mode without the preview; a reparse rebinds the outline.
+            var reparse = tab.Parsed?.Text != tab.Text || !tab.HasPreview || !SameEmbeds(previous, tab.NoteResources);
             if (reparse) tab.Reparse();
             var offset = PreviewScroller.VerticalOffset;
             if (tab.DiffMode)
