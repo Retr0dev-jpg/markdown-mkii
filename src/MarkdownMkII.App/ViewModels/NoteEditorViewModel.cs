@@ -277,6 +277,8 @@ public partial class NoteEditorViewModel : ObservableObject
 
     partial void OnTextChanged(string oldValue, string newValue)
     {
+        // Folds are stored by line: typing, commands, undo and redo all move them with their lines.
+        HeadingFold.Remap(FoldedHeadings, oldValue, newValue);
         if (!historyInitialized || restoringHistory) return;
         var selection = pendingSelection ?? (Math.Clamp(CaretStart + newValue.Length - oldValue.Length, 0, newValue.Length), 0);
         undoHistory.Record(oldValue, newValue, CaretStart, caretSelectionLength, selection.Item1, selection.Item2, coalesce: typing);
