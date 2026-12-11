@@ -275,13 +275,6 @@ public class EditingTests
         var quotes = MarkdownEditing.ApplyTypographer("\"Hi\" and it's fine");
         Assert.Contains("“Hi”", quotes.Text);
         Assert.Contains("it’s", quotes.Text);
-        var extracted = MarkdownEditing.ExtractToNote("# Hello\n\nBody here\n\n# Other\n", 0, 0, "Note");
-        Assert.Contains("[[Note]]", extracted.Text);
-        Assert.Contains("# Other", extracted.Text);
-        Assert.Contains("# Hello", extracted.NoteBody);
-        Assert.Contains("Body here", extracted.NoteBody);
-        Assert.DoesNotContain("# Other", extracted.NoteBody);
-        Assert.Equal("Note", extracted.Stem);
     }
 
     [Fact]

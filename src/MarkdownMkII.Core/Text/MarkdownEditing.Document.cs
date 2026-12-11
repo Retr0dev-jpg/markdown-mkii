@@ -50,16 +50,6 @@ public static partial class MarkdownEditing
         return Replace(text, start, end - start, block, start, 0);
     }
 
-    public static EditResult InsertWikiGraph(string text, int start, int length, string mermaid)
-    {
-        text ??= string.Empty;
-        (start, length) = Clamp(text, start, length);
-        mermaid = string.IsNullOrWhiteSpace(mermaid) ? "flowchart LR\n    empty[Vault]" : mermaid.Trim();
-        var fence = "```mermaid\n" + mermaid + "\n```";
-        var caret = start + "```mermaid\n".Length;
-        return Replace(text, start, length, fence, caret, mermaid.Length);
-    }
-
     public static EditResult InsertBlockId(string text, int start, int length, string? id = null)
     {
         text ??= string.Empty;
@@ -299,63 +289,5 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         var stripped = FrontMatter.Strip(text);
         return new EditResult(stripped, 0, 0);
-    }
-
-    public readonly record struct ExtractNoteResult(
-        string Text,
-        string NoteBody,
-        string Stem,
-        int SelectionStart,
-        int SelectionLength);
-
-    public static ExtractNoteResult ExtractToNote(string text, int start, int length, string? title)
-    {
-        text ??= string.Empty;
-        (start, length) = Clamp(text, start, length);
-        if (length == 0)
-        {
-            var map = new LineMap(text);
-            var line = map.LineOfOffset(Math.Clamp(start, 0, text.Length));
-            var range = TocExtractor.RangeAt(TocExtractor.Extract(text), line);
-            if (range is not null)
-            {
-                start = map.OffsetOfLine(range.Value.StartLine);
-                var end = map.OffsetOfLine(range.Value.EndLine + 1);
-                length = Math.Max(0, end - start);
-                if (string.IsNullOrWhiteSpace(title))
-                {
-                    title = TocExtractor.Extract(text)
-                        .FirstOrDefault(node => node.SourceLine == range.Value.StartLine)
-                        ?.Title;
-                }
-            }
-            else
-            {
-                (start, length) = CurrentWord(text, start);
-            }
-        }
-
-        var body = text.Substring(start, length).Trim('\r', '\n');
-        if (body.Length == 0)
-        {
-            return new ExtractNoteResult(text, string.Empty, string.Empty, start, 0);
-        }
-
-        title = (title ?? string.Empty).Trim();
-        if (title.Length == 0)
-        {
-            var first = body.Split('\n')[0].Trim().TrimStart('#', ' ');
-            title = first.Length == 0 ? "note" : first;
-        }
-
-        foreach (var invalid in Path.GetInvalidFileNameChars())
-        {
-            title = title.Replace(invalid, '-');
-        }
-
-        var wiki = "[[" + title + "]]";
-        var remaining = text[..start] + wiki + text[(start + length)..];
-        var note = body.StartsWith('#') ? body + (body.EndsWith('\n') ? string.Empty : "\n") : "# " + title + "\n\n" + body + "\n";
-        return new ExtractNoteResult(remaining, note, title, start, wiki.Length);
     }
 }
