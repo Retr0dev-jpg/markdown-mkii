@@ -14,4 +14,21 @@ public class XamlLayoutTests
             .ToList();
         Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
     }
+
+    /// <summary>12 is the smallest size of the Fluent type ramp (Caption); smaller text is hard to read.</summary>
+    [Fact]
+    public void Text_Is_At_Least_Caption_Size()
+    {
+        var violations = new List<string>();
+        foreach (var (relative, document) in AppSources.AppXaml())
+        {
+            var sizes = document.Descendants().Where(e => e.Name.LocalName == "TextBlock").Select(e => (string?)e.Attribute("FontSize"))
+                .Concat(document.Descendants().Where(e => e.Name.LocalName == "Style" && (string?)e.Attribute("TargetType") == "TextBlock")
+                    .SelectMany(style => style.Elements().Where(s => (string?)s.Attribute("Property") == "FontSize").Select(s => (string?)s.Attribute("Value"))));
+            violations.AddRange(sizes.Where(size => size is not null && double.Parse(size, System.Globalization.CultureInfo.InvariantCulture) < 12)
+                .Select(size => $"{relative}: FontSize {size}"));
+        }
+
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
 }

@@ -106,7 +106,7 @@
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                                     <FontIcon Glyph="&#xE735;" FontSize="11" Opacity="{ThemeResource NoteCardSecondaryOpacity}" Visibility="{x:Bind IsFavorite, Mode=OneWay}"/>
                                     <FontIcon Glyph="{x:Bind ProtectionGlyph, Mode=OneWay}" FontSize="11" Opacity="{ThemeResource NoteCardSecondaryOpacity}" Visibility="{x:Bind IsProtected, Mode=OneWay}"/>
-                                    <TextBlock Text="{x:Bind ModifiedLabel, Mode=OneWay}" FontSize="11" Opacity="{ThemeResource NoteCardTertiaryOpacity}"/>
+                                    <TextBlock Text="{x:Bind ModifiedLabel, Mode=OneWay}" FontSize="12" Opacity="{ThemeResource NoteCardTertiaryOpacity}"/>
                                 </StackPanel>
                             </Grid>
                             <TextBlock Text="{x:Bind Description, Mode=OneWay}" FontSize="12" Opacity="{ThemeResource NoteCardSecondaryOpacity}" TextTrimming="CharacterEllipsis"/>

@@ -8,9 +8,9 @@
         <ListView x:Name="CommandsList" SelectionMode="None" MaxHeight="580" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="8"/></Style></ListView.ItemContainerStyle>
             <ListView.ItemTemplate><DataTemplate x:DataType="vm:PaletteCommand">
-                <Grid ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="120"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Grid ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto" MinWidth="120"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <StackPanel Spacing="2"><TextBlock Text="{x:Bind Label}" TextWrapping="Wrap"/><TextBlock Text="{x:Bind Category}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/></StackPanel>
-                    <TextBlock Grid.Column="1" Text="{x:Bind Shortcut}" VerticalAlignment="Center" FontFamily="Consolas"/>
+                    <TextBlock Grid.Column="1" Text="{x:Bind Shortcut}" HorizontalAlignment="Right" VerticalAlignment="Center" FontFamily="Consolas"/>
                     <Button Grid.Column="2" x:Uid="ShortcutEditButton" AutomationProperties.Name="{x:Bind loc:Strings.Format('Resources', 'ShortcutEditFor', Label)}" Tag="{x:Bind}" Click="OnEdit"/>
                     <Button Grid.Column="3" x:Uid="ShortcutResetButton" AutomationProperties.Name="{x:Bind loc:Strings.Format('Resources', 'ShortcutResetFor', Label)}" Tag="{x:Bind}" Click="OnReset"><SymbolIcon Symbol="Undo"/></Button>
                 </Grid>
