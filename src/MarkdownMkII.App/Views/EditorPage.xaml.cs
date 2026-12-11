@@ -317,7 +317,7 @@ public sealed partial class EditorPage : Page, IEditorHost
         FadeTo(StatusBar, visible ? 1 : 0);
     }
 
-    private static void FadeTo(UIElement element, double opacity)
+    private void FadeTo(UIElement element, double opacity)
     {
         element.IsHitTestVisible = opacity > 0;
         if (opacity > 0)
@@ -336,7 +336,8 @@ public sealed partial class EditorPage : Page, IEditorHost
         storyboard.Children.Add(animation);
         storyboard.Completed += (_, _) =>
         {
-            if (opacity <= 0)
+            // A fade-in may have started meanwhile: collapse only while the chrome is still meant to be hidden.
+            if (opacity <= 0 && !chromeVisible)
             {
                 element.Visibility = Visibility.Collapsed;
             }
