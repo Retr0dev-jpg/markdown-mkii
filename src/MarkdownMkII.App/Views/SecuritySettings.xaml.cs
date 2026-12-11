@@ -50,7 +50,11 @@ public sealed partial class SecuritySettings : UserControl
             if (App.MainWindow is MainWindow { Editor.HasProtectedDraft: true }) StateMessage.Message = Strings.T("SecurityPendingSave");
             await NoteSecurity.RefreshSettingsAsync();
         }
-        catch { if (CanRefresh && generation == refreshGeneration) StateMessage.Message = Strings.T("SecurityActionFailed"); }
+        catch (Exception ex)
+        {
+            DiagnosticsService.LogError("Security", "Security settings not refreshed", ex);
+            if (CanRefresh && generation == refreshGeneration) StateMessage.Message = Strings.T("SecurityActionFailed");
+        }
         finally { if (generation == refreshGeneration) loading = false; }
     }
     private async Task RunAsync(Func<Task> action)
@@ -58,7 +62,11 @@ public sealed partial class SecuritySettings : UserControl
         if (working) return;
         working = true;
         try { await action(); }
-        catch { if (CanRefresh) StateMessage.Message = Strings.T("SecurityActionFailed"); }
+        catch (Exception ex)
+        {
+            DiagnosticsService.LogError("Security", "Security action failed", ex);
+            if (CanRefresh) StateMessage.Message = Strings.T("SecurityActionFailed");
+        }
         finally { working = false; await RefreshAsync(); }
     }
     private async void OnRetryMaintenance(object sender, RoutedEventArgs e) => await RunAsync(NoteSecurity.RetryMaintenanceAsync);

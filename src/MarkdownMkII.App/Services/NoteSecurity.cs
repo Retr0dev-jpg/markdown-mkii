@@ -47,7 +47,11 @@ public static class NoteSecurity
         };
         idleTimer.Start();
         try { monitor = new(Handle, () => _ = LockAsync()); monitorAvailable = true; }
-        catch { monitorAvailable = false; }
+        catch (Exception ex)
+        {
+            monitorAvailable = false;
+            DiagnosticsService.LogError("Security", "Windows session monitoring is unavailable", ex);
+        }
         NoteArchive.Database.ProtectionChanged += OnProtectionChanged;
     }
 
@@ -130,7 +134,11 @@ public static class NoteSecurity
             }
             else completion.SetResult(await UnlockCoreAsync());
         }
-        catch { completion.SetResult(false); }
+        catch (Exception ex)
+        {
+            DiagnosticsService.LogError("Security", "Unlock failed", ex);
+            completion.SetResult(false);
+        }
         finally { unlocking = null; }
     }
     private static readonly PasswordThrottle passwordChecks = new();
@@ -174,7 +182,12 @@ public static class NoteSecurity
                     await RefreshSettingsAsync();
                     args.Cancel = false;
                 }
-                catch { error.Text = Strings.T(hello ? "SecurityHelloFailed" : "SecurityUnlockFailed"); }
+                catch (Exception ex)
+                {
+                    // A wrong password returns false above; an exception is an error and must not read as one.
+                    DiagnosticsService.LogError("Security", hello ? "Windows Hello unlock failed" : "Password unlock failed", ex);
+                    error.Text = Strings.T(hello ? "SecurityHelloFailed" : "SecurityActionFailed");
+                }
                 finally
                 {
                     password.Password = "";
@@ -194,7 +207,12 @@ public static class NoteSecurity
                 await ArchiveDialogs.MessageAsync(Strings.T("SecurityTitle"), Strings.Format(Strings.DefaultMap, "SecurityDamagedNotes", damaged));
             return result && generation == epoch && !window!.Editor.HasProtectedDraft;
         }
-        catch { if (window is not null) window.Editor.SaveError = Strings.T("SecurityActionFailed"); return false; }
+        catch (Exception ex)
+        {
+            DiagnosticsService.LogError("Security", "Unlock failed", ex);
+            if (window is not null) window.Editor.SaveError = Strings.T("SecurityActionFailed");
+            return false;
+        }
     }
 
     /// <summary>
@@ -248,7 +266,12 @@ public static class NoteSecurity
             var summary = await NoteArchive.Database.SummaryAsync(id);
             return summary is not null && (!summary.IsProtected || await EnsureUnlockedAsync());
         }
-        catch { if (window is not null) window.Editor.SaveError = Strings.T("ArchiveOpenFailed"); return false; }
+        catch (Exception ex)
+        {
+            DiagnosticsService.LogError("Security", "Note access check failed", ex);
+            if (window is not null) window.Editor.SaveError = Strings.T("ArchiveOpenFailed");
+            return false;
+        }
     }
 
     public static async Task<bool> ConfigureAsync()
@@ -263,7 +286,7 @@ public static class NoteSecurity
             if (prepared is null) return false;
             return await ShowRecoveryCodeAsync(prepared, generation);
         }
-        catch { await FailureAsync(); return false; }
+        catch (Exception ex) { await FailureAsync("Protection setup failed", ex); return false; }
     }
 
     public static async Task ChangePasswordAsync()
@@ -305,7 +328,7 @@ public static class NoteSecurity
             if (!await ReviewIntegrityAsync()) return;
             await window!.Editor.RestoreProtectedDraftAsync();
         }
-        catch { await FailureAsync(); }
+        catch (Exception ex) { await FailureAsync("Recovery failed", ex); }
     }
 
     public static async Task RenewRecoveryAsync()
@@ -323,7 +346,7 @@ public static class NoteSecurity
             if (prepared is null) { await ArchiveDialogs.MessageAsync(Strings.T("SecurityTitle"), Strings.T("SecurityUnlockFailed")); return; }
             if (await ShowRecoveryCodeAsync(prepared, generation)) await RetireHelloAsync();
         }
-        catch { await FailureAsync(); }
+        catch (Exception ex) { await FailureAsync("Recovery code renewal failed", ex); }
     }
 
     public static async Task ToggleHelloAsync()
@@ -357,7 +380,7 @@ public static class NoteSecurity
             if (remove) await NoteArchive.Database.UnprotectAsync(id);
             else await NoteArchive.Database.ProtectAsync(id);
         }
-        catch { await FailureAsync(); return; }
+        catch (Exception ex) { await FailureAsync("Protection change failed", ex); return; }
         finally
         {
             // A lock that started during the conversion owns Blocking until it completes.
@@ -485,6 +508,11 @@ public static class NoteSecurity
         RequestedTheme = root.ActualTheme, PrimaryButtonText = Strings.T(primary), CloseButtonText = Strings.T("Cancel")
     };
     private static Task FailureAsync() => ArchiveDialogs.MessageAsync(Strings.T("SecurityTitle"), Strings.T("SecurityActionFailed"));
+    private static Task FailureAsync(string message, Exception exception)
+    {
+        DiagnosticsService.LogError("Security", message, exception);
+        return FailureAsync();
+    }
     private static async Task<bool> ShowRecoveryCodeAsync(PreparedCredentials prepared, long generation)
     {
         var panel = new StackPanel { Spacing = 12, MaxWidth = 480 };
@@ -516,7 +544,11 @@ public static class NoteSecurity
                 dialog.IsPrimaryButtonEnabled = true;
             }
             catch (OperationCanceledException) { }
-            catch { error.Text = Strings.T("RecoveryDownloadFailed"); }
+            catch (Exception ex)
+            {
+                DiagnosticsService.LogError("Security", "Recovery file not saved", ex);
+                error.Text = Strings.T("RecoveryDownloadFailed");
+            }
             finally { dialog.IsSecondaryButtonEnabled = true; deferral.Complete(); }
         };
         dialog.PrimaryButtonClick += async (_, args) =>
@@ -531,7 +563,11 @@ public static class NoteSecurity
                 await NoteArchive.Database.CommitCredentialsAsync(prepared);
                 committed = true; Touch(); args.Cancel = false;
             }
-            catch { error.Text = Strings.T("SecurityActionFailed"); }
+            catch (Exception ex)
+            {
+                DiagnosticsService.LogError("Security", "Credential change not committed", ex);
+                error.Text = Strings.T("SecurityActionFailed");
+            }
             finally
             {
                 dialog.IsPrimaryButtonEnabled = downloaded && generation == epoch;
@@ -562,7 +598,11 @@ public static class NoteSecurity
             if (authenticate is null) return;
             var deferral = args.GetDeferral(); args.Cancel = true; dialog.IsPrimaryButtonEnabled = false;
             try { if (await passwordChecks.CheckAsync(() => authenticate(box.Password))) args.Cancel = false; else error.Text = Strings.T("SecurityUnlockFailed"); }
-            catch { error.Text = Strings.T("SecurityActionFailed"); }
+            catch (Exception ex)
+            {
+                DiagnosticsService.LogError("Security", "Password check failed", ex);
+                error.Text = Strings.T("SecurityActionFailed");
+            }
             finally { dialog.IsPrimaryButtonEnabled = true; deferral.Complete(); }
         };
         dialog.Opened += (_, _) => box.Focus(FocusState.Programmatic);
@@ -592,7 +632,11 @@ public static class NoteSecurity
                 if (await passwordChecks.CheckAsync(() => authenticate(recovery ? code.Password : old.Password, password.Password))) e.Cancel = false;
                 else error.Text = Strings.T("SecurityUnlockFailed");
             }
-            catch { error.Text = Strings.T("SecurityActionFailed"); }
+            catch (Exception ex)
+            {
+                DiagnosticsService.LogError("Security", "Credential check failed", ex);
+                error.Text = Strings.T("SecurityActionFailed");
+            }
             finally { dialog.IsPrimaryButtonEnabled = true; deferral.Complete(); }
         };
         try

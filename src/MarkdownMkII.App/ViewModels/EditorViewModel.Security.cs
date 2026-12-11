@@ -185,7 +185,11 @@ public partial class EditorViewModel
             storedDraftNoteId = document.Summary.Id;
             if (await FlushAsync(true)) ForgetDraft();
         }
-        catch { SaveError = Strings.T("SecurityPendingSave"); }
+        catch (Exception ex)
+        {
+            DiagnosticsService.LogError("Security", "Protected draft not restored", ex);
+            SaveError = Strings.T("SecurityPendingSave");
+        }
         finally { navigationGate.Release(); }
         if (lost) await ArchiveDialogs.MessageAsync(Strings.T("SecurityTitle"), Strings.T("SecurityDraftLost"));
     }
