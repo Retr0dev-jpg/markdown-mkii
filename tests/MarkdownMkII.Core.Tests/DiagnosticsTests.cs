@@ -7,9 +7,10 @@ public class DiagnosticsTests
     [Fact]
     public void Detects_Unclosed_Fence_And_Empty_Link()
     {
-        var issues = MarkdownDiagnostics.Analyze("```csharp\nvar x = 1;\n\n[]()\n");
-        Assert.Contains(issues, i => i.Code == "fence");
-        Assert.Contains(issues, i => i.Code == "link");
+        // An unclosed fence runs to the end of the note, so the empty link must come before it.
+        var issues = MarkdownDiagnostics.Analyze("[]()\n\n```csharp\nvar x = 1;\n");
+        Assert.Contains(issues, i => i.Code == "fence" && i.Line == 2);
+        Assert.Contains(issues, i => i.Code == "link" && i.Line == 0);
     }
 
     [Fact]
@@ -93,6 +94,40 @@ public class DiagnosticsTests
     {
         var issues = MarkdownDiagnostics.Analyze("- ```bash\n  npm i \n  ```\n\nText \n\n    code \n");
         Assert.Equal([4], issues.Where(issue => issue.Code == "whitespace").Select(issue => issue.Line));
+    }
+
+    [Fact]
+    public void Link_And_Image_Examples_In_Code_Are_Not_Checked()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "mkii-diag-" + Guid.NewGuid().ToString("N"), "doc.md");
+        var issues = MarkdownDiagnostics.Analyze("```md\n![](logo.png)\n[]()\n```\n\nUse `![](x.png)` or `[]()`.\n", path);
+        Assert.DoesNotContain(issues, issue => issue.Code is "link" or "alt" or "image");
+    }
+
+    [Fact]
+    public void Image_Titles_And_Angle_Brackets_Are_Not_Part_Of_The_Path()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "mkii-diag-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(folder, "logo.png"), [0x89]);
+            File.WriteAllBytes(Path.Combine(folder, "my image.png"), [0x89]);
+            var document = Path.Combine(folder, "doc.md");
+            var issues = MarkdownDiagnostics.Analyze(
+                "![logo](logo.png \"Logo\")\n\n![logo](logo.png 'Logo')\n\n![x](<my image.png>)\n\n![gone](gone.png \"Gone\")\n", document);
+            Assert.Equal([6], issues.Where(issue => issue.Code == "image").Select(issue => issue.Line));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    [Fact]
+    public void Network_Images_Are_Never_Probed()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "mkii-diag-" + Guid.NewGuid().ToString("N"));
+        // A missing device path is reported only if the file system was asked about it.
+        var issues = MarkdownDiagnostics.Analyze("![x](\\\\?\\" + Path.Combine(folder, "absent.png") + ")\n", Path.Combine(folder, "doc.md"));
+        Assert.DoesNotContain(issues, issue => issue.Code == "image");
     }
 
     [Fact]

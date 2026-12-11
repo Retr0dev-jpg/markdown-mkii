@@ -34,11 +34,10 @@ public static class MarkdownDiagnostics
 
         var issues = new List<MarkdownIssue>();
         AnalyzeFences(syntax, map, issues);
-        AnalyzeEmptyLinks(markdown, map, issues);
+        AnalyzeLinks(syntax, map, documentPath, issues);
         AnalyzeStrayBackticks(markdown, syntax, map, issues);
         AnalyzeTrailingWhitespace(map, CodeLines(syntax, map), issues);
-        AnalyzeWikiAndImages(markdown, syntax, map, new Markdown.WikiIndex.HeadingIndex(outline, map), documentPath, vaultFolders, issues);
-        AnalyzeEmptyAlts(markdown, map, issues);
+        AnalyzeWikiLinks(syntax, map, new Markdown.WikiIndex.HeadingIndex(outline, map), documentPath, vaultFolders, issues);
         AnalyzeHeadings(outline, issues);
         // Next and previous issue (F8) walk the list in text order.
         return issues.OrderBy(issue => issue.Line).ToList();
@@ -78,23 +77,48 @@ public static class MarkdownDiagnostics
         return code;
     }
 
-    private static void AnalyzeEmptyLinks(string markdown, LineMap map, List<MarkdownIssue> issues)
+    /// <summary>Empty links, images without alternative text and missing local images, as the parser reads them.</summary>
+    private static void AnalyzeLinks(MarkdownDocument syntax, LineMap map, string? documentPath, List<MarkdownIssue> issues)
     {
-        try
+        foreach (var link in syntax.Descendants<LinkInline>())
         {
-            foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(
-                         markdown,
-                         @"\[\]\(\)|!\[\]\(\)",
-                         System.Text.RegularExpressions.RegexOptions.None,
-                         TimeSpan.FromMilliseconds(80)))
+            if (link is Markdown.WikiLinkInline || link.IsAutoLink)
             {
-                issues.Add(new MarkdownIssue(map.LineOfOffset(match.Index), "link", "Link o immagine vuoti"));
+                continue;
+            }
+
+            var line = map.LineOfOffset(link.Span.Start);
+            if (string.IsNullOrEmpty(link.Url))
+            {
+                if (link.FirstChild is null)
+                {
+                    issues.Add(new MarkdownIssue(line, "link", "Link o immagine vuoti"));
+                }
+
+                continue;
+            }
+
+            if (!link.IsImage)
+            {
+                continue;
+            }
+
+            if (link.FirstChild is null)
+            {
+                issues.Add(new MarkdownIssue(line, "alt", "Immagine senza testo alternativo"));
+            }
+
+            if (!string.IsNullOrWhiteSpace(documentPath) && IsLocalFile(link.Url) &&
+                Preview.LinkResolver.TryResolveLocal(link.Url, documentPath) is null)
+            {
+                issues.Add(new MarkdownIssue(line, "image", "Immagine locale mancante"));
             }
         }
-        catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
-        {
-        }
     }
+
+    // Web, data and network images are not checked; probing a network path would send credentials to that host.
+    private static bool IsLocalFile(string url)
+        => !LocalPaths.IsNetworkPath(url) && !(Uri.TryCreate(url, UriKind.Absolute, out var uri) && !uri.IsFile);
 
     /// <summary>
     /// A backtick left in plain text opened no code span (paired runs became code), so it is reported on its line;
@@ -148,8 +172,7 @@ public static class MarkdownDiagnostics
         }
     }
 
-    private static void AnalyzeWikiAndImages(
-        string markdown,
+    private static void AnalyzeWikiLinks(
         MarkdownDocument syntax,
         LineMap map,
         Markdown.WikiIndex.HeadingIndex headings,
@@ -207,55 +230,6 @@ public static class MarkdownDiagnostics
                     "heading",
                     "Titolo wikilink mancante: " + heading));
             }
-        }
-
-        if (string.IsNullOrWhiteSpace(documentPath))
-        {
-            return;
-        }
-
-        try
-        {
-            foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(
-                         markdown,
-                         @"!\[([^\]]*)\]\(([^)]+)\)",
-                         System.Text.RegularExpressions.RegexOptions.None,
-                         TimeSpan.FromMilliseconds(80)))
-            {
-                var url = match.Groups[2].Value.Trim().Trim('"');
-                if (url.Length == 0 ||
-                    url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
-                    url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                if (Preview.LinkResolver.TryResolveLocal(url, documentPath) is null)
-                {
-                    issues.Add(new MarkdownIssue(map.LineOfOffset(match.Index), "image", "Immagine locale mancante"));
-                }
-            }
-        }
-        catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
-        {
-        }
-    }
-
-    private static void AnalyzeEmptyAlts(string markdown, LineMap map, List<MarkdownIssue> issues)
-    {
-        try
-        {
-            foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(
-                         markdown,
-                         @"!\[\]\([^)]+\)",
-                         System.Text.RegularExpressions.RegexOptions.None,
-                         TimeSpan.FromMilliseconds(80)))
-            {
-                issues.Add(new MarkdownIssue(map.LineOfOffset(match.Index), "alt", "Immagine senza testo alternativo"));
-            }
-        }
-        catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
-        {
         }
     }
 
