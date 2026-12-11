@@ -370,7 +370,7 @@ public partial class EditorViewModel
             ? Strings.T("SecurityProtectedNote")
             : note.Title;
         if (!ReferenceEquals(tab, CurrentNote)) return;
-        ApplyEdit(tab, (t, s, l) => MarkdownEditing.InsertLink(t, s, l, "note://" + note.Id, label));
+        ApplyEdit(tab, (t, s, l) => EditorRules.InsertNoteLink(t, s, l, note.Id, label));
     }
 
     public async Task OpenTargetAsync(string target)

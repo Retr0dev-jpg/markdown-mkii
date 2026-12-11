@@ -16,6 +16,7 @@
     <ProjectReference Include="../../src/MarkdownMkII.Core/MarkdownMkII.Core.csproj" />
     <ProjectReference Include="../../src/MarkdownMkII.Storage/MarkdownMkII.Storage.csproj" />
     <Compile Include="../../src/MarkdownMkII.App/ViewModels/NoteEditorViewModel.cs" Link="ViewModels/NoteEditorViewModel.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/ViewModels/EditorRules.cs" Link="ViewModels/EditorRules.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/SettingsService.cs" Link="Services/SettingsService.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/Localization/ResourceKey.cs" Link="Services/Localization/ResourceKey.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Editor/EditorContext.cs" Link="Editor/EditorContext.cs" />
