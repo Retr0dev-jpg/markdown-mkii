@@ -20,9 +20,10 @@ public static partial class ExportHtmlService
 
     /// <summary>
     /// The note as a standalone HTML page. <paramref name="culture"/> is the interface language, used for the page
-    /// language when the front matter has no <c>lang</c> or <c>language</c> field.
+    /// language when the front matter has no <c>lang</c> or <c>language</c> field. <paramref name="cancellationToken"/>
+    /// stops the export between formulas, diagrams and code blocks.
     /// </summary>
-    public static string Export(string markdown, string? title = null, ExportSettings? settings = null, CultureInfo? culture = null)
+    public static string Export(string markdown, string? title = null, ExportSettings? settings = null, CultureInfo? culture = null, CancellationToken cancellationToken = default)
     {
         settings ??= new ExportSettings();
         markdown ??= string.Empty;
@@ -38,7 +39,7 @@ public static partial class ExportHtmlService
         }
 
         var dark = settings.EmbedCss && IsDark(settings.CssTheme);
-        var body = RewriteMarkdownHrefs(ExportRenderers.ToHtml(document, dark));
+        var body = RewriteMarkdownHrefs(ExportRenderers.ToHtml(document, dark, cancellationToken));
         var css = settings.EmbedCss ? EmbeddedCss(settings.CssTheme) : string.Empty;
         var front = settings.IncludeFrontMatter && frontMatter.Count > 0
             ? RenderFrontMatter(frontMatter)
