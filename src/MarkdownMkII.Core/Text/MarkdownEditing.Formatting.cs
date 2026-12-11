@@ -69,84 +69,90 @@ public static partial class MarkdownEditing
     {
         text ??= string.Empty;
         var map = new LineMap(text);
-        var fences = FenceFold.Ranges(text);
         var protectedLines = ProtectedLines(text, map);
-        var counters = new int[7];
-        var rebuilt = new System.Text.StringBuilder(text.Length);
+        var levels = new int[map.LineCount];
         for (var line = 0; line < map.LineCount; line++)
         {
-            if (line > 0)
-            {
-                rebuilt.Append('\n');
-            }
-
-            var raw = map.LineText(line);
-            if (protectedLines[line] || FenceFold.At(fences, line) is { } fence && line > fence.StartLine && line < fence.EndLine)
-            {
-                rebuilt.Append(raw);
-                continue;
-            }
-
-            var level = HeadingLevel(raw);
-            if (level is < 1 or > 6)
-            {
-                rebuilt.Append(raw);
-                continue;
-            }
-
-            var hashes = new string('#', level);
-            var title = raw.TrimStart();
-            title = title[level..].TrimStart();
-            title = StripHeadingNumber(title);
-            for (var i = level + 1; i < counters.Length; i++)
-            {
-                counters[i] = 0;
-            }
-
-            counters[level]++;
-            var parts = new List<string>(level);
-            for (var i = 1; i <= level; i++)
-            {
-                parts.Add(counters[i].ToString());
-            }
-
-            rebuilt.Append(hashes).Append(' ').Append(string.Join('.', parts)).Append(' ').Append(title);
+            levels[line] = protectedLines[line] ? 0 : HeadingLevel(map.LineText(line));
         }
 
-        if (text.EndsWith('\n') && rebuilt.Length > 0 && rebuilt[^1] != '\n')
+        // Numbers count from the shallowest level present, so sections that start at ## get 1, 2 and not 0.1, 0.2.
+        var baseLevel = levels.Where(level => level > 0).DefaultIfEmpty(1).Min();
+        var counters = new int[7];
+        var rebuilt = new System.Text.StringBuilder(text.Length + 64);
+        for (var line = 0; line < map.LineCount; line++)
         {
-            rebuilt.Append('\n');
+            var raw = map.LineText(line);
+            var level = levels[line];
+            if (level == 0)
+            {
+                rebuilt.Append(raw);
+            }
+            else
+            {
+                Array.Clear(counters, level + 1, counters.Length - level - 1);
+                for (var parent = baseLevel; parent < level; parent++)
+                {
+                    // A skipped level counts as present instead of producing a 0 component.
+                    counters[parent] = Math.Max(counters[parent], 1);
+                }
+
+                counters[level]++;
+                var number = counters[baseLevel..(level + 1)];
+                var title = raw.TrimStart()[level..].TrimStart();
+                title = title[GeneratedNumberLength(title, number)..].TrimStart();
+                rebuilt.Append('#', level).Append(' ').AppendJoin('.', number);
+                if (title.Length > 0)
+                {
+                    rebuilt.Append(' ').Append(title);
+                }
+            }
+
+            var span = map.LineSpan(line);
+            rebuilt.Append(text, span.Start + raw.Length, span.Length - raw.Length);
         }
 
         return new EditResult(rebuilt.ToString(), 0, 0);
     }
 
-    private static string StripHeadingNumber(string title)
+    /// <summary>
+    /// Length of a number this command could have written before <paramref name="title"/>, or 0. It needs one component
+    /// per level and values at most one above <paramref name="number"/>, so titles like "2024 review" or "3 reasons" keep
+    /// their own numbers.
+    /// </summary>
+    private static int GeneratedNumberLength(string title, int[] number)
     {
-        title ??= string.Empty;
         var i = 0;
-        while (i < title.Length && char.IsDigit(title[i]))
+        for (var part = 0; part < number.Length; part++)
         {
-            while (i < title.Length && char.IsDigit(title[i]))
+            if (part > 0)
+            {
+                if (i >= title.Length || title[i] != '.')
+                {
+                    return 0;
+                }
+
+                i++;
+            }
+
+            var digits = i;
+            while (i < title.Length && char.IsAsciiDigit(title[i]) && i - digits < 9)
             {
                 i++;
             }
 
-            if (i < title.Length && title[i] == '.')
+            if (i == digits || title[digits] == '0' || int.Parse(title.AsSpan(digits, i - digits), System.Globalization.CultureInfo.InvariantCulture) > number[part] + 1)
             {
-                i++;
-                continue;
+                return 0;
             }
-
-            if (i < title.Length && title[i] == ' ')
-            {
-                return title[(i + 1)..].TrimStart();
-            }
-
-            break;
         }
 
-        return title;
+        if (i < title.Length && title[i] == '.')
+        {
+            i++;
+        }
+
+        return i == title.Length || title[i] == ' ' ? i : 0;
     }
 
     /// <summary>
