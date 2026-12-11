@@ -159,33 +159,56 @@ public static partial class MarkdownEditing
         var map = new LineMap(text);
         var (first, last) = SelectedLines(map, start, length);
         var lines = Lines(map);
+        var code = MarkdownFence.CodeLines(map);
         if (length == 0)
         {
-            while (first > 0 && TryListPrefix(lines[first - 1], out _, out _, out _, out _))
-            {
-                first--;
-            }
-
-            while (last + 1 < lines.Count && TryListPrefix(lines[last + 1], out _, out _, out _, out _))
-            {
-                last++;
-            }
+            (first, last) = ListItemRun(map, code, first);
         }
 
         var converted = false;
-        var number = 1;
+        // Open list levels: a child stays nested only if it starts at its parent's content column or deeper.
+        var levels = new List<(int OldIndent, int NewIndent, int Number, int OldContent, int NewContent)>();
         for (var i = first; i <= last && i < lines.Count; i++)
         {
-            if (!TryListPrefix(lines[i], out var indent, out var marker, out var rest, out _))
+            if (code[i] || !TryListPrefix(lines[i], out var indent, out var marker, out var rest, out _))
             {
+                if (!code[i] && !string.IsNullOrWhiteSpace(lines[i]))
+                {
+                    while (levels.Count > 0 && IndentWidth(lines[i]) < levels[^1].OldContent)
+                    {
+                        levels.RemoveAt(levels.Count - 1);
+                    }
+                }
+
                 continue;
             }
 
-            var checkbox = string.Empty;
-            if (marker.Contains('[', StringComparison.Ordinal))
+            var oldIndent = IndentWidth(lines[i]);
+            while (levels.Count > 0 && levels[^1].OldIndent > oldIndent)
             {
-                var boxAt = marker.IndexOf('[');
+                levels.RemoveAt(levels.Count - 1);
+            }
+
+            int number, newIndent;
+            if (levels.Count > 0 && levels[^1].OldIndent == oldIndent)
+            {
+                (number, newIndent) = (levels[^1].Number + 1, levels[^1].NewIndent);
+                levels.RemoveAt(levels.Count - 1);
+            }
+            else
+            {
+                number = 1;
+                newIndent = levels.Count == 0
+                    ? oldIndent
+                    : Math.Max(levels[^1].NewContent, oldIndent + levels[^1].NewContent - levels[^1].OldContent);
+            }
+
+            var checkbox = string.Empty;
+            var boxAt = marker.IndexOf('[');
+            if (boxAt >= 0)
+            {
                 checkbox = marker[boxAt..];
+                marker = marker[..boxAt];
             }
             else if (rest.StartsWith("[ ] ", StringComparison.Ordinal) ||
                      rest.StartsWith("[x] ", StringComparison.OrdinalIgnoreCase))
@@ -195,12 +218,8 @@ public static partial class MarkdownEditing
             }
 
             var nextMarker = ordered ? $"{number}. " : "- ";
-            if (ordered)
-            {
-                number++;
-            }
-
-            lines[i] = indent + nextMarker + checkbox + rest;
+            lines[i] = (newIndent == oldIndent ? indent : new string(' ', newIndent)) + nextMarker + checkbox + rest;
+            levels.Add((oldIndent, newIndent, number, oldIndent + marker.Length, newIndent + nextMarker.Length));
             converted = true;
         }
 

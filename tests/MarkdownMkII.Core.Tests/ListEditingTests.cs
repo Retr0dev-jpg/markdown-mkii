@@ -1,4 +1,6 @@
-﻿using MarkdownMkII.Core.Text;
+﻿using Markdig.Syntax;
+using MarkdownMkII.Core.Markdown;
+using MarkdownMkII.Core.Text;
 
 namespace MarkdownMkII.Core.Tests;
 
@@ -57,5 +59,21 @@ public class ListEditingTests
         Assert.Equal("1) a\n1) b\n", Sorted("1) b\n1) a\n", 0));
     }
 
+    [Fact]
+    public void ConvertList_Numbers_Each_Level_And_Keeps_Children_Nested()
+    {
+        var ordered = MarkdownEditing.ConvertList("- a\n  - a1\n  - a2\n- b\n", 0, 0, ordered: true)!.Value.Text;
+        Assert.Equal("1. a\n   1. a1\n   2. a2\n2. b\n", ordered);
+        Assert.Equal(2, Lists(ordered));
+        Assert.Equal("- a\n  - a1\n- b\n", MarkdownEditing.ConvertList("1. a\n   1. a1\n2. b\n", 0, 0, ordered: false)!.Value.Text);
+        Assert.Equal("1. [ ] a\n   1. b\n", MarkdownEditing.ConvertList("- [ ] a\n  - b\n", 0, 0, ordered: true)!.Value.Text);
+
+        const string twoLists = "- a\n\nText\n\n- b\n";
+        Assert.Equal("1. a\n\nText\n\n1. b\n", MarkdownEditing.ConvertList(twoLists, 0, twoLists.Length, ordered: true)!.Value.Text);
+    }
+
     private static string Sorted(string text, int caret) => MarkdownEditing.SortListItems(text, caret, 0)!.Value.Text;
+
+    private static int Lists(string markdown)
+        => Markdig.Markdown.Parse(markdown, PipelineFactory.Preview).Descendants<ListBlock>().Count();
 }
