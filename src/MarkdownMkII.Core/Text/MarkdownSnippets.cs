@@ -29,9 +29,10 @@ public static class MarkdownSnippets
             ":uuid" => Guid.NewGuid().ToString("N")[..8],
             ":year" => stamp.Year.ToString(CultureInfo.InvariantCulture),
             ":week" => MarkdownTemplates.WeeklyStem(stamp.DateTime),
+            // Only the extension goes: a note's name is its title, which may contain '/' or '\'.
             ":filename" => string.IsNullOrWhiteSpace(fileName)
                 ? null
-                : Path.GetFileNameWithoutExtension(fileName),
+                : fileName[..^Path.GetExtension(fileName).Length],
             _ => null
         };
         if (replacement is null)
