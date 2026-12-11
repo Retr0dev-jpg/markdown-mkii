@@ -19,23 +19,7 @@ internal static class RecoveryDocument
             token.ThrowIfCancellationRequested();
             File.Move(temporary, path, overwrite: true);
         }
-        finally { Discard([temporary]); }
-    }
-
-    /// <summary>Deletes files holding a code that was never activated; returns those that could not be deleted.</summary>
-    public static List<string> Discard(IEnumerable<string> paths)
-    {
-        var failed = new List<string>();
-        foreach (var path in paths)
-        {
-            try { if (File.Exists(path)) File.Delete(path); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                DiagnosticsService.LogError("Security", "Unused recovery file not deleted", ex);
-                failed.Add(path);
-            }
-        }
-        return failed;
+        finally { FileCleanup.Delete([temporary]); }
     }
 
     public static string FileName(PreparedCredentials credentials)

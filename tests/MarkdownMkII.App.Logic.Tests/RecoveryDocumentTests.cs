@@ -70,23 +70,4 @@ public sealed class RecoveryDocumentTests
         }
         finally { await db.LockAsync(); SqliteConnection.ClearAllPools(); Directory.Delete(root, true); }
     }
-
-    [Fact]
-    public void DiscardDeletesUnusedCodesAndReportsFilesItCannotDelete()
-    {
-        var folder = Path.Combine(Path.GetTempPath(), "mkii-recovery-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(folder);
-        try
-        {
-            var free = Path.Combine(folder, "free.txt");
-            var held = Path.Combine(folder, "held.txt");
-            File.WriteAllText(free, "code");
-            File.WriteAllText(held, "code");
-            using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None))
-                Assert.Equal([held], RecoveryDocument.Discard([free, held, Path.Combine(folder, "missing.txt")]));
-            Assert.False(File.Exists(free));
-            Assert.True(File.Exists(held));
-        }
-        finally { Directory.Delete(folder, true); }
-    }
 }

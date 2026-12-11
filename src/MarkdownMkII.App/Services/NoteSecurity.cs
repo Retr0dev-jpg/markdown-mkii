@@ -453,18 +453,14 @@ public static class NoteSecurity
         Changed?.Invoke(null, EventArgs.Empty);
     }
 
+    /// <summary>
+    /// Deletes the attachment copies opened in other programs. A copy still open there (a PDF in a viewer)
+    /// is logged and deleted at the next clear, so it never makes the caller fail.
+    /// </summary>
     internal static async Task ClearAttachmentCacheAsync()
     {
         await ArchiveAssets.CacheGate.WaitAsync();
-        try
-        {
-            await Task.Run(() =>
-            {
-                var folder = Path.GetFullPath(Path.Combine(AppPaths.Root, "attachment-cache"));
-                if (!Directory.Exists(folder)) return;
-                foreach (var file in Directory.EnumerateFiles(folder)) File.Delete(file);
-            });
-        }
+        try { await Task.Run(() => FileCleanup.DeleteContents(Path.GetFullPath(Path.Combine(AppPaths.Root, "attachment-cache")))); }
         finally { ArchiveAssets.CacheGate.Release(); }
     }
 
@@ -499,7 +495,7 @@ public static class NoteSecurity
                 var file = await FilePickerService.SaveRecoveryAsync(RecoveryDocument.FileName(prepared));
                 if (file is null || generation != epoch) return;
                 await RecoveryDocument.WriteAsync(file.Path, prepared, OperationsToken);
-                if (closed || generation != epoch) { RecoveryDocument.Discard([file.Path]); return; }
+                if (closed || generation != epoch) { FileCleanup.Delete([file.Path]); return; }
                 if (!written.Contains(file.Path, StringComparer.OrdinalIgnoreCase)) written.Add(file.Path);
                 downloaded = true; error.Text = Strings.T("RecoveryDownloaded");
                 dialog.IsPrimaryButtonEnabled = true;
@@ -533,7 +529,7 @@ public static class NoteSecurity
         {
             closed = true;
             value.Text = "";
-            if (!commitStarted) left = RecoveryDocument.Discard(written);
+            if (!commitStarted) left = FileCleanup.Delete(written);
             await NoteArchive.Database.CancelCredentialsAsync(prepared);
             if (left.Count > 0)
                 await ArchiveDialogs.MessageAsync(Strings.T("SecurityTitle"), Strings.Format(Strings.DefaultMap, "RecoveryFileNotRemoved", string.Join("\n", left)));
