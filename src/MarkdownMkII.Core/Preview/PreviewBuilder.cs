@@ -68,13 +68,15 @@ public static class PreviewBuilder
         return new PreviewDocument(blocks, frontMatter, frontMatterRaw);
     }
 
+    /// <param name="DocumentPath">Local mode: the file being converted, which embeds and relative links resolve against.</param>
+    /// <param name="NoteId">Archive mode: the note being converted, which self-embeds and relative media belong to.</param>
     private readonly record struct BuildContext(
         LineMap Lines,
         string? DocumentPath,
         IReadOnlyList<string>? Folders,
         Dictionary<string, string> Snapshots,
         IReadOnlySet<string> Expanding,
-        int Depth, NotePreviewContext? Notes = null)
+        int Depth, NotePreviewContext? Notes = null, string? NoteId = null)
     {
         public const int MaxEmbedDepth = 4;
 
@@ -101,7 +103,7 @@ public static class PreviewBuilder
                 folders as IReadOnlyList<string> ?? folders?.ToList(),
                 snapshots,
                 expanding,
-                0, notes);
+                0, notes, notes?.CurrentId);
         }
     }
 
@@ -483,16 +485,16 @@ public static class PreviewBuilder
         // The cycle key is the document, or the document and section: a section may embed a sibling section, but
         // nothing may embed a document or a section that is already being expanded.
         string key, markdown, title, embedUrl, missingUrl;
-        string? documentPath = null;
+        string? documentPath = null, noteId = null;
         if (ctx.Notes is not null)
         {
-            var note = ctx.Notes.Resolve(path.Length == 0 ? ctx.Notes.CurrentId : path);
+            var note = ctx.Notes.Resolve(path.Length == 0 ? ctx.NoteId ?? ctx.Notes.CurrentId : path);
             if (note is null)
             {
                 return new WikiEmbedInline(target, heading, url, [], true);
             }
 
-            (key, markdown, title, embedUrl, missingUrl) = (note.Id, note.Markdown, note.Title, "note://" + note.Id, url);
+            (key, noteId, markdown, title, embedUrl, missingUrl) = (note.Id, note.Id, note.Markdown, note.Title, "note://" + note.Id, url);
         }
         else
         {
@@ -528,7 +530,7 @@ public static class PreviewBuilder
 
         var expanding = new HashSet<string>(ctx.Expanding, StringComparer.OrdinalIgnoreCase) { key };
         // Source maps describe the extracted fragment; shared snapshots always retain full documents.
-        var nested = new BuildContext(new LineMap(markdown), documentPath, documentPath is null ? null : ctx.Folders, ctx.Snapshots, expanding, ctx.Depth + 1, ctx.Notes);
+        var nested = new BuildContext(new LineMap(markdown), documentPath, documentPath is null ? null : ctx.Folders, ctx.Snapshots, expanding, ctx.Depth + 1, ctx.Notes, noteId);
         var blocks = new List<PreviewBlock>();
         foreach (var block in Markdig.Markdown.Parse(markdown, PipelineFactory.Preview))
         {
@@ -607,7 +609,7 @@ public static class PreviewBuilder
         if (url.Length == 0 || LocalPaths.IsNetworkPath(url) || LinkResolver.HasScheme(url) || Path.IsPathFullyQualified(url)) return url;
         var (path, _) = LinkResolver.SplitFragment(url);
         var name = Path.GetFileName(Uri.UnescapeDataString(path).Replace('\\', '/'));
-        return name.Length == 0 ? url : AttachmentNameScheme + Uri.EscapeDataString(ctx.Notes.CurrentId) + "/" + Uri.EscapeDataString(name);
+        return name.Length == 0 ? url : AttachmentNameScheme + Uri.EscapeDataString(ctx.NoteId ?? ctx.Notes.CurrentId) + "/" + Uri.EscapeDataString(name);
     }
 
     private static string ResolveUrl(string? url, BuildContext ctx)

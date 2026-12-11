@@ -68,6 +68,32 @@ public class ArchivePreviewTests
         Assert.Null(notes.Resolve("Other"));
     }
 
+    [Fact]
+    public void Inside_An_Embedded_Note_Self_Embeds_And_Images_Belong_To_That_Note()
+    {
+        const string host = "# Details\nA details\n\n# Embed\n![[B]]\n";
+        var b = new EmbeddedNote("b", "B", "# Details\nB details\n\n# Usage\n![[#Details]]\n\n![chart](./chart.png)\n");
+        var notes = new NotePreviewContext("a", new Dictionary<string, EmbeddedNote>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["a"] = new("a", "", host),
+            ["b"] = b,
+            ["B"] = b
+        });
+
+        var embedded = Embeds(PreviewBuilder.Build(host, notes: notes).Blocks).Single();
+        var self = Embeds(embedded.Children).Single();
+        var image = embedded.Children.OfType<ParagraphBlockIr>().SelectMany(block => block.Inlines).OfType<LinkInline>().Single();
+
+        Assert.False(self.Missing);
+        var text = self.Children.OfType<ParagraphBlockIr>().SelectMany(block => block.Inlines).OfType<TextInline>().Select(inline => inline.Text).ToList();
+        Assert.Contains("B details", text);
+        Assert.DoesNotContain("A details", text);
+        Assert.Equal(PreviewBuilder.AttachmentNameScheme + "b/chart.png", image.Url);
+    }
+
+    private static IEnumerable<WikiEmbedInline> Embeds(IEnumerable<PreviewBlock> blocks)
+        => blocks.OfType<ParagraphBlockIr>().SelectMany(block => block.Inlines).OfType<WikiEmbedInline>();
+
     private static LinkInline SingleLink(PreviewDocument preview)
         => Assert.IsType<LinkInline>(Assert.Single(Assert.IsType<ParagraphBlockIr>(Assert.Single(preview.Blocks)).Inlines));
 }
