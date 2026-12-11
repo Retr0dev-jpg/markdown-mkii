@@ -4,13 +4,18 @@ using MarkdownMkII.Core.Markdown;
 
 namespace MarkdownMkII.Storage;
 /// <summary>Source spans from the Markdown parser exclude code and escaped examples.</summary>
-public sealed record MarkdownReference(string Target, string Label, int Start, int Length, int Line, bool Image, bool Wiki, bool Embed)
+public sealed partial record MarkdownReference(string Target, string Label, int Start, int Length, int Line, bool Image, bool Wiki, bool Embed)
 {
+    /// <summary>A CommonMark autolink (<c>&lt;scheme:...&gt;</c>); its span includes the angle brackets.</summary>
+    public bool Autolink { get; init; }
+
     public string ReplaceWith(string target)
     {
+        var label = Label.Replace("\\", "\\\\").Replace("[", "\\[").Replace("]", "\\]");
+        if (Autolink)
+            return AutolinkTarget().IsMatch(target) ? "<" + target + ">" : "[" + label + "](" + Destination(target) + ")";
         if (!Wiki)
             return Destination(target);
-        var label = Label.Replace("\\", "\\\\").Replace("[", "\\[").Replace("]", "\\]");
         if (Embed && !Image && !target.StartsWith("attachment:", StringComparison.OrdinalIgnoreCase))
             return "![[" + target + "|" + Label + "]]";
         return (Image || Embed ? "!" : "") + "[" + label + "](" + Destination(target) + ")";
@@ -67,8 +72,23 @@ public sealed record MarkdownReference(string Target, string Label, int Start, i
 
                 result.Add(new(target, string.Concat(link.Descendants<LiteralInline>().Select(l => l.Content.ToString())), span.Start, span.Length, link.Line, link.IsImage, wiki, embed));
             }
+
+            // The preview makes <scheme:...> clickable, so attachment and note links written this way count as uses.
+            foreach (var autolink in block.Inline.Descendants<AutolinkInline>())
+            {
+                var start = autolink.Span.Start;
+                var length = autolink.Span.Length;
+                if (autolink.IsEmail || string.IsNullOrEmpty(autolink.Url) || start < 0 || start + length > markdown.Length || length != autolink.Url.Length + 2
+                    || markdown[start] != '<' || !markdown.AsSpan(start + 1, autolink.Url.Length).SequenceEqual(autolink.Url.AsSpan()))
+                    continue;
+                result.Add(new(autolink.Url, autolink.Url, start, length, autolink.Line, false, false, false) { Autolink = true });
+            }
         }
 
         return result.DistinctBy(r => (r.Start, r.Length)).ToArray();
     }
+
+    // CommonMark autolink destination: a 2-32 character scheme, a colon, then no space, '<', '>' or control character.
+    [System.Text.RegularExpressions.GeneratedRegex(@"^[A-Za-z][A-Za-z0-9+.\-]{1,31}:[^\s<>\x00-\x1F\x7F]*$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex AutolinkTarget();
 }

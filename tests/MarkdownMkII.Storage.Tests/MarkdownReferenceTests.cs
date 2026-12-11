@@ -27,6 +27,21 @@ public sealed class MarkdownReferenceTests : IDisposable
     }
 
     [Fact]
+    public void AutolinksAreReferencesAndStayAutolinksWhenRewritten()
+    {
+        const string markdown = "See <attachment://abc> and <https://example.com/a>.";
+        var references = MarkdownReference.Parse(markdown);
+        Assert.Equal(["attachment://abc", "https://example.com/a"], references.Select(r => r.Target));
+        var attachment = references[0];
+        Assert.False(attachment.Image);
+        Assert.False(attachment.Wiki);
+        Assert.Equal("<attachment://abc>", markdown.Substring(attachment.Start, attachment.Length));
+        Assert.Equal("<attachment://xyz>", attachment.ReplaceWith("attachment://xyz"));
+        // A relative target cannot be an autolink, so it becomes an ordinary link that keeps the visible text.
+        Assert.Equal("[attachment://abc](assets/scan%20one.png)", attachment.ReplaceWith("assets/scan%20one.png"));
+    }
+
+    [Fact]
     public void WikiLinksAndEmbedsKeepTheirTargets()
     {
         var references = MarkdownReference.Parse("[[Target#Heading|label]] and ![[photo.png]]");

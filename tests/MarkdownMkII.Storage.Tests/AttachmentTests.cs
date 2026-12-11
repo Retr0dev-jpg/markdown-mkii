@@ -135,6 +135,21 @@ public sealed class AttachmentTests : IDisposable
         Assert.True(await Exists(db, pending));
     }
 
+    // The preview makes <attachment://ID> a clickable link, so cleanup must count it as a use too.
+    [Fact]
+    public async Task DeletingANoteForeverKeepsAnAttachmentAnotherNoteLinksAsAnAutolink()
+    {
+        var db = Database;
+        var shared = await AddAsync(db, 5);
+        var doomed = await db.CreateAsync("Doomed", Image(shared));
+        await db.CreateAsync("Autolink", "See <attachment://" + shared + "> for the scan.\n");
+        await db.SetStateAsync(doomed.Summary.Id, false, true);
+
+        await db.DeletePermanentlyAsync(doomed.Summary.Id);
+
+        Assert.True(await Exists(db, shared));
+    }
+
     [Fact]
     public async Task DeletingANoteForeverKeepsAnAttachmentLinkedThroughACharacterReference()
     {

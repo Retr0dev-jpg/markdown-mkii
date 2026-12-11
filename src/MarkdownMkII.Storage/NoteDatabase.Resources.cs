@@ -164,8 +164,8 @@ public sealed partial class NoteDatabase
         var names = new HashSet<string>(pending.Values.Where(name => name.Length > 0), StringComparer.OrdinalIgnoreCase);
         var keys = SearchValues.Create([.. pending.Keys.Where(id => id.Length > 0), .. names], StringComparison.OrdinalIgnoreCase);
         var named = new Dictionary<string, string?>(StringComparer.Ordinal);
-        // Every link and image has a '['.
-        using (var cmd = Command(db, "SELECT Markdown FROM Notes WHERE Protected=0 AND instr(Markdown,'[')>0 UNION ALL SELECT r.Markdown FROM Revisions r JOIN Notes n ON n.Id=r.NoteId WHERE n.Protected=0 AND instr(r.Markdown,'[')>0"))
+        // Every link and image has a '[', and an autolink a '<'.
+        using (var cmd = Command(db, "SELECT Markdown FROM Notes WHERE Protected=0 AND (instr(Markdown,'[')>0 OR instr(Markdown,'<')>0) UNION ALL SELECT r.Markdown FROM Revisions r JOIN Notes n ON n.Id=r.NoteId WHERE n.Protected=0 AND (instr(r.Markdown,'[')>0 OR instr(r.Markdown,'<')>0)"))
         using (var r = cmd.ExecuteReader())
             while (pending.Count > 0 && r.Read())
             {
