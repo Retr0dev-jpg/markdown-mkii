@@ -192,7 +192,7 @@ public class EditingTests
         Assert.StartsWith("# A", up.Value.Text);
 
         var nested = MarkdownEditing.MoveHeadingSection(text, text.IndexOf("## x", StringComparison.Ordinal), 1);
-        Assert.Null(nested);
+        Assert.Equal(text, nested!.Value.Text);
 
         var selected = MarkdownEditing.SelectHeadingSection(text, 0);
         Assert.NotNull(selected);

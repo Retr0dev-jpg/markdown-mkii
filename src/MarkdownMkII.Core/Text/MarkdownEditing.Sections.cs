@@ -74,9 +74,11 @@ public static partial class MarkdownEditing
             }
         }
 
+        // Inside a section, null would make Alt+Up/Down move the heading line alone out of its section.
+        var unchanged = new EditResult(text, Math.Clamp(start, 0, text.Length), 0);
         if (sibling is null)
         {
-            return null;
+            return unchanged;
         }
 
         var first = current.SourceLine <= sibling.SourceLine ? current : sibling;
@@ -87,7 +89,7 @@ public static partial class MarkdownEditing
         var bEnd = map.OffsetOfLine(second.SourceEndLine + 1);
         if (aEnd > bStart)
         {
-            return null;
+            return unchanged;
         }
 
         var blockA = EnsureTrailingNewline(text[aStart..aEnd]);
