@@ -33,13 +33,21 @@ public sealed partial class NoteDatabase : INoteRepository, INoteResources
     {
         // URI mode must also be enabled on the main connection: ATTACH inherits it.
         // Otherwise SQLite treats the shared-memory URI as a different database.
-        var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = new Uri(path).AbsoluteUri, Mode = SqliteOpenMode.ReadWriteCreate, ForeignKeys = true, DefaultTimeout = 10, Pooling = false }.ToString());
+        var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = FileUri(path), Mode = SqliteOpenMode.ReadWriteCreate, ForeignKeys = true, DefaultTimeout = 10, Pooling = false }.ToString());
         db.Open();
         db.CreateFunction("normalize_label", (string value) => Normalize(value));
         db.CreateFunction("mkii_digest", (object? first, object? second) => IntegrityDigest(first as byte[], second as byte[]), isDeterministic: true);
         Execute(db, "PRAGMA synchronous=FULL; PRAGMA secure_delete=ON; PRAGMA temp_store=MEMORY;");
         if (memory is not null) AttachCatalog(db);
         return db;
+    }
+
+    // SQLite decodes %XX in a URI file name, and System.Uri already decodes some of them ("a%41b" becomes
+    // "aAb"), so the URI is built by hand. A UNC path keeps an empty authority: file:////server/share/...
+    private static string FileUri(string path)
+    {
+        var escaped = path.Replace("%", "%25").Replace("?", "%3F").Replace("#", "%23").Replace('\\', '/');
+        return "file:" + (escaped.StartsWith('/') ? "//" : "///") + escaped;
     }
 
     private Task InitializeCoreAsync() => Task.Run(() =>

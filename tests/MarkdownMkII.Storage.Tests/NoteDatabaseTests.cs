@@ -37,6 +37,18 @@ public sealed class NoteDatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task ArchivePathsWithPercentSequencesOpenTheRightFile()
+    {
+        var folder = Path.Combine(root, "a%41b #1 50% caffè");
+        var path = Path.Combine(folder, "notes.db");
+        var note = await new NoteDatabase(path).CreateAsync("Note", "text");
+
+        Assert.True(File.Exists(path));
+        Assert.False(Directory.Exists(Path.Combine(root, "aAb #1 50% caffè")));
+        Assert.Equal("text", (await new NoteDatabase(path).GetAsync(note.Summary.Id))!.Markdown);
+    }
+
+    [Fact]
     public async Task InitializationCanRetryAfterAnIoFailure()
     {
         Directory.CreateDirectory(root);
