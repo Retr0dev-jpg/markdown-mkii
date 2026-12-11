@@ -1,41 +1,30 @@
 ﻿using System.Text.RegularExpressions;
+using Markdig.Syntax;
+using MarkdownMkII.Core.Markdown;
 
 namespace MarkdownMkII.Core.Text;
 
 public static partial class MarkdownTags
 {
-    [GeneratedRegex(@"(?<![&\w])#([A-Za-z][\w\-]{0,40})")]
+    // A tag starts a word of prose; code, links, headings and an escaped '#' are not prose.
+    [GeneratedRegex(@"(?<!\S)#([A-Za-z][\w\-]{0,40})")]
     private static partial Regex Pattern();
 
     public static IReadOnlyList<string> Extract(
         string markdown,
         IReadOnlyDictionary<string, string>? frontMatter = null)
+        => Extract(Markdig.Markdown.Parse(markdown ?? string.Empty, PipelineFactory.Preview), frontMatter);
+
+    public static IReadOnlyList<string> Extract(
+        MarkdownDocument document,
+        IReadOnlyDictionary<string, string>? frontMatter = null)
     {
         var tags = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-        markdown ??= string.Empty;
-        var map = new LineMap(markdown);
-        var fenceState = new MarkdownFence();
-        for (var line = 0; line < map.LineCount; line++)
+        foreach (var (_, text) in MarkdownProse.Blocks(document, headings: false))
         {
-            var text = map.LineText(line);
-            var trimmed = text.TrimStart();
-            if (fenceState.Advance(text))
-            {
-                continue;
-            }
-
-            if (fenceState.IsOpen || IsAtxHeading(trimmed))
-            {
-                continue;
-            }
-
             foreach (Match match in Pattern().Matches(text))
             {
-                var tag = match.Groups[1].Value;
-                if (tag.Length > 0)
-                {
-                    tags.Add(tag);
-                }
+                tags.Add(match.Groups[1].Value);
             }
         }
 
@@ -60,16 +49,5 @@ public static partial class MarkdownTags
         }
 
         return tags.ToList();
-    }
-
-    private static bool IsAtxHeading(string trimmed)
-    {
-        var i = 0;
-        while (i < trimmed.Length && trimmed[i] == '#')
-        {
-            i++;
-        }
-
-        return i is >= 1 and <= 6 && i < trimmed.Length && trimmed[i] == ' ';
     }
 }
