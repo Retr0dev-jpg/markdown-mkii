@@ -101,6 +101,72 @@ public sealed class AttachmentTests : IDisposable
         Assert.Equal(0, (await db.DiagnosticsAsync()).Attachments);
     }
 
+    private static async Task<string> AddAsync(NoteDatabase db, params byte[] data)
+    {
+        using var stream = new MemoryStream(data);
+        return await db.AddAttachmentAsync(stream, "image.png");
+    }
+
+    private static string Image(string asset) => "![x](attachment://" + asset + ")\n";
+
+    private static async Task<bool> Exists(NoteDatabase db, string asset) => await db.AttachmentNameAsync(asset) is not null;
+
+    [Fact]
+    public async Task DeletingANoteForeverRemovesTheAttachmentsOnlyItUsed()
+    {
+        var db = Database;
+        var own = await AddAsync(db, 1);
+        var shared = await AddAsync(db, 2);
+        var inRevision = await AddAsync(db, 3);
+        var pending = await AddAsync(db, 4);
+        var doomed = await db.CreateAsync("Doomed", Image(own) + Image(shared) + Image(inRevision));
+        await db.CreateAsync("Other", Image(shared));
+        var old = await db.CreateAsync("Old", Image(inRevision));
+        await db.SaveAsync(old.Summary.Id, "image removed, still in history", old.Version, true);
+        await db.SetStateAsync(doomed.Summary.Id, false, true);
+
+        await db.DeletePermanentlyAsync(doomed.Summary.Id);
+
+        Assert.False(await Exists(db, own));
+        Assert.True(await Exists(db, shared));
+        Assert.True(await Exists(db, inRevision));
+        Assert.True(await Exists(db, pending));
+    }
+
+    [Fact]
+    public async Task BulkDeleteRemovesAttachmentsNoLongerUsed()
+    {
+        var db = Database;
+        var shared = await AddAsync(db, 5);
+        var first = await db.CreateAsync("First", Image(shared));
+        var second = await db.CreateAsync("Second", Image(shared));
+        await db.ApplyBulkAsync([first.Summary.Id, second.Summary.Id], new(BulkAction.Trash));
+
+        var result = await db.ApplyBulkAsync([first.Summary.Id, second.Summary.Id], new(BulkAction.Delete));
+
+        Assert.Equal(2, result.ChangedIds.Count);
+        Assert.False(await Exists(db, shared));
+    }
+
+    [Fact]
+    public async Task AnImageLeavesTheArchiveWhenItsLastRevisionIsPruned()
+    {
+        var db = Database;
+        var removed = await AddAsync(db, 6);
+        var kept = await AddAsync(db, 7);
+        var note = await db.CreateAsync("Note", Image(removed) + Image(kept));
+        for (var i = 0; i < 29; i++)
+        {
+            note = await db.SaveAsync(note.Summary.Id, Image(kept) + i, note.Version, true);
+            Assert.True(await Exists(db, removed));
+        }
+
+        note = await db.SaveAsync(note.Summary.Id, Image(kept) + "last", note.Version, true);
+
+        Assert.False(await Exists(db, removed));
+        Assert.True(await Exists(db, kept));
+    }
+
     [Fact]
     public async Task ImportSkipsNoteFilesOverTheLimitWithAWarning()
     {

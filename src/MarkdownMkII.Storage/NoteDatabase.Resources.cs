@@ -96,6 +96,32 @@ public sealed partial class NoteDatabase
         }
     }
 
+    // Attachments linked from an unprotected note and its revisions. A protected note owns its attachments,
+    // which are deleted with it.
+    private static List<string> PublicAttachmentLinks(SqliteConnection db, string noteId)
+    {
+        var result = new List<string>();
+        using var cmd = Command(db, "SELECT Markdown FROM Notes WHERE Id=$id AND Protected=0 AND Markdown LIKE '%attachment:%' UNION ALL SELECT r.Markdown FROM Revisions r JOIN Notes n ON n.Id=r.NoteId WHERE r.NoteId=$id AND n.Protected=0 AND r.Markdown LIKE '%attachment:%'", ("$id", noteId));
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) result.AddRange(AttachmentIds(r.GetString(0)));
+        return result;
+    }
+
+    // Public attachments have no owner row to cascade from. A candidate goes once no unprotected note
+    // or revision links it; attachments never linked yet (just added by the editor) are not candidates.
+    private static void RemoveOrphanedAttachments(SqliteConnection db, IEnumerable<string> candidates)
+    {
+        foreach (var id in candidates.Distinct(StringComparer.Ordinal))
+        {
+            var used = false;
+            // Only a text that contains the id can link it, so the others are never parsed.
+            using (var cmd = Command(db, "SELECT Markdown FROM Notes WHERE Protected=0 AND instr(Markdown,$id)>0 UNION ALL SELECT r.Markdown FROM Revisions r JOIN Notes n ON n.Id=r.NoteId WHERE n.Protected=0 AND instr(r.Markdown,$id)>0", ("$id", id)))
+            using (var r = cmd.ExecuteReader())
+                while (!used && r.Read()) used = AttachmentIds(r.GetString(0)).Contains(id);
+            if (!used) Execute(db, "DELETE FROM Attachments WHERE Id=$id AND OwnerId IS NULL", ("$id", id));
+        }
+    }
+
     public Task CopyAttachmentAsync(string id, Stream destination, CancellationToken token = default, string? noteId = null) => Read(db =>
     {
         var asset = ReadAttachment(db, id, noteId) ?? throw new FileNotFoundException("Attachment not found");

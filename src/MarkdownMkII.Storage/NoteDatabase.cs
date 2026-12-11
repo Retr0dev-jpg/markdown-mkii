@@ -281,7 +281,13 @@ public sealed partial class NoteDatabase : INoteRepository, INoteResources
         Execute(db, "INSERT INTO Revisions(NoteId,Markdown,Created) VALUES($id,$text,$now)", ("$id", id), ("$text", protectedNote ? "" : markdown), ("$now", Now()));
         var revision = Convert.ToInt64(Scalar(db, "SELECT last_insert_rowid()"));
         if (protectedNote) WithNoteKey(db, id, key => Execute(db, "UPDATE Revisions SET Cipher=$cipher WHERE Id=$revision", ("$revision", revision), ("$cipher", NoteCipher.EncryptText(key, markdown, Context(id, "revision:" + revision)))));
-        Execute(db, "DELETE FROM Revisions WHERE NoteId=$id AND Id NOT IN (SELECT Id FROM Revisions WHERE NoteId=$id ORDER BY Id DESC LIMIT 30)", ("$id", id));
+        const string pruned = "FROM Revisions WHERE NoteId=$id AND Id NOT IN (SELECT Id FROM Revisions WHERE NoteId=$id ORDER BY Id DESC LIMIT 30)";
+        var assets = new List<string>();
+        using (var command = Command(db, "SELECT Markdown " + pruned + " AND Markdown LIKE '%attachment:%'", ("$id", id)))
+        using (var r = command.ExecuteReader())
+            while (r.Read()) assets.AddRange(AttachmentIds(r.GetString(0)).Where(asset => !markdown.Contains(asset, StringComparison.Ordinal)));
+        Execute(db, "DELETE " + pruned, ("$id", id));
+        RemoveOrphanedAttachments(db, assets);
     }
 
     public Task<NotePage> QueryAsync(NoteQuery query, CancellationToken token = default) => Read(db =>
@@ -446,8 +452,13 @@ public sealed partial class NoteDatabase : INoteRepository, INoteResources
     public Task DeletePermanentlyAsync(string id) => Write(db =>
     {
         RequireAccess(db, id);
+        var assets = PublicAttachmentLinks(db, id);
         var changed = Execute(db, "DELETE FROM Notes WHERE Id=$id AND Trashed=1", ("$id", id));
-        if (changed > 0) Execute(db, "DELETE FROM session.Metadata WHERE Id=$id; DELETE FROM session.Search WHERE Id=$id; DELETE FROM session.Links WHERE NoteId=$id; DELETE FROM session.Tags WHERE NoteId=$id", ("$id", id));
+        if (changed > 0)
+        {
+            Execute(db, "DELETE FROM session.Metadata WHERE Id=$id; DELETE FROM session.Search WHERE Id=$id; DELETE FROM session.Links WHERE NoteId=$id; DELETE FROM session.Tags WHERE NoteId=$id", ("$id", id));
+            RemoveOrphanedAttachments(db, assets);
+        }
         return changed;
     });
     public Task<IReadOnlyList<NoteRevision>> RevisionsAsync(string id) => Read<IReadOnlyList<NoteRevision>>(db => ReadRevisions(db, id));
