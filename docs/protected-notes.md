@@ -80,9 +80,9 @@ Stated limit: someone who controls the Windows account can roll the archive and 
 
 Persistent search indexes only public content and public metadata. A second, in-memory SQLite index holds protected-note metadata while unlocked; it is cleared on lock. Protected-note content stays searchable only in the open note. Catalog queries stay paginated.
 
-Protected images are read from memory. Embedded links to notes recognized as locked show a placeholder with an unlock action. Duplicating and extracting from a protected note create protected notes with new keys. Access to revisions and private attachments requires a valid archive session; attachment APIs accept the owning note's identifier.
+Protected images are read from memory; decoded images are kept for the session and dropped on lock. Embedded links to notes recognized as locked show a placeholder with an unlock action. Duplicating and extracting from a protected note create protected notes with new keys. Access to revisions and private attachments requires a valid archive session; attachment APIs accept the owning note's identifier.
 
-Removing protection, export, print, and share require access and a confirmation of the plaintext exit. A private attachment opened in an external application first goes through an explicit export with a chosen destination. Public copies of shared attachments remain only while unprotected notes or revisions still need them.
+Removing protection, export, print, and share require access and a confirmation of the plaintext exit. A private attachment opened in an external application first goes through an explicit export with a chosen destination. The copy is written to a temporary file and moved into place only when complete, so a lock or a read error leaves nothing at the destination. Public copies of shared attachments remain only while unprotected notes or revisions still need them.
 
 ## Cleanup and backup
 

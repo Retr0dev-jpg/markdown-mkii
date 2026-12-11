@@ -23,6 +23,7 @@
     <Compile Include="../../src/MarkdownMkII.App/Preview/CodeRuns.cs" Link="Preview/CodeRuns.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Preview/EmbedContextBuilder.cs" Link="Preview/EmbedContextBuilder.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Preview/PreviewSnapshot.cs" Link="Preview/PreviewSnapshot.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Services/AttachmentFiles.cs" Link="Services/AttachmentFiles.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/RecoveryDocument.cs" Link="Services/RecoveryDocument.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/SettingsChangedEventArgs.cs" Link="Services/SettingsChangedEventArgs.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/Interop/IntegrityAnchorStore.cs" Link="Services/Interop/IntegrityAnchorStore.cs" />
