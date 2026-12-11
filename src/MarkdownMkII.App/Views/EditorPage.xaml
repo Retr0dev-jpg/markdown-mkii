@@ -275,7 +275,7 @@
             <Grid Margin="7,18,7,18">
                 <Canvas x:Name="MinimapCanvas" Background="Transparent" AutomationProperties.AccessibilityView="Raw"
                         PointerPressed="OnMinimapPressed" PointerMoved="OnMinimapMoved"
-                        PointerReleased="OnMinimapReleased" PointerCanceled="OnMinimapReleased"
+                        PointerReleased="OnMinimapReleased" PointerCanceled="OnMinimapReleased" PointerCaptureLost="OnMinimapReleased"
                         SizeChanged="OnMinimapSizeChanged" />
                 <Border x:Name="MinimapViewport" IsHitTestVisible="False" VerticalAlignment="Top"
                         BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="3"

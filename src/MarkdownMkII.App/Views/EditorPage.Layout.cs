@@ -263,7 +263,8 @@ public sealed partial class EditorPage
 
     private void OnMinimapMoved(object sender, PointerRoutedEventArgs e)
     {
-        if (draggingMinimap) NavigateMinimap(e);
+        // A release outside the window (Alt+Tab, a dialog) can leave the drag flag set: hovering must not scroll.
+        if (draggingMinimap && e.GetCurrentPoint(MinimapCanvas).IsInContact) NavigateMinimap(e);
     }
 
     private void OnMinimapReleased(object sender, PointerRoutedEventArgs e)
