@@ -186,4 +186,12 @@ public class FrontMatterTests
         FrontMatter.TrySplit(described, out var fields, out _);
         Assert.Equal(new string('a', 159), fields["description"]);
     }
+
+    [Fact]
+    public void Removing_The_Last_Key_Keeps_Comments()
+    {
+        Assert.Equal("---\n# keep me\n---\nBody", FrontMatter.RemoveKey("---\n# keep me\ntitle: x\n---\nBody", "title"));
+        Assert.Equal("---\n# keep me\n---\nBody", FrontMatter.StripEmptyKeys("---\n# keep me\nempty:\n---\nBody"));
+        Assert.Equal("Body", FrontMatter.RemoveKey("---\ntitle: x\n\n---\nBody", "title"));
+    }
 }

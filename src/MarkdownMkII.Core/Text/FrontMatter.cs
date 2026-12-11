@@ -313,6 +313,10 @@ public static partial class FrontMatter
     private static string FormatKey(string key)
         => NeedsQuotes(key) || TopLevelKey(key + ": x") != key ? Quote(key) : key;
 
+    /// <summary>Front matter with no keys left stays while it still holds comments.</summary>
+    private static bool KeepsFrontMatter(List<Entry> entries)
+        => entries.Any(entry => entry.Key is not null || entry.Lines.Any(line => line.Trim().Length > 0));
+
     private static bool KeyEquals(string? a, string b) => a is not null && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     private static string Replace(string markdown, int start, int end, List<Entry> entries)
@@ -658,7 +662,7 @@ public static partial class FrontMatter
             return markdown;
         }
 
-        return entries.Any(entry => entry.Key is not null)
+        return KeepsFrontMatter(entries)
             ? Replace(markdown, start, end, entries)
             : markdown[bodyStart..].TrimStart('\r', '\n');
     }
@@ -740,7 +744,7 @@ public static partial class FrontMatter
             return markdown;
         }
 
-        return entries.Any(entry => entry.Key is not null)
+        return KeepsFrontMatter(entries)
             ? Replace(markdown, start, end, entries)
             : markdown[bodyStart..].TrimStart('\r', '\n');
     }
