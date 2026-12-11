@@ -110,9 +110,7 @@ public sealed partial class EditorPage
         ApplyViewMode(tab.ViewMode);
         FindBar.Visibility = tab.FindBarOpen ? Visibility.Visible : Visibility.Collapsed;
         UpdateCurrentLineHighlight();
-        _ = RefreshBacklinksAsync();
-        _ = RefreshOutgoingAsync();
-        _ = RefreshGraphAsync();
+        RefreshLinkPanels();
     }
 
     private void OnTabPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

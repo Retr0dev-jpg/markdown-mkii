@@ -251,22 +251,52 @@ public sealed partial class EditorPage
         flyout.ShowAt(source, e.GetPosition(source));
     }
 
+    // Link target -> the one note it resolves to, or null; emptied whenever another note changes and on lock.
+    private readonly Dictionary<string, (string Id, string Title)?> resolvedLinks = new(StringComparer.Ordinal);
+
+    private async Task<(string Id, string Title)?> ResolveLinkAsync(string target)
+    {
+        if (resolvedLinks.TryGetValue(target, out var known)) return known;
+        var matches = await NoteArchive.Database.ResolveAsync(target);
+        (string Id, string Title)? note = matches.Count == 1 ? (matches[0].Id, matches[0].Title) : null;
+        resolvedLinks[target] = note;
+        return note;
+    }
+
+    // The panels live in the outline column: they are refreshed only while it is shown.
+    private void RefreshLinkPanels()
+    {
+        if (OutlinePanel.Visibility == Visibility.Visible)
+        {
+            _ = RefreshBacklinksAsync();
+            _ = RefreshOutgoingAsync();
+            _ = RefreshGraphAsync();
+            return;
+        }
+
+        graphRefreshVersion++; outgoingRefreshVersion++; backlinksRefreshVersion++;
+        BacklinksList.ItemsSource = null; OutgoingList.ItemsSource = null;
+        GraphList.ItemsSource = null; GraphHost.Content = null;
+    }
+
     private async Task RefreshGraphAsync()
     {
         var version = ++graphRefreshVersion;
         var tab = ViewModel.CurrentNote;
         if (tab?.NoteId is not { } id) { GraphHost.Content = null; GraphList.ItemsSource = null; return; }
         var incoming = await NoteArchive.Database.BacklinksAsync(id, tab.Title);
+        if (version != graphRefreshVersion) return;
         var nodes = new Dictionary<string,string> { [id] = tab.Title };
         var edges = new List<(string,string)>();
         foreach (var link in incoming.Take(30)) { nodes[link.Id] = link.Title; edges.Add((link.Id,id)); }
         foreach (var link in MarkdownMkII.Storage.NoteDatabase.ExtractLinks(tab.Text).Take(30))
         {
-            var matches = await NoteArchive.Database.ResolveAsync(link.Target);
-            if (matches.Count != 1) continue;
-            nodes[matches[0].Id] = matches[0].Title; edges.Add((id,matches[0].Id));
+            var target = await ResolveLinkAsync(link.Target);
+            if (version != graphRefreshVersion) return;
+            if (target is not { } note) continue;
+            nodes[note.Id] = note.Title; edges.Add((id,note.Id));
         }
-        if (version != graphRefreshVersion || !ReferenceEquals(tab,ViewModel.CurrentNote)) return;
+        if (!ReferenceEquals(tab,ViewModel.CurrentNote)) return;
         GraphList.ItemsSource = nodes.Select(n => new BacklinkRow(n.Key,1,n.Value)).ToArray();
         GraphHost.Content = NoteGraphView.Render(nodes,edges,target => _ = ViewModel.OpenNoteAsync(target));
     }
@@ -275,8 +305,11 @@ public sealed partial class EditorPage
         if (!IsLoaded || NoteSecurity.Blocking || ViewModel.CurrentNote is null) return;
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (!IsLoaded || NoteSecurity.Blocking) return;
-            if (BacklinksList.ActualHeight > 0 && BacklinksList.Visibility == Visibility.Visible) _ = RefreshBacklinksAsync();
+            if (!IsLoaded || NoteSecurity.Blocking || ViewModel.CurrentNote is not { } tab) return;
+            // Saving the open note changes neither other notes' links to it nor where its own links lead.
+            var ownSave = e.Kind == ArchiveChangeKind.Content && e.Ids.Count == 1 && e.Ids[0] == tab.NoteId;
+            if (!ownSave) resolvedLinks.Clear();
+            if (!ownSave && BacklinksList.ActualHeight > 0 && BacklinksList.Visibility == Visibility.Visible) _ = RefreshBacklinksAsync();
             if (OutgoingList.ActualHeight > 0 && OutgoingList.Visibility == Visibility.Visible) _ = RefreshOutgoingAsync();
             if (GraphHost.ActualHeight > 0 && GraphHost.Visibility == Visibility.Visible) _ = RefreshGraphAsync();
         });
@@ -289,10 +322,12 @@ public sealed partial class EditorPage
         var rows = new List<BacklinkRow>();
         foreach (var link in MarkdownMkII.Storage.NoteDatabase.ExtractLinks(tab.Text).Take(100))
         {
-            var matches = await NoteArchive.Database.ResolveAsync(link.Target);
-            if (matches.Count == 1) rows.Add(new(matches[0].Id,1,matches[0].Title));
+            var target = await ResolveLinkAsync(link.Target);
+            // A newer refresh has started: stop querying for this one.
+            if (version != outgoingRefreshVersion) return;
+            if (target is { } note) rows.Add(new(note.Id,1,note.Title));
         }
-        if (version == outgoingRefreshVersion && ReferenceEquals(tab,ViewModel.CurrentNote)) OutgoingList.ItemsSource = rows;
+        if (ReferenceEquals(tab,ViewModel.CurrentNote)) OutgoingList.ItemsSource = rows;
     }
     private async Task RefreshBacklinksAsync()
     {

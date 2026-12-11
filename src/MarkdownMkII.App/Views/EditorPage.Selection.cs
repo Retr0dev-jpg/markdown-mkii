@@ -88,6 +88,7 @@ public sealed partial class EditorPage
         ClearFrameWork();
         selectionStatsTimer?.Stop(); selectionStatsRequest?.Cancel();
         statisticsSelection = null; currentHeadingLine = -1;
+        resolvedLinks.Clear();
         shownCaret = (-1, -1); statisticsShownFor = null;
     }
 }

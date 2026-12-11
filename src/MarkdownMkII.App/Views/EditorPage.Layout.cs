@@ -44,7 +44,10 @@ public sealed partial class EditorPage
             ? new GridLength(editor.OutlinePaneWidth)
             : new GridLength(0);
         PreviewSplitter.Visibility = showOutline ? Visibility.Visible : Visibility.Collapsed;
+        var outlineShown = OutlinePanel.Visibility == Visibility.Visible;
         OutlinePanel.Visibility = showOutline ? Visibility.Visible : Visibility.Collapsed;
+        // A note load refreshes the link panels itself once its view is set.
+        if (showOutline && !outlineShown && !isApplyingText) RefreshLinkPanels();
         MinimapColumn.Width = editor.ShowMinimap && !focus ? new GridLength(76) : new GridLength(0);
         MinimapPanel.Visibility = editor.ShowMinimap && !focus ? Visibility.Visible : Visibility.Collapsed;
         DispatcherQueue.TryEnqueue(RebuildMinimap);
