@@ -620,8 +620,7 @@ public static partial class MarkdownEditing
 
         if (TryListPrefix(line, out var indent, out var marker, out var rest, out _))
         {
-            if (marker.StartsWith("- [", StringComparison.Ordinal) ||
-                marker.StartsWith("* [", StringComparison.Ordinal))
+            if (marker.Contains('[', StringComparison.Ordinal))
             {
                 return line;
             }
@@ -678,8 +677,7 @@ public static partial class MarkdownEditing
             return line;
         }
 
-        if (marker.StartsWith("- [", StringComparison.Ordinal) ||
-            marker.StartsWith("* [", StringComparison.Ordinal))
+        if (marker.Contains('[', StringComparison.Ordinal))
         {
             return indent + rest;
         }

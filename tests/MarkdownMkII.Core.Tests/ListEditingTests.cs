@@ -99,6 +99,14 @@ public class ListEditingTests
         Assert.Equal("- a\n* b\n- c\n", MarkdownEditing.CycleBulletMarker("- a\n- b\n- c\n", 4, 3)!.Value.Text);
     }
 
+    [Fact]
+    public void Task_Commands_Recognise_Plus_Tasks()
+    {
+        Assert.Equal("+ [x] done\n- [ ] b\n", MarkdownEditing.LinesToTaskList("+ [x] done\n- b\n", 0, 14)!.Value.Text);
+        Assert.Null(MarkdownEditing.LinesToTaskList("+ [x] done\n", 0, 0));
+        Assert.Equal("done\nopen\n", MarkdownEditing.TaskListToLines("+ [x] done\n+ [ ] open\n", 0, 20)!.Value.Text);
+    }
+
     private static string Sorted(string text, int caret) => MarkdownEditing.SortListItems(text, caret, 0)!.Value.Text;
 
     private static int Lists(string markdown)
