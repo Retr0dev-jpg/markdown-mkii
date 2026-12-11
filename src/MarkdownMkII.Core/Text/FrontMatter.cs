@@ -185,26 +185,93 @@ public static class FrontMatter
     {
         var first = entry.Lines[0];
         var value = first[(KeyColon(first) + 1)..].Trim();
-        if (value.StartsWith('#')) value = string.Empty;
-        var rest = entry.Lines.Skip(1).Where(line => !line.TrimStart().StartsWith('#')).ToList();
+        var rest = entry.Lines.Skip(1).ToList();
         if (value.Length > 0 && value[0] is '|' or '>')
         {
-            var parts = rest.Select(line => line.Trim());
+            // Every indented line of a block scalar is content, even one starting with '#'.
+            var parts = rest.Where(line => !line.StartsWith('#')).Select(line => line.Trim());
             return value[0] == '|' ? string.Join("\n", parts).Trim('\n') : string.Join(" ", parts.Where(p => p.Length > 0));
         }
 
-        var items = rest.Where(line => line.TrimStart().StartsWith("- ", StringComparison.Ordinal)).ToList();
-        if (value.Length == 0 && items.Count > 0)
+        if (value.Length > 0 && value[0] is '"' or '\'' && ClosingQuote(value, 0) < 0)
         {
-            return "[" + string.Join(", ", items.Select(line => FormatListItem(Unquote(line.TrimStart()[2..].Trim())))) + "]";
+            return Unquote(StripComment(string.Join(" ", new[] { value }.Concat(rest.Select(line => line.Trim())).Where(p => p.Length > 0))));
         }
 
-        if (value.Length > 0 && rest.Count > 0 && value[0] is not ('[' or '{'))
+        value = StripComment(value);
+        var lines = rest.Where(line => !line.TrimStart().StartsWith('#')).Select(line => StripComment(line.Trim())).ToList();
+        var items = lines.Where(line => line.StartsWith("- ", StringComparison.Ordinal)).ToList();
+        if (value.Length == 0 && items.Count > 0)
         {
-            value = string.Join(" ", new[] { value }.Concat(rest.Select(line => line.Trim())).Where(p => p.Length > 0));
+            return "[" + string.Join(", ", items.Select(line => FormatListItem(Unquote(line[2..].Trim())))) + "]";
+        }
+
+        if (value.Length > 0 && lines.Count > 0)
+        {
+            value = string.Join(" ", new[] { value }.Concat(lines).Where(p => p.Length > 0));
         }
 
         return Unquote(value);
+    }
+
+    /// <summary>Drops a trailing comment: a '#' that starts the value or follows whitespace, outside quotes.</summary>
+    private static string StripComment(string value)
+    {
+        var flow = value.Length > 0 && value[0] is '[' or '{';
+        var itemStart = true;
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+            if (c is '"' or '\'' && itemStart)
+            {
+                var end = ClosingQuote(value, i);
+                if (end < 0)
+                {
+                    return value;
+                }
+
+                i = end;
+                itemStart = false;
+                continue;
+            }
+
+            if (c == '#' && (i == 0 || value[i - 1] is ' ' or '\t'))
+            {
+                return value[..i].TrimEnd();
+            }
+
+            // Quotes open a scalar only at the start of the value or of a flow list item.
+            if (c is not (' ' or '\t'))
+            {
+                itemStart = flow && c is '[' or '{' or ',';
+            }
+        }
+
+        return value;
+    }
+
+    private static int ClosingQuote(string value, int start)
+    {
+        var quote = value[start];
+        for (var i = start + 1; i < value.Length; i++)
+        {
+            if (quote == '"' && value[i] == '\\')
+            {
+                i++;
+            }
+            else if (value[i] == quote)
+            {
+                if (quote == '\'' && i + 1 < value.Length && value[i + 1] == '\'')
+                {
+                    i++;
+                    continue;
+                }
+
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     private static bool KeyEquals(string? a, string b) => a is not null && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);

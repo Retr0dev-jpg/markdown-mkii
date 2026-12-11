@@ -88,4 +88,28 @@ public class FrontMatterTests
         FrontMatter.TrySplit(next, out var fields, out _);
         Assert.Equal("Ratio: 3 #1", fields["title"]);
     }
+
+    [Fact]
+    public void Block_Scalars_Keep_Hash_Lines_And_Other_Values_Drop_Comments()
+    {
+        Assert.True(FrontMatter.TryParse(
+            "notes: |\n  # Heading\n  text\n# margin comment\ntitle: Hello # note\ntags: [a, b] # todo\nquoted: \"a # b\" # c\nitems:\n  - x # first\n  - y\nempty: # nothing\nlink: https://x.com/#top\n",
+            out var fields));
+        Assert.Equal("# Heading\ntext", fields["notes"]);
+        Assert.Equal("Hello", fields["title"]);
+        Assert.Equal(["a", "b"], FrontMatter.List(fields, "tags"));
+        Assert.Equal("a # b", fields["quoted"]);
+        Assert.Equal(["x", "y"], FrontMatter.List(fields, "items"));
+        Assert.Equal(string.Empty, fields["empty"]);
+        Assert.Equal("https://x.com/#top", fields["link"]);
+    }
+
+    [Fact]
+    public void Flow_Lists_And_Quoted_Values_May_Span_Lines()
+    {
+        Assert.True(FrontMatter.TryParse("tags: [a,\n  b]\ntitle: \"Hello\n  # world\"\nnext: x\n", out var fields));
+        Assert.Equal(["a", "b"], FrontMatter.List(fields, "tags"));
+        Assert.Equal("Hello # world", fields["title"]);
+        Assert.Equal("x", fields["next"]);
+    }
 }
