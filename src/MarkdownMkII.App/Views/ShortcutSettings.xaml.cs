@@ -1,4 +1,5 @@
 ﻿using MarkdownMkII.Core.Editor;
+using MarkdownMkII.Core.Models;
 using MarkdownMkII.Services;
 using MarkdownMkII.Services.Localization;
 using MarkdownMkII.ViewModels;
@@ -14,7 +15,18 @@ public sealed partial class ShortcutSettings : UserControl
     public ShortcutSettings()
     {
         InitializeComponent();
-        Loaded += (_, _) => Refresh();
+        Loaded += (_, _) =>
+        {
+            SettingsService.Instance.Changed += OnSettingsChanged;
+            Refresh();
+        };
+        Unloaded += (_, _) => SettingsService.Instance.Changed -= OnSettingsChanged;
+    }
+
+    // The settings page is cached, so a reset or a restore changes shortcuts while this list stays loaded.
+    private void OnSettingsChanged(object? sender, SettingsChangedEventArgs e)
+    {
+        if (e.Includes(SettingsArea.Commands)) DispatcherQueue.TryEnqueue(Refresh);
     }
 
     private void Refresh()

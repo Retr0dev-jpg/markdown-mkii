@@ -14,19 +14,40 @@ public sealed partial class SettingsPage : Page
         InitializeComponent();
         CategoryNavigation.SelectedItem = CategoryNavigation.MenuItems[0];
         foreach (var (tag, display) in ViewModel.Languages)
-        {
             LanguageBox.Items.Add(new ComboBoxItem { Content = display, Tag = tag });
-            if (string.Equals(tag, ViewModel.Language, StringComparison.OrdinalIgnoreCase))
+        SelectLanguage();
+        ViewModel.PropertyChanged += OnViewModelChanged;
+    }
+
+    private bool syncingLanguage;
+
+    // The page is cached: a restored backup can change the language while it stays open.
+    private void OnViewModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(SettingsViewModel.Language)) return;
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            syncingLanguage = true;
+            try { SelectLanguage(); }
+            finally { syncingLanguage = false; }
+        });
+    }
+
+    private void SelectLanguage()
+    {
+        for (var i = 0; i < LanguageBox.Items.Count; i++)
+        {
+            if (LanguageBox.Items[i] is ComboBoxItem { Tag: string tag } && string.Equals(tag, ViewModel.Language, StringComparison.OrdinalIgnoreCase))
             {
-                LanguageBox.SelectedIndex = LanguageBox.Items.Count - 1;
+                LanguageBox.SelectedIndex = i;
+                return;
             }
         }
 
-        if (LanguageBox.SelectedIndex < 0 && LanguageBox.Items.Count > 0)
+        if (LanguageBox.Items.Count > 0)
         {
             LanguageBox.SelectedIndex = 0;
         }
-
     }
 
     private void OnCategorySelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
@@ -41,7 +62,7 @@ public sealed partial class SettingsPage : Page
 
     private void OnLanguageChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (LanguageBox.SelectedItem is ComboBoxItem { Tag: string tag })
+        if (!syncingLanguage && LanguageBox.SelectedItem is ComboBoxItem { Tag: string tag })
         {
             ViewModel.Language = tag;
         }
