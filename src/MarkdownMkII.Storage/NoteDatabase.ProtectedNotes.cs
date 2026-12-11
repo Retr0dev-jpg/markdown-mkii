@@ -195,16 +195,10 @@ public sealed partial class NoteDatabase
         return text;
     }
 
+    // A removed plaintext copy stays in free pages until the cleanup runs.
     private static void RemoveUnusedPublicAssets(SqliteConnection db, IEnumerable<string> candidates)
     {
-        var unused = candidates.ToHashSet(StringComparer.Ordinal);
-        using (var cmd = Command(db, "SELECT Markdown FROM Notes WHERE Protected=0 UNION ALL SELECT r.Markdown FROM Revisions r JOIN Notes n ON n.Id=r.NoteId WHERE n.Protected=0"))
-        using (var r = cmd.ExecuteReader())
-            while (r.Read() && unused.Count > 0) unused.ExceptWith(AttachmentIds(r.GetString(0)));
-        var removed = 0;
-        foreach (var id in unused)
-            removed += Execute(db, "DELETE FROM Attachments WHERE Id=$id AND OwnerId IS NULL", ("$id", id));
-        if (removed > 0) Execute(db, "UPDATE Protection SET Maintenance=1 WHERE Id=1");
+        if (RemoveOrphanedAttachments(db, candidates) > 0) Execute(db, "UPDATE Protection SET Maintenance=1 WHERE Id=1");
     }
 
     private string AddProtectedAttachment(SqliteConnection db, string noteId, string name, byte[] bytes) => WithNoteKey(db, noteId, key =>

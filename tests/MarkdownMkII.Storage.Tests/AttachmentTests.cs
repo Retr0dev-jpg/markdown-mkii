@@ -163,6 +163,43 @@ public sealed class AttachmentTests : IDisposable
     }
 
     [Fact]
+    public async Task ProtectingANoteKeepsThePublicCopiesOtherNotesStillLink()
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync("test passphrase for notes");
+        var own = await AddAsync(db, 8);
+        var shared = await AddAsync(db, 9);
+        var spelled = await AddAsync(db, 10);
+        var secret = await db.CreateAsync("Secret", Image(own) + Image(shared) + Image(spelled));
+        await db.CreateAsync("Other", Image(shared));
+        // A numeric character reference spells the id without containing it.
+        await db.CreateAsync("Escaped", Image("&#" + (int)spelled[0] + ";" + spelled[1..]));
+
+        await db.ProtectAsync(secret.Summary.Id);
+
+        Assert.False(await Exists(db, own));
+        Assert.True(await Exists(db, shared));
+        Assert.True(await Exists(db, spelled));
+    }
+
+    [Fact]
+    public async Task APublicAttachmentLinkedFromAProtectedNoteMovesIntoItsScope()
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync("test passphrase for notes");
+        var asset = await AddAsync(db, 11);
+        var note = await db.CreateProtectedAsync("Secret", "body");
+        Assert.False((await db.ProtectionSettingsAsync()).MaintenancePending);
+
+        var saved = await db.SaveAsync(note.Summary.Id, Image(asset), note.Version);
+
+        Assert.DoesNotContain(asset, saved.Markdown);
+        Assert.False(await Exists(db, asset));
+        // The plaintext copy left the table, not yet the free pages.
+        Assert.True((await db.ProtectionSettingsAsync()).MaintenancePending);
+    }
+
+    [Fact]
     public async Task AnImageLeavesTheArchiveWhenItsLastRevisionIsPruned()
     {
         var db = Database;

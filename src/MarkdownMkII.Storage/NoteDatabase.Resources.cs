@@ -147,8 +147,10 @@ public sealed partial class NoteDatabase
 
     // Public attachments have no owner row to cascade from. A candidate goes once no unprotected note
     // or revision links it; attachments never linked yet (just added by the editor) are not candidates.
-    private static void RemoveOrphanedAttachments(SqliteConnection db, IEnumerable<string> candidates)
+    // Returns how many were removed.
+    private static int RemoveOrphanedAttachments(SqliteConnection db, IEnumerable<string> candidates)
     {
+        var removed = 0;
         foreach (var id in candidates.Distinct(StringComparer.Ordinal))
         {
             var used = false;
@@ -157,8 +159,9 @@ public sealed partial class NoteDatabase
             using (var cmd = Command(db, "SELECT Markdown FROM Notes WHERE Protected=0 AND (instr(Markdown,$id)>0 OR instr(Markdown,'&#')>0) UNION ALL SELECT r.Markdown FROM Revisions r JOIN Notes n ON n.Id=r.NoteId WHERE n.Protected=0 AND (instr(r.Markdown,$id)>0 OR instr(r.Markdown,'&#')>0)", ("$id", id)))
             using (var r = cmd.ExecuteReader())
                 while (!used && r.Read()) used = AttachmentIds(r.GetString(0)).Contains(id);
-            if (!used) Execute(db, "DELETE FROM Attachments WHERE Id=$id AND OwnerId IS NULL", ("$id", id));
+            if (!used) removed += Execute(db, "DELETE FROM Attachments WHERE Id=$id AND OwnerId IS NULL", ("$id", id));
         }
+        return removed;
     }
 
     public Task CopyAttachmentAsync(string id, Stream destination, CancellationToken token = default, string? noteId = null) => Read(db =>
