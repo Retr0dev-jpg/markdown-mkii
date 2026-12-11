@@ -1,5 +1,6 @@
 ﻿using System.Text;
 using System.Text.RegularExpressions;
+using Markdig.Helpers;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 
@@ -24,6 +25,21 @@ public static class WikiLinks
 
     public static IReadOnlyList<WikiLinkHit> Find(MarkdownDocument document)
         => Links(document).Select(link => new WikiLinkHit(link.Span.Start, link.Span.Length, link.Target, link.Text, link.Heading, link.IsEmbed)).ToList();
+
+    /// <summary>
+    /// The URL fragment for a wikilink heading: the id Markdig gives that heading (GitHub style), so links also work in
+    /// exported HTML; a <c>^block</c> reference, or a heading with no letters or digits, stays as written.
+    /// </summary>
+    internal static string HeadingFragment(string heading)
+    {
+        if (heading.StartsWith('^'))
+        {
+            return heading;
+        }
+
+        var slug = LinkHelper.UrilizeAsGfm(heading.Trim());
+        return slug.Length > 0 ? slug : heading;
+    }
 
     private static IReadOnlyList<WikiLinkInline> Links(string text)
         // Most text has no wikilink, and parsing it would only cost time.

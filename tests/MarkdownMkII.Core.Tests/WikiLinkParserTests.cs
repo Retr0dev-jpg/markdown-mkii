@@ -127,4 +127,38 @@ public class WikiLinkParserTests
         Assert.DoesNotContain("<img", manual);
         Assert.Contains("<a href=\"manual.pdf\">manual.pdf</a>", manual);
     }
+
+    [Theory]
+    [InlineData("[[Note#Next Steps]]", "Note.md#next-steps")]
+    [InlineData("[[#Getting Started]]", "#getting-started")]
+    [InlineData("![[Note#C#]]", "Note.md#c")]
+    [InlineData("[[Note#^block-1]]", "Note.md#^block-1")]
+    [InlineData("[[#🎉]]", "#🎉")]
+    public void HeadingFragmentsAreTheHeadingIds(string markdown, string url)
+        => Assert.Equal(url, SingleLink(markdown).Url);
+
+    [Fact]
+    public void ExportedHeadingLinkMatchesTheHeadingId()
+    {
+        var html = DocumentParser.ToHtml("See [[#Getting Started]].\n\n## Getting Started\n");
+        Assert.Contains("href=\"#getting-started\"", html);
+        Assert.Contains("id=\"getting-started\"", html);
+    }
+
+    [Fact]
+    public void EmbeddedSectionKeepsTheWrittenHeading()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "mkii-embed-heading-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "other.md"), "# C#\nSharp\n\n# C\nPlain\n");
+            var preview = PreviewBuilder.Build("![[other#C#]]", Path.Combine(folder, "doc.md"), [folder]);
+            var embed = Assert.IsType<WikiEmbedInline>(Assert.Single(Assert.IsType<ParagraphBlockIr>(Assert.Single(preview.Blocks)).Inlines));
+            Assert.False(embed.Missing);
+            Assert.Equal("C#", embed.Heading);
+            Assert.Contains(embed.Children.OfType<ParagraphBlockIr>().SelectMany(block => block.Inlines), inline => inline is TextInline { Text: "Sharp" });
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
 }

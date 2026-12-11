@@ -127,7 +127,7 @@ public class PipelineTests
     {
         var parsed = DocumentParser.Parse("See [[notes#Hello]] and ![[notes]].", "/tmp/vault/doc.md");
         var paragraph = Assert.IsType<ParagraphBlockIr>(parsed.Preview.Blocks[0]);
-        Assert.Contains(paragraph.Inlines, inline => inline is LinkInline link && link.Url.Contains("#Hello", StringComparison.Ordinal));
+        Assert.Contains(paragraph.Inlines, inline => inline is LinkInline link && link.Url.EndsWith("notes.md#hello", StringComparison.Ordinal));
         Assert.Contains(paragraph.Inlines, inline => inline is WikiEmbedInline { Target: "notes", Missing: true });
     }
 

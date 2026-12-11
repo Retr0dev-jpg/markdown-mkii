@@ -147,7 +147,7 @@ public sealed class WikiLinkInlineParser : InlineParser
         var media = target.Length > 0 && WikiIndex.IsMediaTarget(target);
         if (target.Length == 0)
         {
-            relative = "#" + heading;
+            relative = "#" + WikiLinks.HeadingFragment(heading!);
         }
         else
         {
@@ -156,7 +156,7 @@ public sealed class WikiLinkInlineParser : InlineParser
                 : target.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? target : target + ".md";
             if (!media && heading is not null)
             {
-                relative += "#" + heading;
+                relative += "#" + WikiLinks.HeadingFragment(heading);
             }
         }
 

@@ -187,7 +187,7 @@ public partial class FoldGitSnippetTests
             Assert.Equal(note, WikiIndex.Resolve(string.Empty, note, [dir]));
             var parsed = DocumentParser.Parse(File.ReadAllText(note), note, vaultFolders: [dir]);
             Assert.Contains(parsed.Preview.Blocks.OfType<ParagraphBlockIr>(), block =>
-                block.Inlines.OfType<LinkInline>().Any(link => (link.Url ?? string.Empty).Contains("#Local", StringComparison.Ordinal)));
+                block.Inlines.OfType<LinkInline>().Any(link => (link.Url ?? string.Empty).Contains("#local", StringComparison.Ordinal)));
 
             Assert.Contains("2026-W37", MarkdownTemplates.Expand("{{week}} {{month}}", "T", new DateTimeOffset(2026, 9, 10, 12, 0, 0, TimeSpan.Zero)), StringComparison.Ordinal);
             Assert.Contains("2026-09", MarkdownTemplates.Expand("{{week}} {{month}}", "T", new DateTimeOffset(2026, 9, 10, 12, 0, 0, TimeSpan.Zero)), StringComparison.Ordinal);
