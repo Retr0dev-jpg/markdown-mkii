@@ -54,6 +54,17 @@ public class MarkdownSpanClassifierTests
     }
 
     [Fact]
+    public void Links_In_Front_Matter_Are_Highlighted_Over_It()
+    {
+        const string markdown = "---\nup: \"[[Plan]]\"\nsource: \"[spec](spec.md)\"\n---\n# Notes\n";
+        var spans = MarkdownSpanClassifier.Classify(markdown).ToList();
+
+        Assert.Equal([(markdown.IndexOf("[[", StringComparison.Ordinal), 8)], Ranges(markdown, MarkdownSpanKind.WikiLink));
+        Assert.Equal([(markdown.IndexOf("[spec]", StringComparison.Ordinal), 15)], Ranges(markdown, MarkdownSpanKind.Link));
+        Assert.True(spans.FindIndex(span => span.Kind == MarkdownSpanKind.FrontMatter) < spans.FindIndex(span => span.Kind == MarkdownSpanKind.WikiLink));
+    }
+
+    [Fact]
     public void Every_List_Item_Marker_Is_Highlighted()
     {
         Assert.Equal([(0, 1), (4, 1), (8, 1)], Ranges("- a\n- b\n- c", MarkdownSpanKind.ListMarker));

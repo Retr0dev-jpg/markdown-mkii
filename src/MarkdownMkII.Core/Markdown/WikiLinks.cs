@@ -1,4 +1,5 @@
 ﻿using System.Text;
+using Markdig.Extensions.Yaml;
 using Markdig.Helpers;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
@@ -22,10 +23,44 @@ public readonly record struct WikiLinkHit(
 public static class WikiLinks
 {
     public static IEnumerable<WikiLinkHit> Find(string text)
-        => Links(text).Select(link => new WikiLinkHit(link.Span.Start, link.Span.Length, link.Target, link.Text, link.Heading, link.IsEmbed));
+        => Links(text).Select(Hit);
 
     public static IReadOnlyList<WikiLinkHit> Find(MarkdownDocument document)
-        => Links(document).Select(link => new WikiLinkHit(link.Span.Start, link.Span.Length, link.Target, link.Text, link.Heading, link.IsEmbed)).ToList();
+        => Links(document).Select(Hit).ToList();
+
+    private static WikiLinkHit Hit(WikiLinkInline link)
+        => new(link.Span.Start, link.Span.Length, link.Target, link.Text, link.Heading, link.IsEmbed);
+
+    /// <summary>
+    /// Links in YAML front matter (<c>up: "[[Plan]]"</c>), which the parser keeps as data: each line is read as Markdown
+    /// on its own, without its indentation, with spans in the note. Navigation and highlighting use them; conversions,
+    /// embeds and the preview leave front matter alone.
+    /// </summary>
+    internal static IEnumerable<LinkInline> FrontMatterLinks(MarkdownDocument document)
+    {
+        if (document.Count == 0 || document[0] is not YamlFrontMatterBlock yaml)
+        {
+            yield break;
+        }
+
+        for (var i = 0; i < yaml.Lines.Count; i++)
+        {
+            var slice = yaml.Lines.Lines[i].Slice;
+            var line = slice.ToString();
+            var content = line.TrimStart();
+            if (!content.Contains('['))
+            {
+                continue;
+            }
+
+            var offset = slice.Start + line.Length - content.Length;
+            foreach (var link in Markdig.Markdown.Parse(content, PipelineFactory.Preview).Descendants<LinkInline>())
+            {
+                link.Span = new SourceSpan(link.Span.Start + offset, link.Span.End + offset);
+                yield return link;
+            }
+        }
+    }
 
     /// <summary>
     /// The URL fragment for a wikilink heading: the id Markdig gives that heading (GitHub style), so links also work in
@@ -220,26 +255,37 @@ public static class WikiLinks
                fileName.EndsWith(noteTarget + ".md", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>The wikilink under the caret, in the body or in the front matter.</summary>
     public static WikiLinkHit? AtCaret(string text, int caret)
     {
-        foreach (var hit in Find(text))
+        if (string.IsNullOrEmpty(text) || !text.Contains("[[", StringComparison.Ordinal))
         {
-            if (caret >= hit.Start && caret <= hit.Start + hit.Length)
+            return null;
+        }
+
+        var document = Markdig.Markdown.Parse(text, PipelineFactory.Preview);
+        foreach (var link in Links(document).Concat(FrontMatterLinks(document).OfType<WikiLinkInline>()))
+        {
+            if (caret >= link.Span.Start && caret <= link.Span.Start + link.Span.Length)
             {
-                return hit;
+                return Hit(link);
             }
         }
 
         return null;
     }
 
-    /// <summary>The innermost Markdown link or image under the caret; its URL is unescaped and without angle brackets.</summary>
+    /// <summary>
+    /// The innermost Markdown link or image under the caret, in the body or in the front matter; its URL is unescaped
+    /// and without angle brackets.
+    /// </summary>
     public static (int Start, int Length, string Url)? MarkdownLinkAt(string text, int caret)
     {
         text ??= string.Empty;
         caret = Math.Clamp(caret, 0, text.Length);
         LinkInline? best = null;
-        foreach (var link in Markdig.Markdown.Parse(text, PipelineFactory.Preview).Descendants<LinkInline>())
+        var document = Markdig.Markdown.Parse(text, PipelineFactory.Preview);
+        foreach (var link in document.Descendants<LinkInline>().Concat(FrontMatterLinks(document)))
         {
             if (link is not WikiLinkInline && !link.IsAutoLink && !string.IsNullOrEmpty(link.Url) &&
                 caret >= link.Span.Start && caret <= link.Span.End + 1 &&

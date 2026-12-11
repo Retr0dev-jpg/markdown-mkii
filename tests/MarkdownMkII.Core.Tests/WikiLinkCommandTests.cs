@@ -137,4 +137,23 @@ public class WikiLinkCommandTests
     [Fact]
     public void MarkdownLinkInCodeIsNotFollowed()
         => Assert.Null(WikiLinks.MarkdownLinkAt("Use `[x](a.md)` here", 8));
+
+    // The front matter commands write and quote such values, so F12 follows them; conversions leave front matter alone.
+    [Fact]
+    public void LinksInFrontMatterCanBeFollowed()
+    {
+        const string text = "---\nup: \"[[Project Plan]]\"\nsource: \"[spec](docs/spec.md)\"\nrelated:\n    - \"[[Other#Part|o]]\"\n---\n# Notes\n";
+
+        var up = WikiLinks.AtCaret(text, text.IndexOf("Project", StringComparison.Ordinal));
+        Assert.Equal(("Project Plan", text.IndexOf("[[Project", StringComparison.Ordinal), "[[Project Plan]]".Length), (up?.Target, up?.Start, up?.Length));
+        var related = WikiLinks.AtCaret(text, text.IndexOf("Other", StringComparison.Ordinal));
+        Assert.Equal(("Other", "Part"), (related?.Target, related?.Heading));
+        Assert.Null(WikiLinks.AtCaret(text, text.IndexOf("up:", StringComparison.Ordinal)));
+
+        var source = WikiLinks.MarkdownLinkAt(text, text.IndexOf("spec]", StringComparison.Ordinal));
+        Assert.Equal(("docs/spec.md", text.IndexOf("[spec]", StringComparison.Ordinal)), (source?.Url, source?.Start));
+
+        Assert.Empty(WikiLinks.Find(text));
+        Assert.Equal(text, WikiLinks.ToMarkdownLinks(text));
+    }
 }
