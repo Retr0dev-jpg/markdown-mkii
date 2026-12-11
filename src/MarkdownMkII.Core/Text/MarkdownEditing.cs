@@ -1309,4 +1309,34 @@ public static partial class MarkdownEditing
 
     private static EditResult Replace(string text, int start, int length, string replacement, int newStart, int newLength)
         => new(text[..start] + replacement + text[(start + length)..], newStart, newLength);
+
+    /// <summary>
+    /// Replaces lines <paramref name="first"/> to <paramref name="last"/> with <paramref name="lines"/> and returns
+    /// the new text and the range of the new lines. Everything outside the range keeps its line endings; inside it,
+    /// each position keeps its original ending and added lines take the first one.
+    /// </summary>
+    private static (string Text, int Start, int Length) SpliceLines(string text, LineMap map, int first, int last, IReadOnlyList<string> lines)
+    {
+        string Ending(int line) => text.Substring(map.OffsetOfLine(line) + map.LineText(line).Length,
+            map.LineSpan(line).Length - map.LineText(line).Length);
+
+        var start = map.OffsetOfLine(first);
+        var end = map.OffsetOfLine(last) + map.LineText(last).Length;
+        var fallback = Ending(first) is { Length: > 0 } ending ? ending : PreferredNewline(text);
+        var builder = new System.Text.StringBuilder(text.Length + 16);
+        builder.Append(text, 0, start);
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (i > 0)
+            {
+                builder.Append(first + i - 1 < last ? Ending(first + i - 1) : fallback);
+            }
+
+            builder.Append(lines[i]);
+        }
+
+        var length = builder.Length - start;
+        builder.Append(text, end, text.Length - end);
+        return (builder.ToString(), start, length);
+    }
 }

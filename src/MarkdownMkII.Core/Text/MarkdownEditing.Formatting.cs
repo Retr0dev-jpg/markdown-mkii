@@ -272,54 +272,35 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         width = width <= 0 ? 80 : width;
         (start, length) = Clamp(text, start, length);
+        if (text.Length == 0)
+        {
+            return new EditResult(text, start, length);
+        }
+
+        // Only a top-level paragraph is rewrapped: the parser keeps lists, quotes, headings, tables, code,
+        // HTML and front matter out of it, also when they follow a paragraph line without a blank line.
         var map = new LineMap(text);
-        if (map.LineCount == 0 || text.Length == 0)
+        var line = map.LineOfOffset(start);
+        var paragraph = Markdig.Markdown.Parse(text, PipelineFactory.Export).OfType<ParagraphBlock>()
+            .FirstOrDefault(block => map.LineOfOffset(block.Span.Start) <= line && line <= map.LineOfOffset(block.Span.End));
+        if (paragraph is null)
         {
             return new EditResult(text, start, length);
         }
 
-        var line = map.LineOfOffset(Math.Clamp(start, 0, text.Length));
-        var protectedLines = ProtectedLines(text, map);
-        if (protectedLines[line])
-        {
-            return new EditResult(text, start, length);
-        }
-
-        var first = line;
-        while (first > 0 && !protectedLines[first - 1] && map.LineText(first - 1).Trim().Length > 0)
-        {
-            first--;
-        }
-
-        var last = line;
-        while (last + 1 < map.LineCount && !protectedLines[last + 1] && map.LineText(last + 1).Trim().Length > 0)
-        {
-            last++;
-        }
-
+        var first = map.LineOfOffset(paragraph.Span.Start);
+        var last = map.LineOfOffset(paragraph.Span.End);
         var firstText = map.LineText(first);
-        var trimmed = firstText.TrimStart();
-        if (trimmed.StartsWith('#') ||
-            trimmed.StartsWith("```", StringComparison.Ordinal) ||
-            trimmed.StartsWith("~~~", StringComparison.Ordinal) ||
-            trimmed.StartsWith('|') ||
-            IsListLine(firstText, ordered: false) ||
-            IsListLine(firstText, ordered: true))
+        var indent = firstText[..(firstText.Length - firstText.TrimStart().Length)];
+        var words = string.Join(' ', Lines(map).Skip(first).Take(last - first + 1).Select(item => item.Trim()));
+        var wrapped = WrapWords(words, Math.Max(1, width - indent.Length)).Select(item => indent + item).ToList();
+        if (wrapped.Count == 0)
         {
             return new EditResult(text, start, length);
         }
 
-        var lines = Lines(map);
-        var paragraph = string.Join(' ', lines.Skip(first).Take(last - first + 1).Select(item => item.Trim()).Where(item => item.Length > 0));
-        if (paragraph.Length == 0)
-        {
-            return new EditResult(text, start, length);
-        }
-
-        var wrapped = WrapWords(paragraph, width);
-        var rebuilt = lines.Take(first).Concat(wrapped).Concat(lines.Skip(last + 1)).ToList();
-        var selectionLength = wrapped.Sum(item => item.Length) + Math.Max(0, wrapped.Count - 1);
-        return RebuildLines(rebuilt, text, map.OffsetOfLine(first), selectionLength);
+        var (rebuilt, blockStart, blockLength) = SpliceLines(text, map, first, last, wrapped);
+        return new EditResult(rebuilt, blockStart, blockLength);
     }
 
     private static IReadOnlyList<string> WrapWords(string paragraph, int width)
@@ -335,7 +316,8 @@ public static partial class MarkdownEditing
                 continue;
             }
 
-            if (current.Length + 1 + word.Length <= width)
+            // At the start of a line these words would begin a list, quote, heading, fence or setext underline.
+            if (current.Length + 1 + word.Length <= width || StartsBlock(word))
             {
                 current.Append(' ').Append(word);
                 continue;
@@ -352,6 +334,27 @@ public static partial class MarkdownEditing
         }
 
         return lines;
+    }
+
+    private static bool StartsBlock(string word)
+    {
+        if (word is "+" || word[0] is '>' || word.StartsWith("```", StringComparison.Ordinal) || word.StartsWith("~~~", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (word.All(static c => c is '#') && word.Length <= 6 || word.All(static c => c is '=') || word.All(static c => c is '-') ||
+            word.All(static c => c is '*') || word.All(static c => c is '_'))
+        {
+            return true;
+        }
+
+        if (word.Length is >= 2 and <= 10 && word[^1] is '.' or ')' && word[..^1].All(char.IsAsciiDigit))
+        {
+            return true;
+        }
+
+        return word.Length > 1 && word[0] == '<' && (char.IsAsciiLetter(word[1]) || word[1] is '/' or '!' or '?');
     }
 
     public static EditResult ChangeCase(string text, int start, int length, bool upper)
