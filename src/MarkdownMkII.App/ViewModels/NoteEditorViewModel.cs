@@ -27,7 +27,6 @@ public partial class NoteEditorViewModel : ObservableObject
     public long Version { get; private set; }
     public MarkdownMkII.Storage.NoteSummary? Metadata { get; private set; }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CardTitle))]
     [NotifyPropertyChangedFor(nameof(Header))]
     [NotifyPropertyChangedFor(nameof(FileName))]
     public partial string Title { get; set; } = Strings.T("Untitled");
@@ -86,7 +85,6 @@ public partial class NoteEditorViewModel : ObservableObject
         Metadata = summary;
         Title = summary.Title;
         OnPropertyChanged(nameof(Metadata));
-        OnPropertyChanged(nameof(CardTags));
     }
     internal void CompleteArchiveSave(EditorSaveSnapshot snapshot, long version)
     {
@@ -104,16 +102,12 @@ public partial class NoteEditorViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Header))]
-    [NotifyPropertyChangedFor(nameof(CardTitle))]
     public partial bool IsDirty { get; set; }
 
     [ObservableProperty]
     public partial string Text { get; set; } = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CardTitle))]
-    [NotifyPropertyChangedFor(nameof(CardDescription))]
-    [NotifyPropertyChangedFor(nameof(CardTags))]
     [NotifyPropertyChangedFor(nameof(Preview))]
     [NotifyPropertyChangedFor(nameof(Outline))]
     public partial ParsedDocument? Parsed { get; set; }
@@ -194,7 +188,7 @@ public partial class NoteEditorViewModel : ObservableObject
     /// <summary>A file name whose stem is the title, for snippets that strip the extension: a title like "Release 1.2" has none.</summary>
     internal string SnippetFileName => FilePath is { } path ? Path.GetFileName(path) : Title + ".md";
 
-    public override string ToString() => CardTitle;
+    public override string ToString() => Title;
 
     public string Header
     {
@@ -202,40 +196,6 @@ public partial class NoteEditorViewModel : ObservableObject
         {
             var name = Title;
             return IsDirty ? name + " •" : name;
-        }
-    }
-
-    public string CardTitle
-    {
-        get
-        {
-            if (NoteId is not null) return Title;
-            var title = Parsed?.FrontMatter.GetValueOrDefault("title");
-            if (string.IsNullOrWhiteSpace(title)) title = Parsed?.Outline.FirstOrDefault()?.Title;
-            if (string.IsNullOrWhiteSpace(title)) title = Path.GetFileNameWithoutExtension(FileName);
-            return title + (IsDirty ? " •" : "");
-        }
-    }
-
-    public IReadOnlyList<string> CardTags => Metadata?.Tags.Take(2).ToArray() ?? Parsed?.Tags.Take(2).ToArray() ?? [];
-
-    public string CardDescription
-    {
-        get
-        {
-            if (Parsed?.FrontMatter.GetValueOrDefault("description") is { Length: > 0 } description)
-                return description;
-            // Work from the parsed snapshot, so typing does not scan the document on every key.
-            var snapshot = Parsed?.Text ?? string.Empty;
-            FrontMatter.TrySplit(snapshot, out _, out var body);
-            using var reader = new StringReader(body);
-            while (reader.ReadLine() is { } line)
-            {
-                var clean = line.Trim();
-                if (clean.Length == 0 || clean.StartsWith('#') || clean.StartsWith("```") || clean.StartsWith("---")) continue;
-                return clean.Length > 160 ? clean[..160] : clean;
-            }
-            return Strings.T("WorkspaceEmptyNote");
         }
     }
 

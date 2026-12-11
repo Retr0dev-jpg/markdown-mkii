@@ -1,5 +1,4 @@
 ﻿using CommunityToolkit.Mvvm.Input;
-using MarkdownMkII.Core.Text;
 using MarkdownMkII.Services.Localization;
 
 namespace MarkdownMkII.ViewModels;
@@ -214,7 +213,4 @@ public static class EditorPalette
         new("numberHeadings", Strings.T("CmdNumberHeadings.Label"), vm.NumberHeadingsCommand),
         new("bibliography", Strings.T("CmdBibliography.Label"), vm.InsertBibliographyCommand),
     ];
-
-    public static IReadOnlyList<PaletteCommand> Filter(EditorViewModel vm, string query)
-        => PaletteFilter.Apply(Commands(vm), command => string.Join(' ', command.Id, command.Label, command.Shortcut), query);
 }

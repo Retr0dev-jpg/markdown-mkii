@@ -276,7 +276,6 @@ public partial class EditorViewModel
 
     [RelayCommand]
     public Task OpenAsync() => ArchiveDialogs.ImportAsync();
-    public Task OpenOrCreateMarkdownAsync(string target) => OpenTargetAsync(target);
     [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public Task ExportMarkdownAsync() => CurrentNote?.NoteId is { } id ? ArchiveDialogs.ExportAsync([id]) : Task.CompletedTask;
     [RelayCommand(CanExecute = nameof(HasArchiveNote))]

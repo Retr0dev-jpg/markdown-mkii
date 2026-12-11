@@ -42,7 +42,7 @@ public sealed partial class EditorPage
             return;
         }
 
-        await OpenLinkedNoteAsync(() => ViewModel.OpenOrCreateMarkdownAsync(row.Path), row.Line);
+        await OpenLinkedNoteAsync(() => ViewModel.OpenTargetAsync(row.Path), row.Line);
     }
 
     private async void OnBacklinkClick(object sender, ItemClickEventArgs e)

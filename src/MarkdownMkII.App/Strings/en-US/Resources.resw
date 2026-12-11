@@ -906,7 +906,6 @@
   <data name="WorkspaceSaved" xml:space="preserve"><value>Saved</value></data>
   <data name="WorkspaceUnsaved" xml:space="preserve"><value>Unsaved</value></data>
   <data name="WorkspaceNew" xml:space="preserve"><value>New note</value></data>
-  <data name="WorkspaceEmptyNote" xml:space="preserve"><value>Start writing…</value></data>
   <data name="WorkspacePin" xml:space="preserve"><value>Pin note</value></data>
   <data name="WorkspaceUnpin" xml:space="preserve"><value>Unpin note</value></data>
   <data name="WorkspaceClose" xml:space="preserve"><value>Close note</value></data>

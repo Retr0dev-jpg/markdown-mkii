@@ -96,8 +96,8 @@ public sealed class NoteEditorViewModelTests
         note.SetTextFromEditor(note.Text + " edited", 30, 0);
         note.UpdateArchiveMetadata(summary with { Title = "Renamed", Favorite = true, Tags = ["work"] });
         Assert.Equal("stable-id", note.NoteId);
-        Assert.Equal("Renamed", note.CardTitle);
-        Assert.Equal("work", Assert.Single(note.CardTags));
+        Assert.Equal("Renamed", note.Title);
+        Assert.Equal("work", Assert.Single(note.Metadata!.Tags));
         Assert.True(note.IsDirty);
         Assert.Contains("edited", note.Text);
         note.Undo();
@@ -259,7 +259,7 @@ public sealed class NoteEditorViewModelTests
     }
 
     [Fact]
-    public void ParsedSnapshotNotifiesPreviewOutlineAndCardBindings()
+    public void ParsedSnapshotNotifiesPreviewAndOutlineBindings()
     {
         var tab = new NoteEditorViewModel { Text = "# A title\n" };
         var changed = new List<string?>();
@@ -269,7 +269,6 @@ public sealed class NoteEditorViewModelTests
 
         Assert.Contains(nameof(tab.Preview), changed);
         Assert.Contains(nameof(tab.Outline), changed);
-        Assert.Contains(nameof(tab.CardTitle), changed);
-        Assert.Equal("A title", tab.CardTitle);
+        Assert.Equal("A title", Assert.Single(tab.Outline).Title);
     }
 }

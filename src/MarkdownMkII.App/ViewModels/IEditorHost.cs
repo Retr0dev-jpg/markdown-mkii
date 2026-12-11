@@ -25,19 +25,13 @@ public interface IEditorHost
 
     void NavigateToEditor();
 
-    Task ShowErrorAsync(string title, string message);
-
     void SetImmersive(bool immersive);
 
     void ToggleImmersive();
 
     void Share();
 
-    void ShowCommandPalette();
-
     Task<string?> PickAsync(string title, string placeholder, IReadOnlyList<string> items);
-
-    void ShowQuickOpen();
 
     void ShowGoToHeading();
 }
