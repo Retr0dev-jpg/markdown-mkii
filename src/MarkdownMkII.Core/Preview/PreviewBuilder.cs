@@ -583,17 +583,11 @@ public static class PreviewBuilder
         }
 
         var (lines, nodes) = state.Outline(document, markdown);
-        var node = nodes.FirstOrDefault(candidate => MatchesHeading(candidate, heading));
+        var node = nodes.FirstOrDefault(candidate => WikiIndex.MatchesHeading(candidate, heading));
         return node is null
             ? null
             : (lines.Text[lines.OffsetOfLine(node.SourceLine)..lines.OffsetOfLine(node.SourceEndLine + 1)], "L" + node.SourceLine);
     }
-
-    // Same matching as WikiIndex.ExtractHeadingSection: title, id or anchor, ignoring case.
-    private static bool MatchesHeading(OutlineNode node, string heading)
-        => string.Equals(node.Title, heading, StringComparison.OrdinalIgnoreCase) ||
-           string.Equals(node.Id, heading, StringComparison.OrdinalIgnoreCase) ||
-           string.Equals(MarkdownEditing.HeadingAnchor(node.Title), MarkdownEditing.HeadingAnchor(heading), StringComparison.OrdinalIgnoreCase);
 
     private static bool TryReadSnapshot(Dictionary<string, string> snapshots, string path, out string markdown)
     {

@@ -367,7 +367,8 @@ public static class WikiIndex
         return title.Length > 0;
     }
 
-    private static bool MatchesHeading(OutlineNode node, string heading)
+    /// <summary>Whether a wikilink heading names <paramref name="node"/>: its title, id or anchor, ignoring case.</summary>
+    internal static bool MatchesHeading(OutlineNode node, string heading)
         => string.Equals(node.Title, heading, StringComparison.OrdinalIgnoreCase) ||
            string.Equals(node.Id, heading, StringComparison.OrdinalIgnoreCase) ||
            string.Equals(MarkdownEditing.HeadingAnchor(node.Title), MarkdownEditing.HeadingAnchor(heading), StringComparison.OrdinalIgnoreCase);
