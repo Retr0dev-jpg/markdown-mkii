@@ -1,5 +1,10 @@
-﻿using System.Security.Cryptography;
+﻿using System.Buffers;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
+using Markdig.Helpers;
+using MarkdownMkII.Core.Preview;
+using MarkdownMkII.Core.Text;
 using Microsoft.Data.Sqlite;
 
 namespace MarkdownMkII.Storage;
@@ -145,24 +150,76 @@ public sealed partial class NoteDatabase
         return result;
     }
 
-    // Public attachments have no owner row to cascade from. A candidate goes once no unprotected note
-    // or revision links it; attachments never linked yet (just added by the editor) are not candidates.
-    // Returns how many were removed.
+    // Public attachments have no owner row to cascade from. A candidate goes once no unprotected note or revision
+    // links it or shows it by file name (as FindAttachmentAsync resolves the name); attachments never linked yet
+    // (just added by the editor) are not candidates. The archive is read once for all of them, and a text is parsed
+    // only if it can name one. Returns how many were removed.
     private static int RemoveOrphanedAttachments(SqliteConnection db, IEnumerable<string> candidates)
     {
-        var removed = 0;
+        var pending = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var id in candidates.Distinct(StringComparer.Ordinal))
-        {
-            var used = false;
-            // Only a text that contains the id, or a numeric character reference that can spell it in a link
-            // destination, can link it, so the others are never parsed.
-            using (var cmd = Command(db, "SELECT Markdown FROM Notes WHERE Protected=0 AND (instr(Markdown,$id)>0 OR instr(Markdown,'&#')>0) UNION ALL SELECT r.Markdown FROM Revisions r JOIN Notes n ON n.Id=r.NoteId WHERE n.Protected=0 AND (instr(r.Markdown,$id)>0 OR instr(r.Markdown,'&#')>0)", ("$id", id)))
-            using (var r = cmd.ExecuteReader())
-                while (!used && r.Read()) used = AttachmentIds(r.GetString(0)).Contains(id);
-            if (!used) removed += Execute(db, "DELETE FROM Attachments WHERE Id=$id AND OwnerId IS NULL", ("$id", id));
-        }
+            if (Scalar(db, "SELECT Name FROM Attachments WHERE Id=$id AND OwnerId IS NULL", ("$id", id)) is string name)
+                pending[id] = name;
+        if (pending.Count == 0) return 0;
+        var names = new HashSet<string>(pending.Values.Where(name => name.Length > 0), StringComparer.OrdinalIgnoreCase);
+        var keys = SearchValues.Create([.. pending.Keys.Where(id => id.Length > 0), .. names], StringComparison.OrdinalIgnoreCase);
+        var named = new Dictionary<string, string?>(StringComparer.Ordinal);
+        // Every link and image has a '['.
+        using (var cmd = Command(db, "SELECT Markdown FROM Notes WHERE Protected=0 AND instr(Markdown,'[')>0 UNION ALL SELECT r.Markdown FROM Revisions r JOIN Notes n ON n.Id=r.NoteId WHERE n.Protected=0 AND instr(r.Markdown,'[')>0"))
+        using (var r = cmd.ExecuteReader())
+            while (pending.Count > 0 && r.Read())
+            {
+                var text = r.GetString(0);
+                if (!MayName(text, keys)) continue;
+                foreach (var reference in MarkdownReference.Parse(text))
+                {
+                    if (reference.Target.StartsWith("attachment:", StringComparison.OrdinalIgnoreCase))
+                        pending.Remove(reference.Target[11..].Split('#')[0].TrimStart('/'));
+                    else if (ReferencedName(reference) is { } name && names.Contains(name))
+                    {
+                        if (!named.TryGetValue(name, out var id)) named[name] = id = PublicAttachmentNamed(db, name);
+                        if (id is not null) pending.Remove(id);
+                    }
+                }
+            }
+        var removed = 0;
+        foreach (var id in pending.Keys)
+            removed += Execute(db, "DELETE FROM Attachments WHERE Id=$id AND OwnerId IS NULL", ("$id", id));
         return removed;
     }
+
+    // A link can spell an id or a name with character references and backslash escapes, which the Markdown parser
+    // undoes in link destinations but not in wikilink targets, and with percent-encoding, which the preview undoes in
+    // file names. A text that contains a key in none of these forms names no candidate.
+    private static bool MayName(string text, SearchValues<string> keys)
+    {
+        if (text.AsSpan().ContainsAny(keys)) return true;
+        var unescaped = text.AsSpan().ContainsAny('&', '\\') ? HtmlHelper.Unescape(text) : null;
+        if (unescaped is not null && unescaped.AsSpan().ContainsAny(keys)) return true;
+        return text.Contains('%') && (Uri.UnescapeDataString(text).AsSpan().ContainsAny(keys)
+            || unescaped is not null && Uri.UnescapeDataString(unescaped).AsSpan().ContainsAny(keys));
+    }
+
+    // The file name a relative image or link shows an attachment by in an archive note, as the preview passes it to
+    // FindAttachmentAsync (PreviewBuilder.ResolveMediaUrl); null for a target with a scheme, a full path or a host.
+    private static string? ReferencedName(MarkdownReference reference)
+    {
+        var target = reference.Target;
+        if (target.Length == 0 || UriScheme().IsMatch(target) || LocalPaths.IsNetworkPath(target) || Path.IsPathFullyQualified(target))
+            return null;
+        // A wikilink target ends at its first '#'; a link destination at the last one (LinkResolver.SplitFragment).
+        var path = reference.Wiki ? target.Split('#')[0] : LinkResolver.SplitFragment(target).Path;
+        var name = AttachmentName(Path.GetFileName(Uri.UnescapeDataString(path).Replace('\\', '/')));
+        return name.Length == 0 ? null : name;
+    }
+
+    // As LinkResolver.HasScheme: two or more characters, so a drive letter is not a scheme.
+    [GeneratedRegex("^[A-Za-z][A-Za-z0-9+.-]+:")]
+    private static partial Regex UriScheme();
+
+    // What a file name resolves to when the note has no protected attachment with that name: the newest public one.
+    private static string? PublicAttachmentNamed(SqliteConnection db, string name)
+        => Scalar(db, "SELECT Id FROM Attachments WHERE OwnerId IS NULL AND Name=$name COLLATE NOCASE ORDER BY rowid DESC LIMIT 1", ("$name", name)) as string;
 
     public Task CopyAttachmentAsync(string id, Stream destination, CancellationToken token = default, string? noteId = null) => Read(db =>
     {
@@ -200,7 +257,7 @@ public sealed partial class NoteDatabase
                     return id;
         }
 
-        return Scalar(db, "SELECT Id FROM Attachments WHERE OwnerId IS NULL AND Name=$name COLLATE NOCASE ORDER BY rowid DESC LIMIT 1", ("$name", name)) as string;
+        return PublicAttachmentNamed(db, name);
     });
     public Task<bool> IsProtectedAttachmentAsync(string id) => Read(db => Scalar(db, "SELECT OwnerId FROM Attachments WHERE Id=$id", ("$id", id)) is string);
     public async Task BackupAsync(string destination)

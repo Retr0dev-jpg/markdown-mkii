@@ -43,6 +43,31 @@ public sealed class ExportTests : IDisposable
         Assert.Contains("[link](Meeting%20notes%20%C3%A8.md)", exported);
     }
 
+    // '#' starts a heading in a wikilink and ']' ends it, so these names are percent-encoded, which the import decodes.
+    [Fact]
+    public async Task WikiEmbedsOfNamesWithWikiSyntaxRoundTrip()
+    {
+        var db = Database;
+        string[] titles = ["Meeting #3", "[WIP] Spec", "A|B", "Note ^1"];
+        var embedded = new List<string>();
+        foreach (var title in titles)
+            embedded.Add((await db.CreateAsync(title, "body")).Summary.Id);
+        var index = await db.CreateAsync("Index", string.Concat(embedded.Select(id => "![[note://" + id + "|Part]]\n\n")));
+
+        await new MarkdownTransfer(db).ExportAsync([index.Summary.Id, .. embedded], Output);
+
+        Assert.Contains("![[Meeting%20%233.md|Part]]", await File.ReadAllTextAsync(Path.Combine(Output, "Index.md")));
+        var other = new NoteDatabase(Path.Combine(root, "other.db"));
+        var imported = await new MarkdownTransfer(other).ImportAsync(await MarkdownTransfer.InspectAsync([Output]));
+        Assert.Empty(imported.Warnings);
+        var ids = new Dictionary<string, string>();
+        foreach (var id in imported.NoteIds)
+            ids.Add((await other.SummaryAsync(id))!.Title, id);
+        var restored = (await other.GetAsync(ids["Index"]))!;
+        foreach (var title in titles)
+            Assert.Contains("![[note://" + ids[title] + "|Part]]", restored.Markdown);
+    }
+
     [Fact]
     public async Task AttachmentIdsAndExtensionsFromTheArchiveCannotNameOtherFiles()
     {

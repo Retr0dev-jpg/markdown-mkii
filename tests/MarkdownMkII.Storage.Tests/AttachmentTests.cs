@@ -101,10 +101,12 @@ public sealed class AttachmentTests : IDisposable
         Assert.Equal(0, (await db.DiagnosticsAsync()).Attachments);
     }
 
-    private static async Task<string> AddAsync(NoteDatabase db, params byte[] data)
+    private static Task<string> AddAsync(NoteDatabase db, params byte[] data) => AddAsync(db, "image.png", data);
+
+    private static async Task<string> AddAsync(NoteDatabase db, string name, params byte[] data)
     {
         using var stream = new MemoryStream(data);
-        return await db.AddAttachmentAsync(stream, "image.png");
+        return await db.AddAttachmentAsync(stream, name);
     }
 
     private static string Image(string asset) => "![x](attachment://" + asset + ")\n";
@@ -147,6 +149,87 @@ public sealed class AttachmentTests : IDisposable
         Assert.True(await Exists(db, spelled));
     }
 
+    // In an archive note a relative image or media embed shows the newest public attachment with that file name.
+    [Theory]
+    [InlineData("logo.png", "![](logo.png)")]
+    [InlineData("logo.png", "![](./img/LOGO.png#top)")]
+    [InlineData("logo.png", "![logo][ref]\n\n[ref]: /pictures/logo.png")]
+    [InlineData("Shot 1.png", "![](Shot%201.png)")]
+    [InlineData("Shot 1.png", "![](<img/Shot 1.png>)")]
+    [InlineData("chart.png", "![](ch&#97;rt&period;png)")]
+    [InlineData("my_photo.png", "![](my\\_photo.png)")]
+    [InlineData("diagram.svg", "![[diagram.svg]]")]
+    [InlineData("Pasted image.png", "![[attachments/Pasted image.png|300]]")]
+    public async Task DeletingANoteForeverKeepsAnAttachmentAnotherNoteShowsByName(string name, string reference)
+    {
+        var db = Database;
+        var asset = await AddAsync(db, name, 21);
+        var doomed = await db.CreateAsync("Doomed", Image(asset));
+        await db.CreateAsync("By name", reference + "\n");
+        await db.SetStateAsync(doomed.Summary.Id, false, true);
+
+        await db.DeletePermanentlyAsync(doomed.Summary.Id);
+
+        Assert.True(await Exists(db, asset));
+        Assert.Equal(asset, await db.FindAttachmentAsync(name));
+    }
+
+    [Fact]
+    public async Task AnAttachmentNoNameReferenceReachesIsStillRemoved()
+    {
+        var db = Database;
+        var older = await AddAsync(db, "logo.png", 22);
+        var newer = await AddAsync(db, "logo.png", 23);
+        var remote = await AddAsync(db, "remote.png", 24);
+        var quoted = await AddAsync(db, "quoted.png", 29);
+        var doomed = await db.CreateAsync("Doomed", Image(older) + Image(remote) + Image(quoted));
+        await db.CreateAsync("By name", "![](logo.png)\n\n![](https://example.com/remote.png)\n\n`![](quoted.png)`\n");
+        await db.SetStateAsync(doomed.Summary.Id, false, true);
+
+        await db.DeletePermanentlyAsync(doomed.Summary.Id);
+
+        // The name resolves to the newer attachment; a remote image and a code example show no attachment.
+        Assert.False(await Exists(db, older));
+        Assert.False(await Exists(db, remote));
+        Assert.False(await Exists(db, quoted));
+        Assert.Equal(newer, await db.FindAttachmentAsync("logo.png"));
+    }
+
+    [Fact]
+    public async Task AnImagePrunedFromTheHistoryStaysWhileAnotherNoteShowsItByName()
+    {
+        var db = Database;
+        var logo = await AddAsync(db, "logo.png", 25);
+        var note = await db.CreateAsync("Note", Image(logo));
+        await db.CreateAsync("By name", "![](logo.png)\n");
+
+        for (var i = 0; i < 30; i++)
+            note = await db.SaveAsync(note.Summary.Id, "image removed " + i, note.Version, true);
+
+        Assert.True(await Exists(db, logo));
+    }
+
+    [Fact]
+    public async Task BulkDeleteKeepsWhatOtherNotesStillLinkOrShowByName()
+    {
+        var db = Database;
+        var linked = await AddAsync(db, 26);
+        var named = await AddAsync(db, "named.png", 27);
+        var own = await AddAsync(db, 28);
+        var ids = new List<string>();
+        foreach (var text in new[] { Image(linked), Image(named), Image(own) + Image(named) })
+            ids.Add((await db.CreateAsync("Doomed", text)).Summary.Id);
+        await db.CreateAsync("Other", Image(linked) + "![](named.png)\n");
+        await db.ApplyBulkAsync(ids, new(BulkAction.Trash));
+
+        var result = await db.ApplyBulkAsync(ids, new(BulkAction.Delete));
+
+        Assert.Equal(3, result.ChangedIds.Count);
+        Assert.True(await Exists(db, linked));
+        Assert.True(await Exists(db, named));
+        Assert.False(await Exists(db, own));
+    }
+
     [Fact]
     public async Task BulkDeleteRemovesAttachmentsNoLongerUsed()
     {
@@ -170,16 +253,19 @@ public sealed class AttachmentTests : IDisposable
         var own = await AddAsync(db, 8);
         var shared = await AddAsync(db, 9);
         var spelled = await AddAsync(db, 10);
-        var secret = await db.CreateAsync("Secret", Image(own) + Image(shared) + Image(spelled));
+        var named = await AddAsync(db, "named.png", 13);
+        var secret = await db.CreateAsync("Secret", Image(own) + Image(shared) + Image(spelled) + Image(named));
         await db.CreateAsync("Other", Image(shared));
         // A numeric character reference spells the id without containing it.
         await db.CreateAsync("Escaped", Image("&#" + (int)spelled[0] + ";" + spelled[1..]));
+        await db.CreateAsync("By name", "![](named.png)\n");
 
         await db.ProtectAsync(secret.Summary.Id);
 
         Assert.False(await Exists(db, own));
         Assert.True(await Exists(db, shared));
         Assert.True(await Exists(db, spelled));
+        Assert.True(await Exists(db, named));
     }
 
     [Fact]

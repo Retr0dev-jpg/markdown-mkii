@@ -93,6 +93,29 @@ public sealed class MarkdownTransferTests : IDisposable
     }
 
     [Fact]
+    public async Task WikiLinksPreferTheMdFileToAnotherWithTheSameName()
+    {
+        var vault = Path.Combine(root, "vault");
+        Directory.CreateDirectory(Path.Combine(vault, "sub"));
+        Directory.CreateDirectory(Path.Combine(vault, "other"));
+        await File.WriteAllTextAsync(Path.Combine(vault, "sub", "notes.md"), "# My notes\n");
+        await File.WriteAllTextAsync(Path.Combine(vault, "sub", "notes.txt"), "plain text\n");
+        await File.WriteAllTextAsync(Path.Combine(vault, "sub", "a.md"), "[[notes]]\n");
+        await File.WriteAllTextAsync(Path.Combine(vault, "other", "c.md"), "[[notes]]\n");
+        var db = new NoteDatabase(Path.Combine(root, "notes.db"));
+
+        var result = await new MarkdownTransfer(db).ImportAsync(await MarkdownTransfer.InspectAsync([vault]));
+
+        Assert.Empty(result.Warnings);
+        var notes = Assert.Single(await db.ResolveAsync("My notes")).Id;
+        foreach (var title in new[] { "a", "c" })
+        {
+            var note = (await db.GetAsync(Assert.Single(await db.ResolveAsync(title)).Id))!;
+            Assert.Equal("note://" + notes, Assert.Single(NoteDatabase.ExtractLinks(note.Markdown)).Target);
+        }
+    }
+
+    [Fact]
     public async Task AFailedFileLeavesNothingBehindAndTheImportGoesOn()
     {
         Directory.CreateDirectory(root);

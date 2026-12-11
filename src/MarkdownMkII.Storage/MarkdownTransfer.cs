@@ -153,14 +153,16 @@ public sealed partial class MarkdownTransfer(NoteDatabase database)
 
     /// <summary>
     /// Notes of one import, found like Obsidian finds them: by path from the linking file, then from the
-    /// import folder, then by a file name that is unique among the imported files (any Markdown extension).
+    /// import folder, then by a file name that is unique among the imported files (any Markdown extension,
+    /// a .md file first).
     /// </summary>
     private sealed class ImportedNotes
     {
         private readonly Dictionary<string, string> paths = new(StringComparer.OrdinalIgnoreCase);
-        // A null value marks a key shared by different notes.
-        private readonly Dictionary<string, string?> stems = new(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, string?> names = new(StringComparer.OrdinalIgnoreCase);
+        // A null id marks a key shared by different notes. A .md file wins the key over other extensions, as
+        // [[notes]] names notes.md in Obsidian even next to notes.txt.
+        private readonly Dictionary<string, (string? Id, bool Md)> stems = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, (string? Id, bool Md)> names = new(StringComparer.OrdinalIgnoreCase);
 
         public ImportedNotes(IEnumerable<(string Path, string Id)> notes)
         {
@@ -168,13 +170,19 @@ public sealed partial class MarkdownTransfer(NoteDatabase database)
             {
                 var full = Path.GetFullPath(path);
                 paths[full] = id;
-                Add(stems, Path.ChangeExtension(full, null), id);
-                Add(names, Path.GetFileNameWithoutExtension(full), id);
+                var md = Path.GetExtension(full).Equals(".md", StringComparison.OrdinalIgnoreCase);
+                Add(stems, Path.ChangeExtension(full, null), id, md);
+                Add(names, Path.GetFileNameWithoutExtension(full), id, md);
             }
         }
 
-        private static void Add(Dictionary<string, string?> map, string key, string id)
-            => map[key] = map.TryGetValue(key, out var existing) && existing != id ? null : id;
+        private static void Add(Dictionary<string, (string? Id, bool Md)> map, string key, string id, bool md)
+        {
+            if (!map.TryGetValue(key, out var existing) || md && !existing.Md)
+                map[key] = (id, md);
+            else if (md == existing.Md && existing.Id != id)
+                map[key] = (null, md);
+        }
 
         /// <param name="fromRoot">The wiki target resolved from the import folder; null for ordinary links.</param>
         /// <param name="wikiTarget">The raw wiki target; null for ordinary links, which need an exact path.</param>
@@ -185,12 +193,12 @@ public sealed partial class MarkdownTransfer(NoteDatabase database)
             if (wikiTarget is null)
                 return null;
             foreach (var candidate in new[] { full, fromRoot })
-                if (candidate is not null && stems.TryGetValue(candidate, out var id) && id is not null)
-                    return id;
+                if (candidate is not null && stems.TryGetValue(candidate, out var stem) && stem.Id is not null)
+                    return stem.Id;
             var name = Path.GetFileName(wikiTarget.Replace('\\', '/').TrimEnd('/'));
             if (DocumentStore.IsMarkdown(name))
                 name = Path.GetFileNameWithoutExtension(name);
-            return names.TryGetValue(name, out var unique) ? unique : null;
+            return names.TryGetValue(name, out var unique) ? unique.Id : null;
         }
     }
 
@@ -342,9 +350,10 @@ public sealed partial class MarkdownTransfer(NoteDatabase database)
                 }
                 else if (parts[0].StartsWith("note:", StringComparison.OrdinalIgnoreCase) && paths.TryGetValue(parts[0][5..].TrimStart('/'), out var path))
                 {
-                    // Wiki embeds stay ![[...]], which other tools read without URL decoding.
+                    // Wiki embeds stay ![[...]], which other tools read without URL decoding. A name with a character
+                    // wikilink syntax reserves is percent-encoded instead, which the import decodes.
                     var file = Path.GetFileName(path);
-                    target = (link.Wiki && link.Embed && !link.Image ? file : Uri.EscapeDataString(file)) + fragment;
+                    target = (link.Wiki && link.Embed && !link.Image && file.IndexOfAny(['#', '|', '[', ']', '^']) < 0 ? file : Uri.EscapeDataString(file)) + fragment;
                 }
                 if (target is not null)
                     text = text.Remove(link.Start, link.Length).Insert(link.Start, link.ReplaceWith(target));

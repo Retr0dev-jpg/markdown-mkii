@@ -43,6 +43,8 @@ public sealed partial class NoteDatabase
             {
             await Write(db =>
             {
+                // Attachments the deleted notes linked; a note rolled back still links its own.
+                var unlinked = new List<string>();
                 foreach (var id in chunk)
                 {
                     if (token.IsCancellationRequested) break;
@@ -65,10 +67,9 @@ public sealed partial class NoteDatabase
                                 case BulkAction.Trash: case BulkAction.Restore:
                                     Execute(db, "UPDATE Notes SET Trashed=$value WHERE Id=$id", ("$value", request.Action == BulkAction.Trash), ("$id", id)); break;
                                 case BulkAction.Delete:
-                                    var assets = PublicAttachmentLinks(db, id);
+                                    unlinked.AddRange(PublicAttachmentLinks(db, id));
                                     Execute(db, "DELETE FROM Notes WHERE Id=$id AND Trashed=1; DELETE FROM session.Metadata WHERE Id=$id; DELETE FROM session.Search WHERE Id=$id; DELETE FROM session.Links WHERE NoteId=$id; DELETE FROM session.Tags WHERE NoteId=$id", ("$id", id));
                                     ForgetNoteKey(id);
-                                    RemoveOrphanedAttachments(db, assets);
                                     break;
                                 case BulkAction.Export: throw new InvalidOperationException("Export uses the transfer service.");
                                 default:
@@ -98,6 +99,8 @@ public sealed partial class NoteDatabase
                     }
                     chunkExecuted++;
                 }
+                // Once per chunk: each check reads the whole archive.
+                RemoveOrphanedAttachments(db, unlinked);
                 return true;
             });
             }
