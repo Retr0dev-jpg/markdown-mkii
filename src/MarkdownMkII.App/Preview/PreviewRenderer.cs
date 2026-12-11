@@ -39,6 +39,10 @@ public sealed class PreviewRenderer
     /// <summary>Brushes of the render in progress, resolved for the theme the preview is shown in.</summary>
     private PreviewPalette palette = null!;
 
+    /// <summary>The note and text whose line numbers the rendered blocks carry.</summary>
+    private NoteEditorViewModel? renderedNote;
+    private string? renderedText;
+
     public UIElement Render(PreviewDocument document, EditorViewModel? editor, double zoomLevel = 1)
         => Render(document, editor, zoomLevel, PreviewPalette.Current());
 
@@ -48,6 +52,8 @@ public sealed class PreviewRenderer
         inlineFontSize = BodySize;
         palette = colors;
         localDocumentPath = editor?.CurrentNote?.FilePath;
+        renderedNote = editor?.CurrentNote;
+        renderedText = renderedNote?.Parsed?.Text;
         var panel = new StackPanel { Spacing = 12 * zoom };
         foreach (var block in document.Blocks)
         {
@@ -321,7 +327,23 @@ public sealed class PreviewRenderer
                 // Embedded source lines belong to another document; edit it via the embed header.
                 var box = new CheckBox { IsChecked = check, MinWidth = 32, IsEnabled = editor is not null && embeddedDocumentPath is null };
                 var line = item.SourceLine;
-                box.Click += (_, _) => editor?.SetTaskChecked(line, box.IsChecked == true);
+                var (note, text) = (renderedNote, renderedText);
+                box.Click += (_, _) =>
+                {
+                    if (editor is null)
+                    {
+                        return;
+                    }
+
+                    // A preview older than the text (Live preview off, or a pending refresh) would toggle another line.
+                    if (!ReferenceEquals(editor.CurrentNote, note) || !PreviewSnapshot.SameLine(text, editor.CurrentNote?.Text, line))
+                    {
+                        box.IsChecked = check;
+                        return;
+                    }
+
+                    editor.SetTaskChecked(line, box.IsChecked == true);
+                };
                 marker = box;
             }
             else
