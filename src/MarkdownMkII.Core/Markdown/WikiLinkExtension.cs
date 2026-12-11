@@ -26,6 +26,20 @@ public sealed class WikiLinkExtension : IMarkdownExtension
     }
 }
 
+/// <summary>A <c>[[wikilink]]</c> or <c>![[embed]]</c>; <see cref="LinkInline.Url"/> is the relative URL it points to.</summary>
+public sealed class WikiLinkInline(string url, string target, string? heading, string? alias, bool isEmbed)
+    : LinkInline(url, string.Empty)
+{
+    /// <summary>The note or file name as written; empty for a link to a heading of the same note.</summary>
+    public string Target { get; } = target;
+
+    public string? Heading { get; } = heading;
+
+    public string? Alias { get; } = alias;
+
+    public bool IsEmbed { get; } = isEmbed;
+}
+
 public sealed class WikiLinkInlineParser : InlineParser
 {
     public WikiLinkInlineParser()
@@ -140,7 +154,7 @@ public sealed class WikiLinkInlineParser : InlineParser
 
                 var sourceStart = processor.GetSourcePosition(start, out var line, out var column);
                 var sourceEnd = processor.GetSourcePosition(slice.Start - 1);
-                var link = new LinkInline(relative, title: isEmbed ? "embed" : string.Empty)
+                var link = new WikiLinkInline(relative, target, heading, pipe >= 0 ? label : null, isEmbed)
                 {
                     IsImage = isEmbed && media,
                     IsClosed = true,

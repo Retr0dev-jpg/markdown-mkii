@@ -1,6 +1,7 @@
 ﻿using Markdig;
 using Markdig.Extensions.AutoIdentifiers;
 using Markdig.Extensions.EmphasisExtras;
+using Markdig.Syntax;
 
 namespace MarkdownMkII.Core.Markdown;
 
@@ -41,7 +42,23 @@ public static class PipelineFactory
         {
             builder.DisableHtml();
         }
+        else
+        {
+            builder.DocumentProcessed += PrepareForHtml;
+        }
 
         return builder.Build();
+    }
+
+    private static void PrepareForHtml(MarkdownDocument document)
+    {
+        foreach (var wiki in document.Descendants<WikiLinkInline>())
+        {
+            // An embedded PDF or audio file has no transclusion in HTML: it stays a link, not a broken <img>.
+            if (wiki.IsImage && !WikiIndex.IsImageTarget(wiki.Target))
+            {
+                wiki.IsImage = false;
+            }
+        }
     }
 }
