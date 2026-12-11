@@ -69,10 +69,12 @@ public sealed partial class SettingsPage : Page
     }
 
     private async void OnBackup(object sender, RoutedEventArgs e) => await MarkdownMkII.Services.ArchiveDialogs.RunAsync(MarkdownMkII.Services.ArchiveBackup.CreateAsync);
-    private async void OnRestoreBackup(object sender, RoutedEventArgs e) => await MarkdownMkII.Services.ArchiveBackup.RestoreAsync();
-    private async void OnFactoryResetClick(object sender, RoutedEventArgs e) => await MarkdownMkII.Services.ArchiveReset.RunAsync();
+    private async void OnRestoreBackup(object sender, RoutedEventArgs e) => await MarkdownMkII.Services.ArchiveDialogs.RunAsync(MarkdownMkII.Services.ArchiveBackup.RestoreAsync);
+    private async void OnFactoryResetClick(object sender, RoutedEventArgs e) => await MarkdownMkII.Services.ArchiveDialogs.RunAsync(MarkdownMkII.Services.ArchiveReset.RunAsync);
 
-    private async void OnResetClick(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    private async void OnResetClick(object sender, Microsoft.UI.Xaml.RoutedEventArgs e) => await MarkdownMkII.Services.ArchiveDialogs.RunAsync(ResetPreferencesAsync);
+
+    private async Task ResetPreferencesAsync()
     {
         var dialog = new ContentDialog
         {

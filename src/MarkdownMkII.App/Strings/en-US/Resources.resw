@@ -1112,6 +1112,8 @@
   <data name="ErrorInvalidFile" xml:space="preserve"><value>The file is damaged or is not in the expected format.</value></data>
   <data name="ErrorFileAccess" xml:space="preserve"><value>The file could not be read or written. It may be open in another program, or the disk may be full.</value></data>
   <data name="ErrorUnexpected" xml:space="preserve"><value>The operation could not be completed. Details are in the diagnostic log.</value></data>
+  <data name="ErrorClipboard" xml:space="preserve"><value>The clipboard is in use by another program. Try again.</value></data>
+  <data name="ErrorOpenFolder" xml:space="preserve"><value>The folder could not be opened.</value></data>
   <data name="ArchiveAddTag" xml:space="preserve"><value>Add a tag…</value></data>
   <data name="ArchiveBackupDone" xml:space="preserve"><value>Backup created.</value></data>
   <data name="ArchiveBackupTitle" xml:space="preserve"><value>Archive backup</value></data>
