@@ -644,7 +644,14 @@ public sealed partial class NoteDatabase : INoteProtection
     {
         Execute(db, "INSERT INTO NoteSearch(NoteSearch) VALUES('rebuild'); INSERT INTO PublicMetadataSearch(PublicMetadataSearch) VALUES('rebuild');");
         CheckpointWal(db);
-        Execute(db, "VACUUM;");
+        // VACUUM copies the whole archive (ciphertext and public data only) into a temporary database. Its own
+        // connection keeps that copy in a temporary file rather than RAM; the app's connections keep
+        // temp_store=MEMORY, which changing in place would also clear their temporary catalog views.
+        using (var vacuum = new SqliteConnection(db.ConnectionString))
+        {
+            vacuum.Open();
+            Execute(vacuum, "PRAGMA synchronous=FULL; PRAGMA secure_delete=ON; PRAGMA temp_store=FILE; VACUUM;");
+        }
         CheckpointWal(db);
         Execute(db, "UPDATE Protection SET Maintenance=0 WHERE Id=1;");
         CheckpointWal(db);
