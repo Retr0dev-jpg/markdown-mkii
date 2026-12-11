@@ -30,4 +30,20 @@ public class InsertCommandTests
         Assert.False(FrontMatter.TrySplit(result.Text, out _, out _));
         Assert.Equal("***\n", MarkdownEditing.InsertHorizontalRule(string.Empty, 0).Text);
     }
+
+    [Fact]
+    public void DiagramFenceOpensAndClosesOnItsOwnLines()
+    {
+        var after = MarkdownEditing.InsertMermaid("Diagram:", 8, 0);
+        Assert.Equal("Diagram:\n```mermaid\nflowchart TD\nA[Start] --> B[End]\n```", after.Text);
+        Assert.Equal(new FenceRange(1, 4), Assert.Single(FenceFold.Ranges(after.Text)));
+        Assert.Equal("flowchart TD\nA[Start] --> B[End]", after.Text.Substring(after.SelectionStart, after.SelectionLength));
+
+        var before = MarkdownEditing.InsertMermaid("Next paragraph", 0, 0);
+        Assert.EndsWith("\n```\nNext paragraph", before.Text, StringComparison.Ordinal);
+        Assert.Equal(new FenceRange(0, 3), Assert.Single(FenceFold.Ranges(before.Text)));
+
+        var nested = MarkdownEditing.InsertMermaid("```\nx\n```", 0, 9, "flowchart");
+        Assert.Equal("````mermaid\n```\nx\n```\n````", nested.Text);
+    }
 }

@@ -284,9 +284,8 @@ public static partial class MarkdownEditing
                        kindKey.Equals("newpagepuml", StringComparison.OrdinalIgnoreCase)
             ? "plantuml"
             : "mermaid";
-        var body = selected.Length == 0 ? sample : selected;
-        var fence = "```" + language + "\n" + body + "\n```";
-        var caret = start + ("```" + language + "\n").Length;
-        return Replace(text, start, length, fence, caret, body.Length);
+        var body = selected.Length == 0 ? sample.Replace("\n", PreferredNewline(text), StringComparison.Ordinal) : selected;
+        var marker = FenceMarker(body);
+        return InsertFencedBlock(text, start, length, marker + language, marker, body);
     }
 }

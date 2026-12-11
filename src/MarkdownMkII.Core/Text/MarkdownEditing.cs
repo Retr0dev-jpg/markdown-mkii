@@ -642,6 +642,13 @@ public static partial class MarkdownEditing
         var selected = text.Substring(start, length);
         language ??= string.Empty;
         var body = selected.Length == 0 ? string.Empty : selected.Trim('\r', '\n');
+        var marker = FenceMarker(body);
+        return InsertFencedBlock(text, start, length, marker + language, marker, body);
+    }
+
+    /// <summary>A backtick fence longer than any backtick run in <paramref name="body"/>.</summary>
+    private static string FenceMarker(string body)
+    {
         var longest = 0;
         var run = 0;
         foreach (var ch in body)
@@ -650,8 +657,7 @@ public static partial class MarkdownEditing
             longest = Math.Max(longest, run);
         }
 
-        var marker = new string('`', Math.Max(3, longest + 1));
-        return InsertFencedBlock(text, start, length, marker + language, marker, body);
+        return new string('`', Math.Max(3, longest + 1));
     }
 
     private static EditResult InsertFencedBlock(string text, int start, int length, string opening, string closing, string body)
