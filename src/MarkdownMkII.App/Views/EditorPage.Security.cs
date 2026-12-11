@@ -5,6 +5,9 @@ namespace MarkdownMkII.Views;
 
 public sealed partial class EditorPage
 {
+    // ApplyText skipped an edit while NoteSecurity.Blocking, so the model holds text the story lacks.
+    private bool skippedEdit;
+
     private void OnSecurityClearing(object? sender, EventArgs e)
     {
         // Text still only in the control (IME composition, last keystrokes) must reach the model
@@ -73,19 +76,15 @@ public sealed partial class EditorPage
     {
         if (NoteSecurity.Blocking || App.MainWindow is not MainWindow { IsClosed: false } || !ShowSurfaceIfAllowed()) return;
         if (!ReferenceEquals(boundTab, ViewModel.CurrentNote)) LoadCurrentNote();
+        else if (skippedEdit && boundTab is not null)
+        {
+            // An edit applied to the model during the lock (an inserted attachment) would otherwise be undone by the
+            // next keystroke. Only then is the story rewritten: other changes leave an IME composition alone.
+            skippedEdit = false;
+            ApplyText(boundTab.Text, boundTab.CaretStart, 0);
+        }
         else
         {
-            // ApplyText ignores edits during the lock, so one applied to the model meanwhile (an inserted
-            // attachment) would otherwise be undone by the next keystroke.
-            if (boundTab is not null)
-            {
-                EditorBox.Document.GetText(TextGetOptions.None, out var raw);
-                if (ReadEditorText(raw) != boundTab.Text)
-                {
-                    ApplyText(boundTab.Text, boundTab.CaretStart, 0);
-                    return;
-                }
-            }
             RefreshPreview(force: true);
             RebuildLineNumbers();
             RebuildMinimap();

@@ -14,7 +14,8 @@ public sealed partial class EditorPage
     public void ApplyText(string text, int selectionStart, int selectionLength)
     {
         // An unloaded page was cleared; Loaded reloads the model, which already holds the edit.
-        if (!IsLoaded || NoteSecurity.Blocking || App.MainWindow is not MainWindow { IsClosed: false }) return;
+        if (!IsLoaded || App.MainWindow is not MainWindow { IsClosed: false }) return;
+        if (NoteSecurity.Blocking) { skippedEdit = true; return; }
         isApplyingText = true;
         try
         {
@@ -58,6 +59,7 @@ public sealed partial class EditorPage
 
     private void LoadCurrentNoteCore()
     {
+        skippedEdit = false;
         ClearSelectionWork();
         parseTimer.Stop();
         highlightTimer.Stop();
