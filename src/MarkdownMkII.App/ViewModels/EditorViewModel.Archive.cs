@@ -446,19 +446,24 @@ public partial class EditorViewModel
     [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public async Task ExtractToNoteAsync()
     {
-        if (CurrentNote is not { } tab || host is null)
+        if (CurrentNote is not { NoteId: { } sourceId } tab || host is null)
             return;
-        var(start, length) = host.GetSelection();
+        var (start, length) = host.GetSelection();
+        start = Math.Clamp(start, 0, tab.Text.Length);
+        length = Math.Clamp(length, 0, tab.Text.Length - start);
         if (length == 0)
             return;
-        var title = await host.PromptAsync(Strings.T("CmdExtractNote.Label"), Strings.T("Untitled"));
-        if (string.IsNullOrWhiteSpace(title) || !ReferenceEquals(tab, CurrentNote))
+        var selected = tab.Text.Substring(start, length);
+        var title = (await host.PromptAsync(Strings.T("CmdExtractNote.Label"), Strings.T("Untitled")))?.Trim();
+        // The text can change while the prompt is open, for example when a save rewrites attachment links.
+        if (string.IsNullOrEmpty(title) || !ReferenceEquals(tab, CurrentNote) || NoteSecurity.Blocking || !EditorRules.Holds(tab.Text, start, selected))
             return;
         var note = tab.Metadata?.IsProtected == true
-            ? await NoteArchive.Database.CreateProtectedAsync(title, tab.Text.Substring(start, length), tab.NoteId)
-            : await NoteArchive.Database.CreateAsync(title, tab.Text.Substring(start, length));
-        ApplyEdit(tab, (t, s, l) => MarkdownEditing.InsertText(t, start, length, $"[{title}](note://{note.Summary.Id})"));
+            ? await NoteArchive.Database.CreateProtectedAsync(title, selected, sourceId)
+            : await NoteArchive.Database.CreateAsync(title, selected);
         NoteArchive.NotifyChanged(ArchiveChangeKind.Inserted, note.Summary);
+        var link = EditorRules.NoteLink(EditorRules.EscapeLinkText(title), note.Summary.Id);
+        ApplyEdit(tab, (t, s, l) => EditorRules.Holds(t, start, selected) ? MarkdownEditing.InsertText(t, start, selected.Length, link) : new EditResult(t, s, l));
     }
 
     [RelayCommand]

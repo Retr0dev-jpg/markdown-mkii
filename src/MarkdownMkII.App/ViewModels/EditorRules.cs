@@ -18,6 +18,10 @@ internal static class EditorRules
         return new EditResult(text[..start] + link + text[(start + length)..], start + 1, label.Length);
     }
 
+    /// <summary>True when <paramref name="value"/> still sits at <paramref name="start"/>; never throws for a stale range.</summary>
+    public static bool Holds(string text, int start, string value)
+        => start >= 0 && start <= text.Length - value.Length && string.CompareOrdinal(text, start, value, 0, value.Length) == 0;
+
     /// <summary>A Markdown link to a note whose label is already valid link text.</summary>
     public static string NoteLink(string label, string noteId) => "[" + label + "](note://" + noteId + ")";
 

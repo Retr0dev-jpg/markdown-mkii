@@ -42,4 +42,13 @@ public sealed class NoteLinkTests
     [Fact]
     public void LinkTextEscapesBracketsAndBackslashes()
         => Assert.Equal(@"a\[b\]c\\d", EditorRules.EscapeLinkText(@"a[b]c\d"));
+
+    [Theory]
+    [InlineData("Some text", 5, "text", true)]
+    [InlineData("Some text", 5, "next", false)]
+    [InlineData("Some", 2, "text", false)]
+    [InlineData("Some", -1, "S", false)]
+    [InlineData("Some", 9, "", false)]
+    public void ExtractedRangeIsCheckedWithoutThrowingWhenTheTextChanged(string text, int start, string selected, bool expected)
+        => Assert.Equal(expected, EditorRules.Holds(text, start, selected));
 }
