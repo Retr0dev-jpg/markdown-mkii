@@ -78,15 +78,21 @@ and a hidden outline must take no room. Repeat after scrolling with the wheel an
 by dragging the minimap, after resizing the window, and after dragging the
 editor/preview and outline splitters with the outline shown and hidden.
 
-Then open a note (a protected one as well), switch to Settings or Info, pause
-again, and evaluate:
+Then open a note (a protected one as well), pause, and evaluate:
+
+```csharp
+?MarkdownMkII.RuntimeChecks.EditorChecks.RememberPage()
+```
+
+Continue, switch to Settings or Info, pause again, and evaluate:
 
 ```csharp
 ?MarkdownMkII.RuntimeChecks.EditorChecks.RunAfterLeaving()
 ```
 
-The result must start with `PASS`: the editor page left behind holds no text,
-preview, outline rows, minimap, gutter or status.
+The result must start with `PASS`: the view model no longer holds the editor
+page, and the page left behind holds no text, preview, outline rows, minimap,
+gutter or status.
 
 ## Editor context menu regression
 
