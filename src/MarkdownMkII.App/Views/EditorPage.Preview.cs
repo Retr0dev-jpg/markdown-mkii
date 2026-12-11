@@ -150,7 +150,8 @@ public sealed partial class EditorPage
             }
             else if (tab.KanbanMode)
             {
-                PreviewHost.Content = RenderKanban(MarkdownKanban.Extract(tab.Text));
+                // The parse above matches the text: its outline saves a second full parse.
+                PreviewHost.Content = RenderKanban(MarkdownKanban.Extract(tab.Text, tab.Outline));
             }
             else if (tab.Preview is not null)
             {
