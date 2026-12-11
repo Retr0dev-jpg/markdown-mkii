@@ -432,6 +432,8 @@ public static class NoteSecurity
             Clearing?.Invoke(null, EventArgs.Empty);
         }
         catch (Exception ex) { DiagnosticsService.LogError("Security", "Clearing the interface on lock failed", ex); }
+        // Clipboard access needs the UI thread, which this part still runs on.
+        Interop.ProtectedClipboard.ClearIfProtected();
 
         try { await window!.Editor.SealAndCloseProtectedAsync(); }
         catch (Exception ex)
@@ -542,6 +544,15 @@ public static class NoteSecurity
         var panel = new StackPanel { Spacing = 12, MaxWidth = 480 };
         panel.Children.Add(new TextBlock { Text = Strings.T("RecoveryDownloadDescription"), TextWrapping = TextWrapping.Wrap });
         var value = new TextBox { Text = prepared.RecoveryCode, IsReadOnly = true, TextWrapping = TextWrapping.Wrap };
+        // A copied code stays out of clipboard history and the cloud clipboard, and is cleared on lock.
+        value.CopyingToClipboard += (_, e) =>
+        {
+            if (value.SelectedText is not { Length: > 0 } selected) return;
+            e.Handled = true;
+            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            package.SetText(selected);
+            Interop.ProtectedClipboard.SetContent(package, isProtected: true);
+        };
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap };
         panel.Children.Add(value); panel.Children.Add(error);
         var dialog = Dialog("SecurityRecoveryCode", panel, "SecurityCodeSaved");
