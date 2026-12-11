@@ -286,30 +286,26 @@ public static partial class MarkdownEditing
 
     public static EditResult? AddTableColumn(string text, int start, int length)
     {
-        return MutateTable(text, start, (map, first, last, column) =>
+        return MutateTable(text, start, (map, first, last, caret) =>
         {
             var lines = Lines(map);
             for (var i = first; i <= last; i++)
             {
                 var cells = SplitTableRow(lines[i]);
                 var separator = i == first + 1;
-                cells.Insert(Math.Min(column + 1, cells.Count), separator ? "---" : string.Empty);
+                cells.Insert(Math.Min(caret.Column + 1, cells.Count), separator ? "---" : string.Empty);
                 lines[i] = JoinTableRow(cells, separator, TableIndent(lines[i]));
             }
 
-            return RebuildLines(lines, text, start, 0);
+            return RebuildTable(lines, text, caret, caret.Column + 1);
         });
     }
 
     public static EditResult? DuplicateTableColumn(string text, int start, int length)
     {
-        return MutateTable(text, start, (map, first, last, column) =>
+        return MutateTable(text, start, (map, first, last, caret) =>
         {
-            if (column < 0)
-            {
-                return new EditResult(text, start, length);
-            }
-
+            var column = caret.Column;
             var lines = Lines(map);
             for (var i = first; i <= last; i++)
             {
@@ -323,19 +319,20 @@ public static partial class MarkdownEditing
                 lines[i] = JoinTableRow(cells, IsSeparatorRow(lines[i]), TableIndent(lines[i]));
             }
 
-            return RebuildLines(lines, text, start, 0);
+            return RebuildTable(lines, text, caret, column + 1, caret.Offset);
         });
     }
 
     public static EditResult? DeleteTableColumn(string text, int start, int length)
     {
-        return MutateTable(text, start, (map, first, last, column) =>
+        return MutateTable(text, start, (map, first, last, caret) =>
         {
+            var column = caret.Column;
             var lines = Lines(map);
             for (var i = first; i <= last; i++)
             {
                 var cells = SplitTableRow(lines[i]);
-                if (cells.Count <= 1 || column < 0 || column >= cells.Count)
+                if (cells.Count <= 1 || column >= cells.Count)
                 {
                     continue;
                 }
@@ -344,7 +341,7 @@ public static partial class MarkdownEditing
                 lines[i] = JoinTableRow(cells, IsSeparatorRow(lines[i]), TableIndent(lines[i]));
             }
 
-            return RebuildLines(lines, text, start, 0);
+            return RebuildTable(lines, text, caret, column);
         });
     }
 
@@ -355,8 +352,9 @@ public static partial class MarkdownEditing
             return new EditResult(text ?? string.Empty, start, length);
         }
 
-        return MutateTable(text, start, (map, first, last, column) =>
+        return MutateTable(text, start, (map, first, last, caret) =>
         {
+            var column = caret.Column;
             var target = column + direction;
             if (target < 0)
             {
@@ -367,7 +365,7 @@ public static partial class MarkdownEditing
             for (var i = first; i <= last; i++)
             {
                 var cells = SplitTableRow(lines[i]);
-                if (column < 0 || column >= cells.Count || target < 0 || target >= cells.Count)
+                if (column >= cells.Count || target >= cells.Count)
                 {
                     return new EditResult(text, start, length);
                 }
@@ -376,7 +374,7 @@ public static partial class MarkdownEditing
                 lines[i] = JoinTableRow(cells, IsSeparatorRow(lines[i]), TableIndent(lines[i]));
             }
 
-            return RebuildLines(lines, text, start, 0);
+            return RebuildTable(lines, text, caret, target, caret.Offset);
         });
     }
 
@@ -443,7 +441,7 @@ public static partial class MarkdownEditing
             _ => ":---"
         };
 
-        return MutateTable(text, start, (map, first, last, column) =>
+        return MutateTable(text, start, (map, first, last, caret) =>
         {
             var lines = Lines(map);
             for (var i = first; i <= last; i++)
@@ -454,16 +452,16 @@ public static partial class MarkdownEditing
                 }
 
                 var cells = SplitTableRow(lines[i]);
-                if (column < 0 || column >= cells.Count)
+                if (caret.Column >= cells.Count)
                 {
                     return new EditResult(text, start, length);
                 }
 
-                cells[column] = spec;
+                cells[caret.Column] = spec;
                 lines[i] = JoinTableRow(cells, separator: true, TableIndent(lines[i]));
             }
 
-            return RebuildLines(lines, text, start, 0);
+            return RebuildTable(lines, text, caret, caret.Column, caret.Offset);
         });
     }
 
@@ -472,8 +470,9 @@ public static partial class MarkdownEditing
 
     public static EditResult? SortTableColumn(string text, int start, int length, bool descending)
     {
-        return MutateTable(text, start, (map, first, last, column) =>
+        return MutateTable(text, start, (map, first, last, caret) =>
         {
+            var column = caret.Column;
             var lines = Lines(map);
             var bodyStart = first + 1;
             if (bodyStart <= last && IsSeparatorRow(lines[bodyStart]))
@@ -481,7 +480,7 @@ public static partial class MarkdownEditing
                 bodyStart++;
             }
 
-            if (bodyStart > last || column < 0)
+            if (bodyStart > last)
             {
                 return new EditResult(text, start, length);
             }
@@ -526,7 +525,7 @@ public static partial class MarkdownEditing
                 rebuilt[cursor++] = row.Line;
             }
 
-            return RebuildLines(rebuilt, text, start, 0);
+            return RebuildTable(rebuilt, text, caret, column, caret.Offset);
         });
     }
 
@@ -693,7 +692,7 @@ public static partial class MarkdownEditing
 
     public static EditResult? FormatTable(string text, int start, int length)
     {
-        return MutateTable(text, start, (map, first, last, _) =>
+        return MutateTable(text, start, (map, first, last, caret) =>
         {
             var lines = Lines(map);
             var parsed = new List<(int Index, List<string> Cells, bool Separator)>();
@@ -745,7 +744,7 @@ public static partial class MarkdownEditing
                 lines[row.Index] = JoinTableRow(row.Cells, row.Separator, TableIndent(lines[row.Index]));
             }
 
-            return RebuildLines(lines, text, start, 0);
+            return RebuildTable(lines, text, caret, caret.Column, caret.Offset);
         });
     }
 
@@ -867,27 +866,49 @@ public static partial class MarkdownEditing
         return rest.Length == 0 ? [string.Empty] : [rest];
     }
 
+    /// <summary>The caret's row, its cell, and its offset inside the cell's trimmed content.</summary>
+    private readonly record struct TableCaret(int Line, int Column, int Offset);
+
     private static EditResult? MutateTable(
         string text,
         int start,
-        Func<LineMap, int, int, int, EditResult> mutate)
+        Func<LineMap, int, int, TableCaret, EditResult> mutate)
     {
         text ??= string.Empty;
         var map = new LineMap(text);
         var line = map.LineOfOffset(Math.Clamp(start, 0, text.Length));
-        if (!IsTableRow(map.LineText(line)))
-        {
-            return null;
-        }
-
         var block = TableLineRange(map, line);
         if (block is null)
         {
             return null;
         }
 
-        var column = TableColumnAt(map.LineText(line), start - map.OffsetOfLine(line));
-        return mutate(map, block.Value.First, block.Value.Last, column);
+        var lineText = map.LineText(line);
+        var caretInLine = Math.Clamp(start - map.OffsetOfLine(line), 0, lineText.Length);
+        var column = TableColumnAt(lineText, caretInLine);
+        var cells = TableCellRanges(lineText);
+        var offset = cells.Count == 0 ? 0 : Math.Clamp(caretInLine - cells[column].Start, 0, cells[column].Length);
+        return mutate(map, block.Value.First, block.Value.Last, new TableCaret(line, column, offset));
+    }
+
+    /// <summary>Rebuilds the text with the caret in <paramref name="column"/> of the caret's row, which may have moved.</summary>
+    private static EditResult RebuildTable(List<string> lines, string source, TableCaret caret, int column, int offset = 0)
+    {
+        var newline = PreferredNewline(source);
+        var position = 0;
+        for (var i = 0; i < caret.Line; i++)
+        {
+            position += lines[i].Length + newline.Length;
+        }
+
+        var cells = TableCellRanges(lines[caret.Line]);
+        if (cells.Count > 0)
+        {
+            var cell = cells[Math.Clamp(column, 0, cells.Count - 1)];
+            position += cell.Start + Math.Clamp(offset, 0, cell.Length);
+        }
+
+        return RebuildLines(lines, source, position, 0);
     }
 
     /// <summary>The cell holding the caret: the number of delimiters before it, not counting a leading pipe.</summary>

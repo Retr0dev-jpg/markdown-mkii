@@ -109,6 +109,43 @@ public class TableEditingTests
         Assert.Equal(expected, added);
         Assert.Equal(3, ParsedTable.Columns(added));
     }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void Column_Commands_Keep_The_Caret_On_The_Moved_Column(string newline)
+    {
+        var table = string.Join(newline, "| A | B | C |", "| --- | --- | --- |", "| 1 | 2 | 3 |", string.Empty);
+
+        var left = MarkdownEditing.MoveTableColumn(table, table.IndexOf('C', StringComparison.Ordinal), 0, -1)!.Value;
+        Assert.Equal('C', left.Text[left.SelectionStart]);
+        var twice = MarkdownEditing.MoveTableColumn(left.Text, left.SelectionStart, 0, -1)!.Value;
+        Assert.Equal(string.Join(newline, "| C | A | B |", "| --- | --- | --- |", "| 3 | 1 | 2 |", string.Empty), twice.Text);
+        Assert.Equal('C', twice.Text[twice.SelectionStart]);
+
+        var added = MarkdownEditing.AddTableColumn(table, table.IndexOf('2', StringComparison.Ordinal), 0)!.Value;
+        Assert.Equal(string.Join(newline, "| A | B |  | C |", "| --- | --- | --- | --- |", "| 1 | 2 |  | 3 |", string.Empty), added.Text);
+        Assert.Equal(table, MarkdownEditing.DeleteTableColumn(added.Text, added.SelectionStart, 0)!.Value.Text);
+
+        var copy = MarkdownEditing.DuplicateTableColumn(table, table.IndexOf('A', StringComparison.Ordinal), 0)!.Value;
+        Assert.Equal(copy.Text.IndexOf("A |", 3, StringComparison.Ordinal), copy.SelectionStart);
+        var deleted = MarkdownEditing.DeleteTableColumn(table, table.IndexOf('3', StringComparison.Ordinal), 0)!.Value;
+        Assert.Equal('2', deleted.Text[deleted.SelectionStart]);
+    }
+
+    [Fact]
+    public void Format_And_Align_Keep_The_Caret_Inside_Its_Cell()
+    {
+        const string table = "| Name | Qty |\n|---|---|\n| apple | 10 |\n";
+        var caret = table.IndexOf("ple", StringComparison.Ordinal);
+
+        var formatted = MarkdownEditing.FormatTable(table, caret, 0)!.Value;
+        Assert.Equal("| Name  | Qty |\n| ----- | --- |\n| apple | 10  |\n", formatted.Text);
+        Assert.Equal(formatted.Text.IndexOf("ple", StringComparison.Ordinal), formatted.SelectionStart);
+
+        var aligned = MarkdownEditing.AlignTableColumn(formatted.Text, formatted.Text.IndexOf("Qty", StringComparison.Ordinal) + 1, 0, "right")!.Value;
+        Assert.Equal(aligned.Text.IndexOf("Qty", StringComparison.Ordinal) + 1, aligned.SelectionStart);
+    }
 }
 
 internal static class ParsedTable
