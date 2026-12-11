@@ -5,7 +5,7 @@ Thanks for your interest. Bug reports, ideas, and pull requests are all welcome.
 ## Reporting a bug
 
 1. Check the [open issues](https://github.com/Retr0dev-jpg/markdown-mkii/issues) first: the problem may already be known.
-2. In the app, open **About → Report a problem**. It opens a new issue with a technical report already filled in: version, Windows, archive state, and recent errors. The report never contains note text, titles, or passwords, and hides your Windows user name.
+2. In the app, open **About → Report a problem**. It opens a new issue with a technical report already filled in: version, Windows, archive state, and the number of recent errors. The full report, with the error lines, is copied to the clipboard: review it and paste it into the issue. The report never contains note text, titles, or passwords, and hides your Windows user name.
 3. Describe what happened, the steps to reproduce it, and what you expected. Attach screenshots if the problem is visual.
 
 If the app does not start, open an issue by hand and include your Windows version and the last lines of `diagnostics.log` (see [where the data lives](README.md#where-the-data-lives)). Remove any personal information first.

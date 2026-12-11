@@ -435,7 +435,7 @@
   <data name="InfoAutoUpdates.Header" xml:space="preserve"><value>Check at startup</value></data>
   <data name="InfoAutoUpdates.Description" xml:space="preserve"><value>At startup the app asks GitHub whether a newer version exists. It is the only connection the app makes on its own; your notes are never sent.</value></data>
   <data name="InfoReportCard.Header" xml:space="preserve"><value>Report a problem</value></data>
-  <data name="InfoReportCard.Description" xml:space="preserve"><value>Opens a GitHub issue with a technical report already included: version, Windows, archive state and recent errors. It contains no note text, titles or passwords, and your Windows user name is hidden.</value></data>
+  <data name="InfoReportCard.Description" xml:space="preserve"><value>Opens a GitHub issue with a technical report already included: version, Windows, archive state and the number of recent errors. The full report, with the errors, is copied for you to review and paste. It contains no note text, titles or passwords, and your Windows user name is hidden.</value></data>
   <data name="InfoReportIssue.Content" xml:space="preserve"><value>Open an issue</value></data>
   <data name="InfoIssueTemplate" xml:space="preserve"><value>## What happened
 

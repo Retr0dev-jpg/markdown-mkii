@@ -117,12 +117,12 @@ Edit the file while the app is closed, and clear it when you finish so the app r
 
 ## Diagnostic report
 
-**About → Report a problem** opens a new GitHub issue with a Markdown report already filled in. It also copies the report to the clipboard, because GitHub trims long prefilled bodies. **Copy report** only copies it. `Services/DiagnosticsReport.cs` builds the report, which contains:
+**About → Report a problem** opens a new GitHub issue with a Markdown report already filled in, and copies the full report to the clipboard. The browser sends the prefilled address to GitHub before the user reviews it, so the prefilled issue holds only the metadata and the number of recent errors (`BuildAsync(includeErrors: false)`); the error lines are only in the copied report, to paste after review. **Copy report** only copies it. `Services/DiagnosticsReport.cs` builds the report, which contains:
 
 - App version, commit, architecture, installation type (MSIX, Velopack setup, Velopack portable, or neither), build configuration, and update state.
 - Windows version and build, .NET, Windows App SDK, app and Windows languages, theme, memory and uptime.
 - Archive state (`NoteDatabase.DiagnosticsAsync`): schema, SQLite version, sizes, counts of notes, revisions and attachments, and the state of protection, Windows Hello, cleanup and integrity.
-- The last 20 errors from the diagnostic log.
+- The last 20 errors from the diagnostic log (only in the copied report).
 
 It never contains note text or titles, passwords or keys. Paths inside the user profile become `%USERPROFILE%`, and the Windows user name becomes `<user>`. The log itself keeps absolute paths out of error messages (`LogRedaction`): each becomes `<path>` plus its extension, and with protection configured only the exception type and HRESULT are written. The author (`Authors`) and the repository address (`RepositoryUrl`) are set in `Directory.Build.props` and read by `Services/AppLinks.cs` from the assembly.
 

@@ -80,7 +80,8 @@ public partial class InfoViewModel : ObservableObject
         }
     }
 
-    // The full report also goes to the clipboard: GitHub trims long prefilled bodies.
+    // The browser sends the prefilled address before the user reviews it, so it carries only the summary and the error
+    // count; the full report, error lines included, goes to the clipboard to paste after review.
     [RelayCommand]
     private async Task ReportIssueAsync()
     {
@@ -89,7 +90,8 @@ public partial class InfoViewModel : ObservableObject
             var report = await DiagnosticsReport.BuildAsync();
             CopyText(report);
             DiagnosticsCopied = true;
-            await Windows.System.Launcher.LaunchUriAsync(AppLinks.NewIssue(Strings.Format(Strings.DefaultMap, "InfoIssueTemplate", report)));
+            var summary = await DiagnosticsReport.BuildAsync(includeErrors: false);
+            await Windows.System.Launcher.LaunchUriAsync(AppLinks.NewIssue(Strings.Format(Strings.DefaultMap, "InfoIssueTemplate", summary)));
         }
         catch (Exception ex)
         {

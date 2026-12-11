@@ -435,7 +435,7 @@
   <data name="InfoAutoUpdates.Header" xml:space="preserve"><value>Controlla all’avvio</value></data>
   <data name="InfoAutoUpdates.Description" xml:space="preserve"><value>All’avvio l’app chiede a GitHub se esiste una versione più recente. È l’unica connessione che fa da sola; le note non vengono mai inviate.</value></data>
   <data name="InfoReportCard.Header" xml:space="preserve"><value>Segnala un problema</value></data>
-  <data name="InfoReportCard.Description" xml:space="preserve"><value>Apre una issue su GitHub con un rapporto tecnico già inserito: versione, Windows, stato dell’archivio ed errori recenti. Non contiene testo, titoli delle note o password, e il nome utente di Windows è nascosto.</value></data>
+  <data name="InfoReportCard.Description" xml:space="preserve"><value>Apre una issue su GitHub con un rapporto tecnico già inserito: versione, Windows, stato dell’archivio e numero di errori recenti. Il rapporto completo, con gli errori, viene copiato perché tu possa controllarlo e incollarlo. Non contiene testo, titoli delle note o password, e il nome utente di Windows è nascosto.</value></data>
   <data name="InfoReportIssue.Content" xml:space="preserve"><value>Apri una issue</value></data>
   <data name="InfoCopyDiagnostics.Content" xml:space="preserve"><value>Copia rapporto</value></data>
   <data name="InfoDiagnosticsCopied.Title" xml:space="preserve"><value>Rapporto copiato</value></data>
