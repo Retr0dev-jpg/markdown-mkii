@@ -3,6 +3,7 @@ using MarkdownMkII.Services;
 using MarkdownMkII.Services.Localization;
 using MarkdownMkII.ViewModels;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
@@ -72,7 +73,12 @@ public sealed partial class CommandPaletteDialog : ContentDialog
         }.View;
         if (ResultsList.Items.Count > 0)
             ResultsList.SelectedIndex = 0;
-        HintText.Text = Strings.T(ids.Count == 0 ? "CommandNoResults" : "CommandKeyboardHint");
+        var hint = Strings.T(ids.Count == 0 ? "CommandNoResults" : "CommandKeyboardHint");
+        if (HintText.Text == hint)
+            return;
+        HintText.Text = hint;
+        // A polite live region is announced only when the app raises this event; once per change, not per keystroke.
+        FrameworkElementAutomationPeer.CreatePeerForElement(HintText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
     private void OnSearch(object sender, TextChangedEventArgs e) => Refresh();
@@ -94,6 +100,10 @@ public sealed partial class CommandPaletteDialog : ContentDialog
         {
             ResultsList.SelectedIndex = Math.Clamp(ResultsList.SelectedIndex + (e.Key == VirtualKey.Down ? 1 : -1), 0, ResultsList.Items.Count - 1);
             ResultsList.ScrollIntoView(ResultsList.SelectedItem);
+            // Focus stays in the search box, so a screen reader hears the new selection only through a notification.
+            if (ResultsList.SelectedItem is PaletteCommand selected)
+                FrameworkElementAutomationPeer.FromElement(SearchBox)?.RaiseNotificationEvent(
+                    AutomationNotificationKind.Other, AutomationNotificationProcessing.MostRecent, selected.ToString(), "PaletteSelection");
             e.Handled = true;
         }
     }
