@@ -996,20 +996,50 @@ public static partial class MarkdownEditing
         return spec.Length > 0 && !spec.ContainsAnyExcept('-');
     }
 
-    private static List<(int Start, int Length)> TableCellRanges(string line)
+    /// <summary>Unescaped pipes outside code spans: Markdig gives code spans priority over cell delimiters.</summary>
+    private static List<int> TableDelimiters(string line)
     {
         var delimiters = new List<int>();
-        var backslashes = 0;
         for (var i = 0; i < line.Length; i++)
         {
-            if (line[i] == '|' && backslashes % 2 == 0)
+            switch (line[i])
             {
-                delimiters.Add(i);
-            }
+                case '\\':
+                    i++;
+                    break;
+                case '`':
+                    var run = BacktickRun(line, i);
+                    var close = i + run;
+                    while (close < line.Length && (line[close] != '`' || BacktickRun(line, close) != run))
+                    {
+                        close += line[close] == '`' ? BacktickRun(line, close) : 1;
+                    }
 
-            backslashes = line[i] == '\\' ? backslashes + 1 : 0;
+                    i = (close < line.Length ? close + run : i + run) - 1;
+                    break;
+                case '|':
+                    delimiters.Add(i);
+                    break;
+            }
         }
 
+        return delimiters;
+    }
+
+    private static int BacktickRun(string line, int start)
+    {
+        var end = start;
+        while (end < line.Length && line[end] == '`')
+        {
+            end++;
+        }
+
+        return end - start;
+    }
+
+    private static List<(int Start, int Length)> TableCellRanges(string line)
+    {
+        var delimiters = TableDelimiters(line);
         var ranges = new List<(int Start, int Length)>();
         if (delimiters.Count == 0)
         {

@@ -46,14 +46,30 @@ public class TableEditingTests
         Assert.Null(MarkdownEditing.FormatTable(header, 2, 0));
         Assert.Null(MarkdownEditing.TableToDelimited(header, 2));
     }
+
+    [Fact]
+    public void Pipes_Inside_Code_Spans_Stay_In_The_Cell()
+    {
+        const string table = "| Cmd | Info |\n| --- | --- |\n| `a|b` | x |\n";
+
+        var formatted = MarkdownEditing.FormatTable(table, 2, 0)!.Value.Text;
+
+        Assert.Equal("| Cmd   | Info |\n| ----- | ---- |\n| `a|b` | x    |\n", formatted);
+        Assert.Equal(2, ParsedTable.Columns(formatted));
+        Assert.Equal("Cmd,Info\n`a|b`,x\n", MarkdownEditing.TableToDelimited(table, 0));
+        Assert.Equal("A,B\n``x|y``,z\n", MarkdownEditing.TableToDelimited("| A | B |\n|---|---|\n| ``x|y`` | z |", 0));
+        Assert.Equal("A,B\n`x,y\n", MarkdownEditing.TableToDelimited("| A | B |\n|---|---|\n| `x | y |", 0));
+    }
 }
 
 internal static class ParsedTable
 {
     /// <summary>Body and header rows of the first table Markdig finds, or -1 when the text has no table.</summary>
-    public static int Rows(string markdown)
-    {
-        var table = Markdig.Markdown.Parse(markdown, PipelineFactory.Preview).Descendants<Table>().FirstOrDefault();
-        return table?.Count ?? -1;
-    }
+    public static int Rows(string markdown) => Find(markdown)?.Count ?? -1;
+
+    /// <summary>Cells in the header row of the first table, or -1 when the text has no table.</summary>
+    public static int Columns(string markdown) => Find(markdown) is { Count: > 0 } table ? ((TableRow)table[0]).Count : -1;
+
+    private static Table? Find(string markdown)
+        => Markdig.Markdown.Parse(markdown, PipelineFactory.Preview).Descendants<Table>().FirstOrDefault();
 }
