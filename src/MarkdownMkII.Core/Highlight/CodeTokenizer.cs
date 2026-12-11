@@ -208,14 +208,9 @@ public static class CodeTokenizer
                 continue;
             }
 
-            if (char.IsDigit(ch))
+            if (char.IsAsciiDigit(ch))
             {
-                var end = i + 1;
-                while (end < code.Length && (char.IsDigit(code[end]) || code[end] is '.' or '_' or 'x' or 'X' or 'b' or 'B'))
-                {
-                    end++;
-                }
-
+                var end = ScanNumber(code, i);
                 tokens.Add(new Preview.CodeToken(i, end - i, Preview.CodeTokenKind.Number));
                 i = end;
                 continue;
@@ -291,14 +286,9 @@ public static class CodeTokenizer
                 continue;
             }
 
-            if (char.IsDigit(code[i]))
+            if (char.IsAsciiDigit(code[i]))
             {
-                var end = i + 1;
-                while (end < code.Length && (char.IsDigit(code[end]) || code[end] == '.'))
-                {
-                    end++;
-                }
-
+                var end = ScanNumber(code, i);
                 tokens.Add(new Preview.CodeToken(i, end - i, Preview.CodeTokenKind.Number));
                 i = end;
                 continue;
@@ -461,6 +451,54 @@ public static class CodeTokenizer
         }
 
         return MergePlain(tokens);
+    }
+
+    // Digits with separators, a 0x, 0b or 0o prefix, a fraction, an exponent and a suffix: 1_000, 0xFF, 1.5e-3f, 42UL, 10px.
+    private static int ScanNumber(string code, int start)
+    {
+        var i = start + 1;
+        if (code[start] == '0' && i < code.Length && code[i] is 'x' or 'X' or 'b' or 'B' or 'o' or 'O')
+        {
+            i++;
+            while (i < code.Length && (char.IsAsciiHexDigit(code[i]) || code[i] == '_'))
+            {
+                i++;
+            }
+        }
+        else
+        {
+            i = SkipDigits(code, i);
+            if (i + 1 < code.Length && code[i] == '.' && char.IsAsciiDigit(code[i + 1]))
+            {
+                i = SkipDigits(code, i + 1);
+            }
+
+            if (i < code.Length && code[i] is 'e' or 'E')
+            {
+                var exponent = i + 1 < code.Length && code[i + 1] is '+' or '-' ? i + 2 : i + 1;
+                if (exponent < code.Length && char.IsAsciiDigit(code[exponent]))
+                {
+                    i = SkipDigits(code, exponent);
+                }
+            }
+        }
+
+        while (i < code.Length && (char.IsAsciiLetterOrDigit(code[i]) || code[i] == '_'))
+        {
+            i++;
+        }
+
+        return i;
+    }
+
+    private static int SkipDigits(string code, int i)
+    {
+        while (i < code.Length && (char.IsAsciiDigit(code[i]) || code[i] == '_'))
+        {
+            i++;
+        }
+
+        return i;
     }
 
     private static int ScanString(string code, int start, char quote, char? escape, bool multiLine)

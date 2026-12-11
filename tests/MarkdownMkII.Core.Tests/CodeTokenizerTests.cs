@@ -64,6 +64,14 @@ public class CodeTokenizerTests
     public void Multi_Line_Strings_Span_Their_Lines(string language, string code, string expected)
         => Assert.Contains(expected, Texts(code, language, CodeTokenKind.String));
 
+    [Theory]
+    [InlineData("csharp", "x = 0xFF + 1e-5 + 1.5f + 10_000 + 0b1010 + 1.0e10 + 42UL;", new[] { "0xFF", "1e-5", "1.5f", "10_000", "0b1010", "1.0e10", "42UL" })]
+    [InlineData("rust", "for i in 1..10 { let x = 2u8; }", new[] { "1", "10", "2u8" })]
+    [InlineData("python", "a = 0xff + 1e3 + 3.14j", new[] { "0xff", "1e3", "3.14j" })]
+    [InlineData("css", "a { margin: 10px 1.5em; }", new[] { "10px", "1.5em" })]
+    public void Numbers_Include_Prefixes_Exponents_And_Suffixes(string language, string code, string[] expected)
+        => Assert.Equal(expected, Texts(code, language, CodeTokenKind.Number));
+
     [Fact]
     public void Tokens_Are_Ordered_Non_Overlapping_And_Inside_The_Code_For_Any_Input()
     {
