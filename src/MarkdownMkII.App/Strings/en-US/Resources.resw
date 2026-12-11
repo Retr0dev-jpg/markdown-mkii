@@ -8,7 +8,7 @@
   <data name="NavEditor.Content" xml:space="preserve"><value>Editor</value></data>
   <data name="NavSettings.Content" xml:space="preserve"><value>Settings</value></data>
   <data name="NavInfo.Content" xml:space="preserve"><value>About</value></data>
-  <data name="LanguageSystemDefault" xml:space="preserve"><value>Match system</value></data>
+  <data name="LanguageSystemDefault" xml:space="preserve"><value>Follow Windows</value></data>
   <data name="LanguageItalian" xml:space="preserve"><value>Italiano</value></data>
   <data name="LanguageEnglish" xml:space="preserve"><value>English</value></data>
   <data name="CmdNew.Label" xml:space="preserve"><value>New note</value></data>
@@ -21,9 +21,9 @@
   <data name="CmdCode.Label" xml:space="preserve"><value>Code</value></data>
   <data name="CmdLink.Label" xml:space="preserve"><value>Link</value></data>
   <data name="CmdImage.Label" xml:space="preserve"><value>Image</value></data>
-  <data name="CmdBullet.Label" xml:space="preserve"><value>Bullets</value></data>
-  <data name="CmdNumbered.Label" xml:space="preserve"><value>Numbered</value></data>
-  <data name="CmdTask.Label" xml:space="preserve"><value>Task</value></data>
+  <data name="CmdBullet.Label" xml:space="preserve"><value>Bulleted list</value></data>
+  <data name="CmdNumbered.Label" xml:space="preserve"><value>Numbered list</value></data>
+  <data name="CmdTask.Label" xml:space="preserve"><value>Task list</value></data>
   <data name="CmdQuote.Label" xml:space="preserve"><value>Quote</value></data>
   <data name="CmdTable.Label" xml:space="preserve"><value>Table</value></data>
   <data name="CmdFence.Label" xml:space="preserve"><value>Code fence</value></data>
@@ -34,7 +34,7 @@
   <data name="CmdH2.Label" xml:space="preserve"><value>Heading 2</value></data>
   <data name="CmdH3.Label" xml:space="preserve"><value>Heading 3</value></data>
   <data name="CmdHeadingCycle.Label" xml:space="preserve"><value>Cycle heading</value></data>
-  <data name="CmdRule.Label" xml:space="preserve"><value>Rule</value></data>
+  <data name="CmdRule.Label" xml:space="preserve"><value>Horizontal rule</value></data>
   <data name="CmdViewEditor.Label" xml:space="preserve"><value>Editor</value></data>
   <data name="CmdViewSplit.Label" xml:space="preserve"><value>Side by side</value></data>
   <data name="CmdViewPreview.Label" xml:space="preserve"><value>Preview</value></data>
@@ -45,7 +45,7 @@
   <data name="FindWholeWord.Content" xml:space="preserve"><value>Whole word</value></data>
   <data name="FindNext.Content" xml:space="preserve"><value>Next</value></data>
   <data name="FindReplace.Content" xml:space="preserve"><value>Replace</value></data>
-  <data name="FindReplaceAll.Content" xml:space="preserve"><value>All</value></data>
+  <data name="FindReplaceAll.Content" xml:space="preserve"><value>Replace all</value></data>
   <data name="FindClose.Content" xml:space="preserve"><value>Close</value></data>
   <data name="EditorPlaceholder.PlaceholderText" xml:space="preserve"><value>Write Markdown…</value></data>
   <data name="OutlineTitle.Text" xml:space="preserve"><value>Outline</value></data>
@@ -271,7 +271,7 @@
   <data name="SettingsTypewriter.Header" xml:space="preserve"><value>Typewriter mode</value></data>
   <data name="SettingsTypewriter.Description" xml:space="preserve"><value>Keeps the current line in view while typing.</value></data>
   <data name="CmdMermaid.Label" xml:space="preserve"><value>Mermaid diagram</value></data>
-  <data name="CmdStar.Label" xml:space="preserve"><value>Star note</value></data>
+  <data name="CmdStar.Label" xml:space="preserve"><value>Toggle favorite</value></data>
   <data name="LibraryStar.Label" xml:space="preserve"><value>Add to favorites</value></data>
   <data name="LibraryUnstar.Label" xml:space="preserve"><value>Remove from favorites</value></data>
   <data name="FrontMatterKey" xml:space="preserve"><value>Front matter field</value></data>
@@ -1130,7 +1130,7 @@
   <data name="ArchiveRemoveTag" xml:space="preserve"><value>Remove tag</value></data>
   <data name="ArchiveRestoreBackup" xml:space="preserve"><value>Restore backup</value></data>
   <data name="ArchiveRestoreDescription" xml:space="preserve"><value>The backup will replace your archive and preferences. A copy of the current data will be saved first.</value></data>
-  <data name="ArchiveRestoreDone" xml:space="preserve"><value>Archive restored. The previous copy is in the archive folder shown in technical details.</value></data>
+  <data name="ArchiveRestoreDone" xml:space="preserve"><value>Archive restored. The previous copy is in the archive folder shown in About → Technical details.</value></data>
   <data name="ArchiveSaveFailed" xml:space="preserve"><value>Save failed</value></data>
   <data name="ArchiveSaving" xml:space="preserve"><value>Saving…</value></data>
   <data name="ArchiveSearchNotes" xml:space="preserve"><value>Search notes…</value></data>
@@ -1251,13 +1251,13 @@
   <data name="SecurityHelloCard.Header" xml:space="preserve"><value>Windows Hello</value></data>
   <data name="SecurityHelloCard.Description" xml:space="preserve"><value>Unlock with your face, fingerprint or Windows PIN on this device.</value></data>
   <data name="SecurityRecoveryCard.Header" xml:space="preserve"><value>Access recovery</value></data>
-  <data name="SecurityRecoveryCard.Description" xml:space="preserve"><value>Keep the code separately. Generating a new one invalidates the previous code in the current archive.</value></data>
+  <data name="SecurityRecoveryCard.Description" xml:space="preserve"><value>Store the code apart from the archive. Generating a new one invalidates the previous code in the current archive.</value></data>
   <data name="SecurityRenewButton.Content" xml:space="preserve"><value>New code</value></data>
   <data name="SecurityRecoverButton.Content" xml:space="preserve"><value>Recover access</value></data>
   <data name="SecurityDetailsCard.Header" xml:space="preserve"><value>Hide all details</value></data>
-  <data name="SecurityDetailsCard.Description" xml:space="preserve"><value>Hide titles, tags, categories, colours and favourites when notes are locked. Text previews are always hidden.</value></data>
+  <data name="SecurityDetailsCard.Description" xml:space="preserve"><value>Hide titles, tags, categories, colors and favorites when notes are locked. Text previews are always hidden.</value></data>
   <data name="SecurityDetailsSwitch.OnContent" xml:space="preserve"><value>Details hidden</value></data>
-  <data name="SecurityDetailsSwitch.OffContent" xml:space="preserve"><value>Title and organisation visible</value></data>
+  <data name="SecurityDetailsSwitch.OffContent" xml:space="preserve"><value>Title and organization visible</value></data>
   <data name="SecurityIdleCard.Header" xml:space="preserve"><value>Automatic locking</value></data>
   <data name="SecurityIdleCard.Description" xml:space="preserve"><value>Lock after a period without interaction in the app. Locking Windows or closing the app always locks your notes.</value></data>
   <data name="SecurityDiskCard.Header" xml:space="preserve"><value>Disk encryption</value></data>
@@ -1301,7 +1301,7 @@ STORAGE: keep this file separately from the archive. Anyone with the code can re
   <data name="ArchiveAllTags" xml:space="preserve"><value>All tags</value></data>
   <data name="ArchiveNoResults" xml:space="preserve"><value>No notes match the search and filters.</value></data>
   <data name="ArchiveClearQuery" xml:space="preserve"><value>Clear search and filters</value></data>
-  <data name="ArchiveFavoritesEmpty" xml:space="preserve"><value>No favorite notes. Star a note from its menu.</value></data>
+  <data name="ArchiveFavoritesEmpty" xml:space="preserve"><value>No favorite notes. Use “Add to favorites” in a note’s menu.</value></data>
   <data name="ArchiveArchiveEmpty" xml:space="preserve"><value>The archive is empty. Archived notes leave the main list without being deleted.</value></data>
   <data name="ArchiveTrashEmpty" xml:space="preserve"><value>The trash is empty.</value></data>
   <data name="NoteModifiedNow" xml:space="preserve"><value>Now</value></data>

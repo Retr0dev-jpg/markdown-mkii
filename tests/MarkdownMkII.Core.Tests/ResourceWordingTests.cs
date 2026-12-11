@@ -12,6 +12,16 @@ public class ResourceWordingTests
         Assert.Contains(strings["SecurityCodeSaved"], strings["RecoveryInstructions"], StringComparison.Ordinal);
     }
 
+    /// <summary>The empty Favorites section names the menu item that adds a note to it.</summary>
+    [Theory]
+    [InlineData("it")]
+    [InlineData("en-US")]
+    public void Empty_Favorites_Name_The_Menu_Item(string language)
+    {
+        var strings = AppSources.Catalog(language);
+        Assert.Contains(strings["LibraryStar.Label"], strings["ArchiveFavoritesEmpty"], StringComparison.Ordinal);
+    }
+
     /// <summary>"Matches: {0}" reads correctly for any count, unlike "{0} matches" with one result.</summary>
     [Theory]
     [InlineData("it")]
