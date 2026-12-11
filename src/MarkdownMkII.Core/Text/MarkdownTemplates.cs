@@ -69,25 +69,24 @@ public static class MarkdownTemplates
     public static string Starter(string title)
     {
         title = TitleOrDefault(title);
-        return $"""
-            ---
-            title: {title}
-            ---
-
-            # {title}
-
-            - [ ] 
-            - [ ] 
-
-            ## 
-
-            **Grassetto**, *corsivo*, `codice`, [link](https://example.com).
-
-            ```csharp
-            Console.WriteLine("Markdown MkII");
-            ```
-
-            """;
+        return Lines(
+            "---",
+            "title: " + title,
+            "---",
+            "",
+            "# " + title,
+            "",
+            "- [ ] ",
+            "- [ ] ",
+            "",
+            "## ",
+            "",
+            "**Grassetto**, *corsivo*, `codice`, [link](https://example.com).",
+            "",
+            "```csharp",
+            "Console.WriteLine(\"Markdown MkII\");",
+            "```",
+            "");
     }
 
     public static string Daily(string? title = null, DateTimeOffset? now = null)
@@ -105,51 +104,36 @@ public static class MarkdownTemplates
             day = parsed.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         }
 
-        return $"""
-            ---
-            title: {title}
-            date: {day}
-            tags: daily
-            ---
-
-            # {title}
-
-            - [ ] 
-
-            ## Note
-
-
-            """;
+        return Lines("---", "title: " + title, "date: " + day, "tags: daily", "---", "", "# " + title, "", "- [ ] ", "", "## Note", "", "");
     }
 
     public static string Meeting(string title)
     {
         title = TitleOrDefault(title);
         var day = DateTime.Now.ToString("yyyy-MM-dd");
-        return $"""
-            ---
-            title: {title}
-            date: {day}
-            tags: meeting
-            ---
-
-            # {title}
-
-            ## Partecipanti
-
-            - 
-
-            ## Ordine del giorno
-
-            1. 
-
-            ## Note
-
-
-            ## Azioni
-
-            - [ ] 
-            """;
+        return Lines(
+            "---",
+            "title: " + title,
+            "date: " + day,
+            "tags: meeting",
+            "---",
+            "",
+            "# " + title,
+            "",
+            "## Partecipanti",
+            "",
+            "- ",
+            "",
+            "## Ordine del giorno",
+            "",
+            "1. ",
+            "",
+            "## Note",
+            "",
+            "",
+            "## Azioni",
+            "",
+            "- [ ] ");
     }
 
     public static string Zettel(string title, DateTimeOffset? now = null)
@@ -157,16 +141,7 @@ public static class MarkdownTemplates
         title = TitleOrDefault(title);
         var stamp = now ?? DateTimeOffset.Now;
         var id = stamp.ToString("yyyyMMddHHmm");
-        return $"""
-            ---
-            title: {title}
-            id: {id}
-            ---
-
-            # {title}
-
-
-            """;
+        return Lines("---", "title: " + title, "id: " + id, "---", "", "# " + title, "", "");
     }
 
     public static string Weekly(string? title = null, DateTimeOffset? now = null)
@@ -175,22 +150,8 @@ public static class MarkdownTemplates
         var stem = WeeklyStem(stamp.DateTime);
         title = string.IsNullOrWhiteSpace(title) ? stem : title.Trim();
         var monday = stamp.Date.AddDays(-(((int)stamp.DayOfWeek + 6) % 7));
-        var days = new System.Text.StringBuilder();
-        for (var i = 0; i < 7; i++)
-        {
-            days.Append("- [[").Append(monday.AddDays(i).ToString("yyyy-MM-dd")).AppendLine("]]");
-        }
-
-        return $"""
-            ---
-            title: {title}
-            tags: weekly
-            ---
-
-            # {title}
-
-            {days}
-            """;
+        var days = Enumerable.Range(0, 7).Select(i => "- [[" + monday.AddDays(i).ToString("yyyy-MM-dd") + "]]");
+        return Lines(["---", "title: " + title, "tags: weekly", "---", "", "# " + title, "", .. days, ""]);
     }
 
     public static string Monthly(string? title = null, DateTimeOffset? now = null)
@@ -198,19 +159,7 @@ public static class MarkdownTemplates
         var stamp = now ?? DateTimeOffset.Now;
         var stem = stamp.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
         title = string.IsNullOrWhiteSpace(title) ? stem : title.Trim();
-        return $"""
-            ---
-            title: {title}
-            tags: monthly
-            ---
-
-            # {title}
-
-            ## Settimane
-
-            - [[{WeeklyStem(stamp.DateTime)}]]
-
-            """;
+        return Lines("---", "title: " + title, "tags: monthly", "---", "", "# " + title, "", "## Settimane", "", "- [[" + WeeklyStem(stamp.DateTime) + "]]", "");
     }
 
     public static string Yearly(string? title = null, DateTimeOffset? now = null)
@@ -218,28 +167,9 @@ public static class MarkdownTemplates
         var stamp = now ?? DateTimeOffset.Now;
         var stem = stamp.ToString("yyyy", System.Globalization.CultureInfo.InvariantCulture);
         title = string.IsNullOrWhiteSpace(title) ? stem : title.Trim();
-        var months = new System.Text.StringBuilder();
-        for (var month = 1; month <= 12; month++)
-        {
-            months.Append("- [[")
-                .Append(stem)
-                .Append('-')
-                .Append(month.ToString("00", System.Globalization.CultureInfo.InvariantCulture))
-                .AppendLine("]]");
-        }
-
-        return $"""
-            ---
-            title: {title}
-            tags: yearly
-            ---
-
-            # {title}
-
-            ## Mesi
-
-            {months}
-            """;
+        var months = Enumerable.Range(1, 12)
+            .Select(month => "- [[" + stem + "-" + month.ToString("00", System.Globalization.CultureInfo.InvariantCulture) + "]]");
+        return Lines(["---", "title: " + title, "tags: yearly", "---", "", "# " + title, "", "## Mesi", "", .. months, ""]);
     }
 
     public static string Quarterly(string? title = null, DateTimeOffset? now = null)
@@ -250,28 +180,10 @@ public static class MarkdownTemplates
         var year = stamp.Year;
         var quarter = ((stamp.Month - 1) / 3) + 1;
         var startMonth = ((quarter - 1) * 3) + 1;
-        var months = new System.Text.StringBuilder();
-        for (var i = 0; i < 3; i++)
-        {
-            months.Append("- [[")
-                .Append(year.ToString("0000", System.Globalization.CultureInfo.InvariantCulture))
-                .Append('-')
-                .Append((startMonth + i).ToString("00", System.Globalization.CultureInfo.InvariantCulture))
-                .AppendLine("]]");
-        }
-
-        return $"""
-            ---
-            title: {title}
-            tags: quarterly
-            ---
-
-            # {title}
-
-            ## Mesi
-
-            {months}
-            """;
+        var months = Enumerable.Range(startMonth, 3).Select(month =>
+            "- [[" + year.ToString("0000", System.Globalization.CultureInfo.InvariantCulture) + "-" +
+            month.ToString("00", System.Globalization.CultureInfo.InvariantCulture) + "]]");
+        return Lines(["---", "title: " + title, "tags: quarterly", "---", "", "# " + title, "", "## Mesi", "", .. months, ""]);
     }
 
     public static string QuarterlyStem(DateTime date)
@@ -289,6 +201,9 @@ public static class MarkdownTemplates
                + "-W"
                + week.ToString("00", System.Globalization.CultureInfo.InvariantCulture);
     }
+
+    // Built line by line: string literals would carry the source file's line endings into the note.
+    private static string Lines(params IEnumerable<string> lines) => string.Join('\n', lines);
 
     private static string TitleOrDefault(string title)
         => string.IsNullOrWhiteSpace(title) ? "Untitled" : title.Trim();
