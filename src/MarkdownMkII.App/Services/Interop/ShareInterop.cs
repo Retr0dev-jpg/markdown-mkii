@@ -5,7 +5,7 @@ using WinRT;
 namespace MarkdownMkII.Services.Interop;
 
 /// <summary>
-/// HWND interop per DataTransferManager, stesso schema di Snappy Desktop.
+/// HWND interop for DataTransferManager, which desktop apps cannot get through GetForCurrentView.
 /// </summary>
 internal static class ShareInterop
 {

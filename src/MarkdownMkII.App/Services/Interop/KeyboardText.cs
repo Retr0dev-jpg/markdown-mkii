@@ -1,4 +1,5 @@
 ﻿using System.Runtime.InteropServices;
+using MarkdownMkII.Core.Editor;
 
 namespace MarkdownMkII.Services.Interop;
 
@@ -32,16 +33,21 @@ internal static class KeyboardText
             : null;
     }
 
-    internal static MarkdownMkII.Core.Editor.CommandGesture ForCurrentLayout(MarkdownMkII.Core.Editor.CommandGesture gesture)
+    internal static CommandGesture ForCurrentLayout(CommandGesture gesture)
     {
         var character = gesture.Key switch { 191 => '/', 219 => '[', 221 => ']', 187 => '+', 189 => '-', 188 => ',', 190 => '.', _ => '\0' };
-        if (character == '\0') return gesture;
-        var translated = VkKeyScanEx(character, GetKeyboardLayout(0));
-        if (translated == -1) return gesture;
-        var modifiers = gesture.Modifiers;
-        if ((translated & 0x100) != 0) modifiers |= MarkdownMkII.Core.Editor.GestureModifiers.Shift;
-        if ((translated & 0x600) != 0) return default; // Never borrow AltGr from text entry.
-        return new(translated & 0xff, modifiers);
+        return character == '\0' ? gesture : FromScan(gesture, VkKeyScanEx(character, GetKeyboardLayout(0)));
+    }
+
+    /// <summary>The key and modifiers that type the gesture's character, given VkKeyScanEx's result for that character.</summary>
+    internal static CommandGesture FromScan(CommandGesture gesture, short scan)
+    {
+        if (scan == -1) return gesture;
+        // Never borrow AltGr from text entry: such a gesture becomes a key that no press produces, kept distinct
+        // per gesture so two of them do not compare as the same shortcut.
+        if ((scan & 0x600) != 0) return new(-gesture.Key, gesture.Modifiers);
+        var modifiers = (scan & 0x100) != 0 ? gesture.Modifiers | GestureModifiers.Shift : gesture.Modifiers;
+        return new(scan & 0xff, modifiers);
     }
 
     [DllImport("user32.dll", EntryPoint = "VkKeyScanExW", ExactSpelling = true, CharSet = CharSet.Unicode)]

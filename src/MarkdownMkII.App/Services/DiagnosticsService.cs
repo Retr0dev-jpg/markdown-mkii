@@ -58,10 +58,9 @@ public static class DiagnosticsService
             return;
         }
 
-        var privateArchive = NoteArchive.Database.IsProtectionConfigured;
-        var text = exception is null
-            ? $"ERROR [{stage}] {message}"
-            : $"ERROR [{stage}] {message} :: {exception.GetType().Name}: {(privateArchive ? exception.HResult.ToString("X8") : exception.Message)}";
+        var text = $"ERROR [{stage}] {LogRedaction.RedactPaths(message)}";
+        if (exception is not null)
+            text += " :: " + LogRedaction.Describe(exception, NoteArchive.Database.IsProtectionConfigured);
         Write(text);
     }
 

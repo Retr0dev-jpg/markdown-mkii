@@ -9,11 +9,22 @@ namespace MarkdownMkII.Services;
 /// </summary>
 internal static class RecoveryDocument
 {
-    public static Task WriteAsync(string path, PreparedCredentials credentials, CancellationToken token = default)
-        => File.WriteAllTextAsync(path, Format(credentials), new System.Text.UTF8Encoding(true), token);
+    /// <summary>Writes through a temporary file, so a failed or cancelled write never leaves a partial code at the destination.</summary>
+    public static async Task WriteAsync(string path, PreparedCredentials credentials, CancellationToken token = default)
+    {
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await File.WriteAllTextAsync(temporary, Format(credentials), new System.Text.UTF8Encoding(true), token);
+            token.ThrowIfCancellationRequested();
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally { FileCleanup.Delete([temporary]); }
+    }
 
     public static string FileName(PreparedCredentials credentials)
-        => $"MarkdownMkII-Recupero-{credentials.ArchiveId[..8]}-{credentials.Created:yyyyMMdd-HHmmss}.txt";
+        => $"MarkdownMkII-{Strings.T("RecoveryFileStem")}-{credentials.ArchiveId[..8]}-" +
+            credentials.Created.ToLocalTime().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture) + ".txt";
 
     public static string Format(PreparedCredentials credentials)
     {

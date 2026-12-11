@@ -53,7 +53,7 @@ NuGet caches a package by id and version: after repacking the same version, dele
 | --- | --- |
 | `tests/MarkdownMkII.Core.Tests` | Parsing, Markdown commands, preview, formulas and diagrams in the IR and the SVG export, the save queue, it/en resource parity and localized error codes |
 | `tests/MarkdownMkII.Storage.Tests` | SQLite, search, history, attachments, import/export, encryption, integrity, 100,000 notes |
-| `tests/MarkdownMkII.App.Logic.Tests` | Editor state, settings, recovery files, the integrity anchor |
+| `tests/MarkdownMkII.App.Logic.Tests` | Editor state, settings, recovery files, the integrity anchor, log redaction, shortcut keys per layout, the idle interval and the password delay |
 | `tests/MarkdownMkII.App.RuntimeChecks` | Resource, formula/diagram drawing, and line number checks to run inside the app started from the debugger ([instructions](../tests/MarkdownMkII.App.RuntimeChecks/README.md)) |
 
 The first three projects also run on Linux; the Windows-registry anchor test exits there without performing checks.
@@ -120,7 +120,7 @@ Edit the file while the app is closed, and clear it when you finish so the app r
 - Archive state (`NoteDatabase.DiagnosticsAsync`): schema, SQLite version, sizes, counts of notes, revisions and attachments, and the state of protection, Windows Hello, cleanup and integrity.
 - The last 20 errors from the diagnostic log.
 
-It never contains note text or titles, passwords or keys. Paths inside the user profile become `%USERPROFILE%`, and the Windows user name becomes `<user>`. The author (`Authors`) and the repository address (`RepositoryUrl`) are set in `Directory.Build.props` and read by `Services/AppLinks.cs` from the assembly.
+It never contains note text or titles, passwords or keys. Paths inside the user profile become `%USERPROFILE%`, and the Windows user name becomes `<user>`. The log itself keeps absolute paths out of error messages (`LogRedaction`): each becomes `<path>` plus its extension, and with protection configured only the exception type and HRESULT are written. The author (`Authors`) and the repository address (`RepositoryUrl`) are set in `Directory.Build.props` and read by `Services/AppLinks.cs` from the assembly.
 
 ## Microsoft Store
 

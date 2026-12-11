@@ -21,7 +21,7 @@ public sealed partial class EditorPage
                     boundTab.SetTextFromEditor(text, start, length);
                 }
             }
-            catch (Exception ex) { DiagnosticsService.LogError("Security", "Testo dell'editor non letto prima del blocco", ex); }
+            catch (Exception ex) { DiagnosticsService.LogError("Security", "Editor text not read before the lock", ex); }
         }
 
         composing = false;
@@ -59,12 +59,24 @@ public sealed partial class EditorPage
     private void OnSecurityChanged(object? sender, EventArgs e)
     {
         if (NoteSecurity.Blocking || App.MainWindow is not MainWindow { IsClosed: false }) return;
+        // The surface stays hidden and read-only rather than showing a protected note of a locked archive.
+        if (ViewModel.CurrentNote?.Metadata?.IsProtected == true && !NoteArchive.Database.IsUnlocked) return;
         Visibility = Microsoft.UI.Xaml.Visibility.Visible;
         EditorBox.IsReadOnly = false;
-        if (ViewModel.CurrentNote?.Metadata?.IsProtected == true && !NoteArchive.Database.IsUnlocked) return;
         if (!ReferenceEquals(boundTab, ViewModel.CurrentNote)) LoadCurrentNote();
         else
         {
+            // ApplyText ignores edits during the lock, so one applied to the model meanwhile (an inserted
+            // attachment) would otherwise be undone by the next keystroke.
+            if (boundTab is not null)
+            {
+                EditorBox.Document.GetText(TextGetOptions.None, out var raw);
+                if (ReadEditorText(raw) != boundTab.Text)
+                {
+                    ApplyText(boundTab.Text, boundTab.CaretStart, 0);
+                    return;
+                }
+            }
             RefreshPreview(force: true);
             RebuildLineNumbers();
             RebuildMinimap();

@@ -961,8 +961,10 @@
   <data name="FactoryResetCard.Header" xml:space="preserve"><value>Reset completo dell’app</value></data>
   <data name="FactoryResetCard.Description" xml:space="preserve"><value>Elimina definitivamente tutte le note, gli allegati, la cronologia, la protezione e le preferenze.</value></data>
   <data name="FactoryResetButton.Content" xml:space="preserve"><value>Elimina tutto…</value></data>
+  <data name="FactoryResetConfirm" xml:space="preserve"><value>Elimina tutto</value></data>
   <data name="FactoryResetTitle" xml:space="preserve"><value>Reset completo</value></data>
   <data name="FactoryResetBody" xml:space="preserve"><value>Verranno eliminati in modo definitivo: tutte le note (anche protette, archiviate e nel cestino), gli allegati, la cronologia delle versioni, la password, il codice di recupero, lo sblocco con Windows Hello, i backup automatici creati prima dei ripristini, il registro diagnostico e le preferenze. La lingua resta invariata. I backup salvati altrove e i file esportati non vengono toccati.</value></data>
+  <data name="FactoryResetPendingDraft" xml:space="preserve"><value>Una modifica a una nota protetta non è ancora stata salvata. Il reset elimina anche questa e il backup non la include: per salvarla, sblocca prima le note.</value></data>
   <data name="FactoryResetBackup" xml:space="preserve"><value>Salva prima un backup completo</value></data>
   <data name="FactoryResetConfirmWord" xml:space="preserve"><value>ELIMINA</value></data>
   <data name="FactoryResetConfirmHint" xml:space="preserve"><value>Per confermare scrivi {0}</value></data>
@@ -970,6 +972,8 @@
   <data name="FactoryResetLeftovers" xml:space="preserve"><value>Alcuni file sono in uso e non sono stati eliminati:</value></data>
   <data name="FactoryResetFailed" xml:space="preserve"><value>Il reset non è stato completato.</value></data>
   <data name="FactoryResetNoBackup" xml:space="preserve"><value>Il backup non è stato salvato, quindi il reset è stato annullato. Nessun dato è stato eliminato.</value></data>
+  <data name="FactoryResetFileNotSaved" xml:space="preserve"><value>Non è stato possibile salvare il file aperto. Se continui, le sue modifiche non salvate andranno perse; il file, che è fuori dall’archivio, non viene eliminato.</value></data>
+  <data name="FactoryResetDiscardFile" xml:space="preserve"><value>Scarta le modifiche e continua</value></data>
   <data name="SettingsOption.System" xml:space="preserve"><value>Come Windows</value></data>
   <data name="SettingsOption.Light" xml:space="preserve"><value>Chiaro</value></data>
   <data name="SettingsOption.Dark" xml:space="preserve"><value>Scuro</value></data>
@@ -1140,6 +1144,10 @@
   <data name="ArchiveRestoreBackup" xml:space="preserve"><value>Ripristina backup</value></data>
   <data name="ArchiveRestoreDescription" xml:space="preserve"><value>Il backup sostituirà l’archivio e le preferenze. Prima verrà conservata una copia dei dati attuali.</value></data>
   <data name="ArchiveRestoreDone" xml:space="preserve"><value>Archivio ripristinato. La copia precedente è nei dettagli tecnici dell’archivio.</value></data>
+  <data name="ArchiveRestoreInvalid" xml:space="preserve"><value>Questo file non è un backup valido, oppure è stato creato da una versione più recente di Markdown MkII. L’archivio non è stato modificato.</value></data>
+  <data name="ArchiveRestoreFailed" xml:space="preserve"><value>Non è stato possibile ripristinare il backup. L’archivio non è stato modificato.</value></data>
+  <data name="ArchiveRestoreUnsaved" xml:space="preserve"><value>Non è stato possibile salvare le modifiche in sospeso, quindi il ripristino è stato annullato. Nessun dato è stato modificato.</value></data>
+  <data name="ArchiveRestoreRollbackFailed" xml:space="preserve"><value>Il ripristino non è riuscito e non è stato possibile rimettere l’archivio precedente. Ripristina da Impostazioni la copia salvata prima del ripristino: {0}</value></data>
   <data name="ArchiveSaveFailed" xml:space="preserve"><value>Salvataggio non riuscito</value></data>
   <data name="ArchiveSaving" xml:space="preserve"><value>Salvataggio…</value></data>
   <data name="ArchiveSearchNotes" xml:space="preserve"><value>Cerca note…</value></data>
@@ -1284,7 +1292,9 @@
   <data name="RecoveryDownloadDescription" xml:space="preserve"><value>Scarica il codice prima di continuare. Recupera tutte le note protette di questo archivio. Diventa valido solo dopo la conferma.</value></data>
   <data name="RecoveryDownloaded" xml:space="preserve"><value>File salvato. Conferma per attivare il codice.</value></data>
   <data name="RecoveryDownloadFailed" xml:space="preserve"><value>Impossibile salvare il file. Scegli una destinazione e riprova.</value></data>
+  <data name="RecoveryFileNotRemoved" xml:space="preserve"><value>Il nuovo codice di recupero non è stato attivato, ma non è stato possibile eliminarne il file. Eliminalo tu per non confonderlo con il codice attuale: {0}</value></data>
   <data name="RecoveryFileType" xml:space="preserve"><value>Codice di recupero</value></data>
+  <data name="RecoveryFileStem" xml:space="preserve"><value>Recupero</value></data>
   <data name="RecoveryArchive" xml:space="preserve"><value>Identificativo archivio</value></data>
   <data name="RecoveryCreated" xml:space="preserve"><value>Data di generazione</value></data>
   <data name="RecoveryInstructions" xml:space="preserve"><value>ATTIVAZIONE: questo codice diventa valido soltanto dopo aver confermato «Ho salvato il codice» nell’app. Se annulli, il codice precedente resta valido.

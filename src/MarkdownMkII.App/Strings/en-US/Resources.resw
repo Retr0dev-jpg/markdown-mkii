@@ -961,8 +961,10 @@
   <data name="FactoryResetCard.Header" xml:space="preserve"><value>Reset the app completely</value></data>
   <data name="FactoryResetCard.Description" xml:space="preserve"><value>Permanently deletes every note, attachment, version history, protection and preference.</value></data>
   <data name="FactoryResetButton.Content" xml:space="preserve"><value>Delete everything…</value></data>
+  <data name="FactoryResetConfirm" xml:space="preserve"><value>Delete everything</value></data>
   <data name="FactoryResetTitle" xml:space="preserve"><value>Complete reset</value></data>
   <data name="FactoryResetBody" xml:space="preserve"><value>This permanently deletes every note (including protected, archived and trashed ones), attachments, version history, the password, the recovery code, Windows Hello unlock, the automatic backups made before restores, the diagnostic log and preferences. The language stays the same. Backups saved elsewhere and exported files are not touched.</value></data>
+  <data name="FactoryResetPendingDraft" xml:space="preserve"><value>A change to a protected note has not been saved yet. The reset deletes it too, and a backup does not include it: unlock your notes first to save it.</value></data>
   <data name="FactoryResetBackup" xml:space="preserve"><value>Save a full backup first</value></data>
   <data name="FactoryResetConfirmWord" xml:space="preserve"><value>DELETE</value></data>
   <data name="FactoryResetConfirmHint" xml:space="preserve"><value>To confirm, type {0}</value></data>
@@ -970,6 +972,8 @@
   <data name="FactoryResetLeftovers" xml:space="preserve"><value>Some files are in use and were not deleted:</value></data>
   <data name="FactoryResetFailed" xml:space="preserve"><value>The reset did not complete.</value></data>
   <data name="FactoryResetNoBackup" xml:space="preserve"><value>The backup was not saved, so the reset was cancelled. No data was deleted.</value></data>
+  <data name="FactoryResetFileNotSaved" xml:space="preserve"><value>The open file could not be saved. If you continue, its unsaved changes are lost; the file itself is outside the archive and is not deleted.</value></data>
+  <data name="FactoryResetDiscardFile" xml:space="preserve"><value>Discard changes and reset</value></data>
   <data name="SettingsOption.System" xml:space="preserve"><value>Follow Windows</value></data>
   <data name="SettingsOption.Light" xml:space="preserve"><value>Light</value></data>
   <data name="SettingsOption.Dark" xml:space="preserve"><value>Dark</value></data>
@@ -1140,6 +1144,10 @@
   <data name="ArchiveRestoreBackup" xml:space="preserve"><value>Restore backup</value></data>
   <data name="ArchiveRestoreDescription" xml:space="preserve"><value>The backup will replace your archive and preferences. A copy of the current data will be saved first.</value></data>
   <data name="ArchiveRestoreDone" xml:space="preserve"><value>Archive restored. The previous copy is in the archive folder shown in technical details.</value></data>
+  <data name="ArchiveRestoreInvalid" xml:space="preserve"><value>This file is not a valid backup, or it was made by a newer version of Markdown MkII. Your archive has not been changed.</value></data>
+  <data name="ArchiveRestoreFailed" xml:space="preserve"><value>The backup could not be restored. Your archive has not been changed.</value></data>
+  <data name="ArchiveRestoreUnsaved" xml:space="preserve"><value>Unsaved changes could not be saved, so the restore was cancelled. No data was changed.</value></data>
+  <data name="ArchiveRestoreRollbackFailed" xml:space="preserve"><value>The restore failed and the previous archive could not be put back. Restore the copy saved before the restore, from Settings: {0}</value></data>
   <data name="ArchiveSaveFailed" xml:space="preserve"><value>Save failed</value></data>
   <data name="ArchiveSaving" xml:space="preserve"><value>Saving…</value></data>
   <data name="ArchiveSearchNotes" xml:space="preserve"><value>Search notes…</value></data>
@@ -1284,7 +1292,9 @@
   <data name="RecoveryDownloadDescription" xml:space="preserve"><value>Download the code before continuing. It recovers all protected notes in this archive. It becomes valid only after confirmation.</value></data>
   <data name="RecoveryDownloaded" xml:space="preserve"><value>File saved. Confirm to activate the code.</value></data>
   <data name="RecoveryDownloadFailed" xml:space="preserve"><value>Unable to save the file. Choose a destination and try again.</value></data>
+  <data name="RecoveryFileNotRemoved" xml:space="preserve"><value>The new recovery code was not activated, but its file could not be deleted. Delete it yourself so you do not mistake it for the current code: {0}</value></data>
   <data name="RecoveryFileType" xml:space="preserve"><value>Recovery code</value></data>
+  <data name="RecoveryFileStem" xml:space="preserve"><value>Recovery</value></data>
   <data name="RecoveryArchive" xml:space="preserve"><value>Archive identifier</value></data>
   <data name="RecoveryCreated" xml:space="preserve"><value>Generation date</value></data>
   <data name="RecoveryInstructions" xml:space="preserve"><value>ACTIVATION: this code becomes valid only after confirming “I have saved the code” in the app. If you cancel, the previous code remains valid.

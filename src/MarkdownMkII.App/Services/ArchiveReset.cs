@@ -21,13 +21,19 @@ public static class ArchiveReset
         var editor = ((MainWindow)App.MainWindow!).Editor;
         try
         {
-            await editor.DiscardForResetAsync();
-            await WindowsHelloProtection.DisableAsync();
+            // An open local file is outside the archive: nothing is erased while its edits could be lost silently.
+            if (!await editor.CloseForResetAsync() &&
+                (!await ConfirmDiscardLocalFileAsync() || !await editor.CloseForResetAsync(discardLocalFile: true)))
+                return;
             await NoteSecurity.ClearAttachmentCacheAsync();
-                await NoteArchive.Database.ResetAsync();
-                var leftovers = await Task.Run(DeleteAppFiles);
-                try { Interop.IntegrityAnchorStore.ForgetAll(); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { leftovers.Add("Integrity"); }
+            await NoteArchive.Database.ResetAsync();
+            // Only once the archive is gone: a reset that fails earlier keeps the pending draft and Windows Hello.
+            editor.ForgetProtectedDrafts();
+            var leftovers = await Task.Run(DeleteAppFiles);
+            try { await WindowsHelloProtection.DisableAsync(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { leftovers.Add("windows-hello.json"); }
+            try { Interop.IntegrityAnchorStore.ForgetAll(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { leftovers.Add("Integrity"); }
             await SettingsService.Instance.ResetAsync();
             await NoteSecurity.RefreshSettingsAsync(notify: true);
             NoteArchive.NotifyChanged();
@@ -38,7 +44,7 @@ public static class ArchiveReset
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Archive", "Reset completo non riuscito", ex);
+            DiagnosticsService.LogError("Archive", "Factory reset failed", ex);
             await ArchiveDialogs.MessageAsync(Strings.T("FactoryResetTitle"), Strings.T("FactoryResetFailed") + "\n\n" + ex.Message);
         }
     }
@@ -50,6 +56,8 @@ public static class ArchiveReset
         var word = Strings.T("FactoryResetConfirmWord");
         var panel = new StackPanel { Spacing = 12, MaxWidth = 460 };
         panel.Children.Add(new TextBlock { Text = Strings.T("FactoryResetBody"), TextWrapping = TextWrapping.Wrap });
+        if (((MainWindow)App.MainWindow!).Editor.HasProtectedDraft)
+            panel.Children.Add(new TextBlock { Text = Strings.T("FactoryResetPendingDraft"), TextWrapping = TextWrapping.Wrap });
         var backup = new CheckBox { Content = Strings.T("FactoryResetBackup"), IsChecked = true };
         panel.Children.Add(backup);
         var confirm = new TextBox { Header = Strings.Format(Strings.DefaultMap, "FactoryResetConfirmHint", word), PlaceholderText = word };
@@ -58,7 +66,7 @@ public static class ArchiveReset
         {
             Title = Strings.T("FactoryResetTitle"),
             Content = panel,
-            PrimaryButtonText = Strings.T("FactoryResetButton.Content"),
+            PrimaryButtonText = Strings.T("FactoryResetConfirm"),
             CloseButtonText = Strings.T("Cancel"),
             DefaultButton = ContentDialogButton.Close,
             IsPrimaryButtonEnabled = false,
@@ -69,6 +77,22 @@ public static class ArchiveReset
         return await dialog.ShowAsync() == ContentDialogResult.Primary ? backup.IsChecked == true : null;
     }
 
+    private static async Task<bool> ConfirmDiscardLocalFileAsync()
+    {
+        var root = (FrameworkElement)App.MainWindow!.Content;
+        var dialog = new ContentDialog
+        {
+            Title = Strings.T("FactoryResetTitle"),
+            Content = new TextBlock { Text = Strings.T("FactoryResetFileNotSaved"), TextWrapping = TextWrapping.Wrap, MaxWidth = 460 },
+            PrimaryButtonText = Strings.T("FactoryResetDiscardFile"),
+            CloseButtonText = Strings.T("Cancel"),
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = root.XamlRoot,
+            RequestedTheme = root.ActualTheme
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+
     private static async Task<bool> TryBackupAsync()
     {
         try
@@ -77,7 +101,7 @@ public static class ArchiveReset
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Archive", "Backup prima del reset non riuscito", ex);
+            DiagnosticsService.LogError("Archive", "Backup before the reset failed", ex);
         }
 
         await ArchiveDialogs.MessageAsync(Strings.T("FactoryResetTitle"), Strings.T("FactoryResetNoBackup"));
