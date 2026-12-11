@@ -44,6 +44,8 @@
   <data name="FindClose.Content" xml:space="preserve"><value>Close</value></data>
   <data name="EditorPlaceholder.PlaceholderText" xml:space="preserve"><value>Write Markdown…</value></data>
   <data name="OutlineTitle.Text" xml:space="preserve"><value>Outline</value></data>
+  <data name="SplitterEditorPreview.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Resize editor and preview</value></data>
+  <data name="SplitterOutline.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Resize outline</value></data>
   <data name="Ok" xml:space="preserve"><value>OK</value></data>
   <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="Untitled" xml:space="preserve"><value>Untitled</value></data>
@@ -737,6 +739,7 @@ Unchanged: {1}
 Failed: {2}
 Not executed: {3}</value></data>
   <data name="LocalFileBadge" xml:space="preserve"><value>Local file, not in the archive</value></data>
+  <data name="StatusShowInExplorer" xml:space="preserve"><value>Show in File Explorer</value></data>
   <data name="LocalFileOpenFailed" xml:space="preserve"><value>Could not open the file</value></data>
   <data name="LocalFileLaunchTitle" xml:space="preserve"><value>Open this file?</value></data>
   <data name="LocalFileLaunchBody" xml:space="preserve"><value>“{0}” will open in the app associated with its type. Open only files from sources you trust.</value></data>

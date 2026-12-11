@@ -44,6 +44,8 @@
   <data name="FindClose.Content" xml:space="preserve"><value>Chiudi</value></data>
   <data name="EditorPlaceholder.PlaceholderText" xml:space="preserve"><value>Scrivi in Markdown…</value></data>
   <data name="OutlineTitle.Text" xml:space="preserve"><value>Struttura</value></data>
+  <data name="SplitterEditorPreview.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Ridimensiona editor e anteprima</value></data>
+  <data name="SplitterOutline.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Ridimensiona la struttura</value></data>
   <data name="Ok" xml:space="preserve"><value>OK</value></data>
   <data name="Cancel" xml:space="preserve"><value>Annulla</value></data>
   <data name="Untitled" xml:space="preserve"><value>Senza titolo</value></data>
@@ -737,6 +739,7 @@ Invariate: {1}
 Non riuscite: {2}
 Non eseguite: {3}</value></data>
   <data name="LocalFileBadge" xml:space="preserve"><value>File locale, non nell’archivio</value></data>
+  <data name="StatusShowInExplorer" xml:space="preserve"><value>Mostra in Esplora file</value></data>
   <data name="LocalFileOpenFailed" xml:space="preserve"><value>Impossibile aprire il file</value></data>
   <data name="LocalFileLaunchTitle" xml:space="preserve"><value>Aprire questo file?</value></data>
   <data name="LocalFileLaunchBody" xml:space="preserve"><value>«{0}» verrà aperto con l’app associata al suo tipo. Apri solo file di provenienza attendibile.</value></data>

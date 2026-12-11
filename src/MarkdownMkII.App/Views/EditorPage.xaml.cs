@@ -108,6 +108,7 @@ public sealed partial class EditorPage : Page, IEditorHost
             OnEditorTextChanged(EditorBox, new RoutedEventArgs());
         };
         InitializeEditorMenus();
+        InitializeStatusActions();
 
         ApplyEditorSettings();
         renderedPreviewSettings = PreviewSettings();

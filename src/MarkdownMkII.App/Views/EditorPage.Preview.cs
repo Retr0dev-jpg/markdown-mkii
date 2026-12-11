@@ -345,6 +345,11 @@ public sealed partial class EditorPage
         QueueSelectionStatistics(tab, selection);
         StatusPath.Text = tab.FilePath is { } filePath ? filePath + " · " + Strings.T("LocalFileBadge") : tab.Title;
         ToolTipService.SetToolTip(StatusPath, tab.FilePath);
+        // A local file's path shows the file in File Explorer; a note's title renames the note.
+        var pathAction = Strings.T(tab.FilePath is null ? "CmdRename.Label" : "StatusShowInExplorer");
+        ToolTipService.SetToolTip(StatusPathButton, pathAction);
+        AutomationProperties.SetHelpText(StatusPathButton, pathAction);
+        StatusPathButton.IsEnabled = StatusLineButton.IsEnabled = true;
         UpdateCaretStatus(tab, selection.Start);
         // The debounced selection statistics own the counts once a note shows them; reading Metrics.Statistics
         // here would start a full count on every keystroke.
@@ -370,6 +375,10 @@ public sealed partial class EditorPage
     {
         StatusPath.Text = string.Empty;
         ToolTipService.SetToolTip(StatusPath, null);
+        ToolTipService.SetToolTip(StatusPathButton, null);
+        AutomationProperties.SetHelpText(StatusPathButton, string.Empty);
+        // Empty buttons would still take the focus.
+        StatusPathButton.IsEnabled = StatusLineButton.IsEnabled = false;
         StatusWords.Text = string.Empty;
         StatusRead.Text = string.Empty;
         StatusLine.Text = string.Empty;
