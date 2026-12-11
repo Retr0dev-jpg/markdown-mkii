@@ -342,6 +342,9 @@ public partial class EditorViewModel
         if (!ReferenceEquals(tab, CurrentNote) || NoteSecurity.Blocking)
             return;
         var items = await NoteArchive.Database.RevisionsAsync(id);
+        // Leaving the editor while the versions load detaches its page, and a lock closes the note.
+        if (host is not { } picker || !ReferenceEquals(tab, CurrentNote) || NoteSecurity.Blocking)
+            return;
         if (items.Count == 0)
         {
             await ArchiveDialogs.MessageAsync(Strings.T("CmdHistory.Label"), Strings.T("HistoryEmpty"));
@@ -349,7 +352,7 @@ public partial class EditorViewModel
         }
 
         var labels = items.Select((r, i) => $"{r.Created.LocalDateTime:g} · {i + 1}").ToArray();
-        var chosen = await host.PickAsync(Strings.T("CmdHistory.Label"), Strings.T("HistorySearch"), labels);
+        var chosen = await picker.PickAsync(Strings.T("CmdHistory.Label"), Strings.T("HistorySearch"), labels);
         var index = Array.IndexOf(labels, chosen);
         if (index < 0)
             return;
