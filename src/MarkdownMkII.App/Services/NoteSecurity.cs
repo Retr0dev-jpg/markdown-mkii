@@ -461,11 +461,22 @@ public static class NoteSecurity
     public static async Task<bool> AuthorizeExportAsync(IEnumerable<string> ids)
     {
         if (Blocking) return false;
-        var protectedContent = false;
-        foreach (var id in ids)
+        IReadOnlyList<NoteSummary> notes;
+        try { notes = await NoteArchive.Database.SummariesAsync(ids); }
+        catch (Exception ex)
         {
-            if (!await EnsureNoteAccessAsync(id)) return false;
-            protectedContent |= await NoteArchive.Database.HasProtectedContentAsync(id);
+            DiagnosticsService.LogError("Security", "Export check failed", ex);
+            if (window is not null) window.Editor.SaveError = Strings.T("ArchiveOpenFailed");
+            return false;
+        }
+        // One query and at most one unlock for the whole selection; notes deleted meanwhile are skipped.
+        if (notes.Count == 0) return false;
+        var protectedContent = notes.Any(note => note.IsProtected);
+        if (protectedContent && !await EnsureUnlockedAsync()) return false;
+        foreach (var note in notes)
+        {
+            if (protectedContent) break;
+            protectedContent = await NoteArchive.Database.HasProtectedContentAsync(note.Id);
         }
         return !protectedContent || await ConfirmPlaintextAsync();
     }
