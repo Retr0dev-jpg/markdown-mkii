@@ -1,4 +1,5 @@
 ﻿using System.Text.RegularExpressions;
+using MkMermaid;
 
 namespace MarkdownMkII.Core.Text;
 
@@ -8,15 +9,24 @@ public static partial class PlantUmlParser
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Sequence);
         code ??= string.Empty;
+        if (code.Length > MermaidEngine.MaxSourceLength)
+        {
+            return false;
+        }
+
         try
         {
-            return TryParseDialect(code, out diagram);
+            if (TryParseDialect(code, out diagram) && diagram.FitsMermaid())
+            {
+                return true;
+            }
         }
         catch (RegexMatchTimeoutException)
         {
-            diagram = new GraphDiagram(false, [], [], GraphKind.Sequence);
-            return false;
         }
+
+        diagram = new GraphDiagram(false, [], [], GraphKind.Sequence);
+        return false;
     }
 
     private static bool TryParseDialect(string code, out GraphDiagram diagram)

@@ -94,4 +94,13 @@ public class DotParserTests
     {
         Assert.False(DotParser.TryParse(source, out _));
     }
+
+    [Fact]
+    public void Graphs_Too_Large_For_MkMermaid_Stay_Code()
+    {
+        var chain = "digraph {\n" + string.Concat(Enumerable.Range(0, 2_100).Select(i => $"n{i} -> n{i + 1}\n")) + "}";
+        Assert.True(chain.Length < MermaidEngine.MaxSourceLength);
+        Assert.False(DotParser.TryParse(chain, out _));
+        Assert.False(DotParser.TryParse("digraph {\n  A -> B\n" + new string(' ', MermaidEngine.MaxSourceLength) + "}", out _));
+    }
 }

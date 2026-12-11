@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using System.Text;
+using MkMermaid;
 
 namespace MarkdownMkII.Core.Text;
 
@@ -99,6 +100,15 @@ public sealed record GraphDiagram(
 
         return flow.Append(body).ToString();
     }
+
+    /// <summary>
+    /// Whether MkMermaid accepts the converted source. Larger diagrams stay code blocks: an error would point at
+    /// generated Mermaid that the user never wrote.
+    /// </summary>
+    internal bool FitsMermaid()
+        => Nodes.Count <= MermaidEngine.MaxElements &&
+           Edges.Count + (Messages?.Count ?? 0) <= MermaidEngine.MaxConnections &&
+           ToMermaid().Length <= MermaidEngine.MaxSourceLength;
 
     /// <summary>Mermaid entity codes for everything that could be read as syntax, so labels stay literal.</summary>
     private static string Escape(string text)

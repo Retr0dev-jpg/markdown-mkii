@@ -1,4 +1,5 @@
 ﻿using System.Text;
+using MkMermaid;
 
 namespace MarkdownMkII.Core.Text;
 
@@ -11,7 +12,8 @@ public static class DotParser
     public static bool TryParse(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], []);
-        var tokens = Tokenize(code ?? string.Empty);
+        code ??= string.Empty;
+        var tokens = code.Length > MermaidEngine.MaxSourceLength ? null : Tokenize(code);
         if (tokens is null)
         {
             return false;
@@ -23,10 +25,16 @@ public static class DotParser
             return false;
         }
 
-        diagram = new GraphDiagram(
+        var graph = new GraphDiagram(
             true,
             reader.Labels.Select(pair => new GraphNode(pair.Key, pair.Value)).ToList(),
             reader.Edges);
+        if (!graph.FitsMermaid())
+        {
+            return false;
+        }
+
+        diagram = graph;
         return true;
     }
 

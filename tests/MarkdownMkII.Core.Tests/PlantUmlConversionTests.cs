@@ -1,4 +1,5 @@
-﻿using MarkdownMkII.Core.Text;
+﻿using MarkdownMkII.Core.Preview;
+using MarkdownMkII.Core.Text;
 using MkMermaid;
 
 namespace MarkdownMkII.Core.Tests;
@@ -388,5 +389,19 @@ public class PlantUmlConversionTests
         Assert.Equal(["WU WU @0 Idle", "WB WB @0 Long idle", "WU WU @100 Waiting"], diagram.Messages!.Select(message => message.From + " " + message.To + " " + message.Text));
         var text = DiagramAssert.Renders(diagram.ToMermaid(), DiagramKind.Sequence);
         Assert.Contains("@100 Waiting", text);
+    }
+
+    [Fact]
+    public void Diagrams_Too_Large_For_MkMermaid_Stay_Code()
+    {
+        var json = "@startjson\n[" + string.Join(",", Enumerable.Range(0, 3_000)) + "]\n@endjson";
+        Assert.False(PlantUmlParser.TryParse(json, out _));
+        var escaped = "@startuml\n" + string.Concat(Enumerable.Repeat("A -> B : " + new string('#', 60) + "\n", 600)) + "@enduml";
+        Assert.True(escaped.Length < MermaidEngine.MaxSourceLength);
+        Assert.False(PlantUmlParser.TryParse(escaped, out _));
+        Assert.False(PlantUmlParser.TryParse("@startuml\nA -> B : x\n" + new string('\'', MermaidEngine.MaxSourceLength) + "\n@enduml", out _));
+        var parsed = DocumentParser.Parse("```plantuml\n" + escaped + "\n```\n");
+        Assert.Empty(parsed.Preview.Blocks.OfType<DiagramBlockIr>());
+        Assert.Single(parsed.Preview.Blocks.OfType<CodeBlockIr>());
     }
 }
