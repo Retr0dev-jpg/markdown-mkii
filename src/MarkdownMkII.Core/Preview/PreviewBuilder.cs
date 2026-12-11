@@ -294,7 +294,7 @@ public static class PreviewBuilder
     private static PreviewBlock ConvertFence(string? language, string code, int start, int end)
     {
         code = code.TrimEnd('\r', '\n');
-        if (DiagramSource.FromFence(language, code) is { } source)
+        if (DiagramSource.FromFence(language, code, cached: true) is { } source)
         {
             return new DiagramBlockIr(source, language, RenderCache.Diagram(source), start, end);
         }

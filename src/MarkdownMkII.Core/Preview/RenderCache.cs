@@ -15,9 +15,10 @@ public static class RenderCache
 
     private static readonly Lru<(string Source, bool Display), MathLayout> Formulas = new(1024);
     private static readonly Lru<string, MermaidDiagram> Diagrams = new(128);
+    private static readonly Lru<(string? Language, string Code), string?> Conversions = new(128);
     private static readonly Lru<(string Code, string? Language), IReadOnlyList<CodeToken>> Tokens = new(256);
 
-    // Each edit of a block is a new key: a huge block is tokenized again rather than kept in many versions.
+    // Each edit of a block is a new key: a huge block is tokenized or converted again rather than kept in many versions.
     private const int MaxCachedCodeLength = 20_000;
 
     public static MathLayout Math(string expression, bool display) =>
@@ -30,10 +31,17 @@ public static class RenderCache
             ? CodeTokenizer.Tokenize(code, language)
             : Tokens.GetOrAdd((code, language), key => CodeTokenizer.Tokenize(key.Code, key.Language));
 
+    /// <summary>The Mermaid a PlantUML or DOT fence converts to, or null; <paramref name="convert"/> runs on a miss.</summary>
+    internal static string? Conversion(string? language, string code, Func<string?, string, string?> convert) =>
+        code.Length > MaxCachedCodeLength
+            ? convert(language, code)
+            : Conversions.GetOrAdd((language, code), key => convert(key.Language, key.Code));
+
     public static void Clear()
     {
         Formulas.Clear();
         Diagrams.Clear();
+        Conversions.Clear();
         Tokens.Clear();
     }
 }
