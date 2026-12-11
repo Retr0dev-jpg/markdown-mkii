@@ -67,7 +67,7 @@ public class DiagnosticsTests
         var parsed = DocumentParser.Parse(text, path);
         Assert.Equal(MarkdownDiagnostics.Analyze(text, path), parsed.Diagnostics);
         Assert.Equal(
-            ["heading-skip", "heading", "heading", "heading"],
+            ["heading-skip", "heading", "wiki-heading", "wiki-heading"],
             parsed.Diagnostics.Select(issue => issue.Code));
         Assert.Equal([2, 4, 6, 6], parsed.Diagnostics.Select(issue => issue.Line));
     }
@@ -134,9 +134,26 @@ public class DiagnosticsTests
     public void Archive_Note_Checks_Links_To_Its_Own_Headings()
     {
         var issues = MarkdownDiagnostics.Analyze("# Introduction\n\nSee [[#Introdution]], [[#Introduction]] and [[Other#X]].\n");
-        var issue = Assert.Single(issues);
-        Assert.Equal(2, issue.Line);
-        Assert.Contains("Introdution", issue.Message);
+        Assert.Equal(new MarkdownIssue(2, "wiki-heading", "Introdution"), Assert.Single(issues));
+    }
+
+    // Core holds no interface text: each issue has a stable code and the name it is about, and the app words it.
+    [Fact]
+    public void Issues_Carry_A_Code_And_Their_Subject()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "mkii-diag-" + Guid.NewGuid().ToString("N"), "doc.md");
+        var issues = MarkdownDiagnostics.Analyze("# A\n\n### B\n\n# A\n\n[[Missing]] [[#Nope]] ![x](gone.png) ![](y.png)\n", path);
+        Assert.Equal(
+            [
+                new MarkdownIssue(2, "heading-skip", "B"),
+                new MarkdownIssue(4, "heading", "A"),
+                new MarkdownIssue(6, "image", "gone.png"),
+                new MarkdownIssue(6, "alt"),
+                new MarkdownIssue(6, "image", "y.png"),
+                new MarkdownIssue(6, "wiki", "Missing"),
+                new MarkdownIssue(6, "wiki-heading", "Nope")
+            ],
+            issues);
     }
 
     [Fact]

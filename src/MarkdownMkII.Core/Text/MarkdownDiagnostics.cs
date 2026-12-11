@@ -3,7 +3,11 @@ using Markdig.Syntax.Inlines;
 
 namespace MarkdownMkII.Core.Text;
 
-public sealed record MarkdownIssue(int Line, string Code, string Message);
+/// <summary>
+/// A problem on a line. <see cref="Code"/> is stable (fence, link, code, whitespace, wiki, wiki-heading, image, alt,
+/// heading, heading-skip) and <see cref="Subject"/> is the target, heading or image it names; the app words the message.
+/// </summary>
+public sealed record MarkdownIssue(int Line, string Code, string? Subject = null);
 
 public static class MarkdownDiagnostics
 {
@@ -50,7 +54,7 @@ public static class MarkdownDiagnostics
         {
             if (fence.FencedChar is '`' or '~' && fence.ClosingFencedCharCount == 0)
             {
-                issues.Add(new MarkdownIssue(map.LineOfOffset(fence.Span.Start), "fence", "Blocco codice non chiuso"));
+                issues.Add(new MarkdownIssue(map.LineOfOffset(fence.Span.Start), "fence"));
             }
         }
     }
@@ -92,7 +96,7 @@ public static class MarkdownDiagnostics
             {
                 if (link.FirstChild is null)
                 {
-                    issues.Add(new MarkdownIssue(line, "link", "Link o immagine vuoti"));
+                    issues.Add(new MarkdownIssue(line, "link"));
                 }
 
                 continue;
@@ -105,13 +109,13 @@ public static class MarkdownDiagnostics
 
             if (link.FirstChild is null)
             {
-                issues.Add(new MarkdownIssue(line, "alt", "Immagine senza testo alternativo"));
+                issues.Add(new MarkdownIssue(line, "alt"));
             }
 
             if (!string.IsNullOrWhiteSpace(documentPath) && IsLocalFile(link.Url) &&
                 Preview.LinkResolver.TryResolveLocal(link.Url, documentPath) is null)
             {
-                issues.Add(new MarkdownIssue(line, "image", "Immagine locale mancante"));
+                issues.Add(new MarkdownIssue(line, "image", link.Url));
             }
         }
     }
@@ -146,7 +150,7 @@ public static class MarkdownDiagnostics
                     var line = map.LineOfOffset(i);
                     if (reported.Add(line))
                     {
-                        issues.Add(new MarkdownIssue(line, "code", "Virgolette di codice inline non bilanciate"));
+                        issues.Add(new MarkdownIssue(line, "code"));
                     }
 
                     break;
@@ -167,7 +171,7 @@ public static class MarkdownDiagnostics
 
             if (text.EndsWith('\t') || (text.EndsWith(' ') && !text.EndsWith("  ", StringComparison.Ordinal)))
             {
-                issues.Add(new MarkdownIssue(line, "whitespace", "Spazi finali"));
+                issues.Add(new MarkdownIssue(line, "whitespace"));
             }
         }
     }
@@ -196,7 +200,7 @@ public static class MarkdownDiagnostics
                 var resolved = Markdown.WikiIndex.Resolve(hit.Target, documentPath, folders);
                 if (resolved is null)
                 {
-                    issues.Add(new MarkdownIssue(map.LineOfOffset(hit.Start), "wiki", "Wikilink non trovato: " + hit.Target));
+                    issues.Add(new MarkdownIssue(map.LineOfOffset(hit.Start), "wiki", hit.Target));
                 }
                 // A media fragment such as #page=3 or #t=60 is not a heading, and the file is not Markdown.
                 else if (hit.Heading is not null && !Markdown.WikiIndex.IsMediaTarget(hit.Target))
@@ -209,7 +213,7 @@ public static class MarkdownDiagnostics
 
             if (found == false)
             {
-                issues.Add(new MarkdownIssue(map.LineOfOffset(hit.Start), "heading", "Titolo wikilink mancante: " + hit.Heading));
+                issues.Add(new MarkdownIssue(map.LineOfOffset(hit.Start), "wiki-heading", hit.Heading));
             }
         }
     }
@@ -234,12 +238,12 @@ public static class MarkdownDiagnostics
         {
             if (!seen.Add(node.Title))
             {
-                issues.Add(new MarkdownIssue(node.SourceLine, "heading", "Titolo duplicato: " + node.Title));
+                issues.Add(new MarkdownIssue(node.SourceLine, "heading", node.Title));
             }
 
             if (last > 0 && node.Level > last + 1)
             {
-                issues.Add(new MarkdownIssue(node.SourceLine, "heading-skip", "Livello titolo saltato: " + node.Title));
+                issues.Add(new MarkdownIssue(node.SourceLine, "heading-skip", node.Title));
             }
 
             last = node.Level;
