@@ -23,19 +23,27 @@ public partial class EditorViewModel : ObservableObject
         host = editorHost;
     }
 
+    /// <summary>
+    /// Called when the page unloads: an unloaded page no longer hears the lock, so the view model must neither keep it
+    /// (and the note text in its controls) alive nor call it. Commands and navigation work without a host.
+    /// </summary>
+    public void DetachHost(IEditorHost editorHost)
+    {
+        if (ReferenceEquals(host, editorHost))
+            host = null;
+    }
+
     [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public void Print() => host?.Print();
 
+    // Like other editors, Ctrl+F always shows and focuses the find bar; Esc or its close button hides it.
     [RelayCommand]
-    public void ToggleFind()
+    public void ShowFind()
     {
-        if (CurrentNote is null)
+        if (CurrentNote is not null)
         {
-            return;
+            host?.ShowFind();
         }
-
-        CurrentNote.FindBarOpen = !CurrentNote.FindBarOpen;
-        host?.ShowFind();
     }
 
     public bool TryContinueBlock()
@@ -279,6 +287,7 @@ public partial class EditorViewModel : ObservableObject
             return;
         }
 
+        CurrentNote.EnsureParsed();
         var line = CurrentNote.Parsed?.Lines.LineOfOffset(host.GetSelection().Start) ?? 0;
         if (!HeadingFold.Toggle(CurrentNote.FoldedHeadings, CurrentNote.Outline, line) &&
             !FenceFold.Toggle(CurrentNote.FoldedHeadings, CurrentNote.Text, line) &&
@@ -298,6 +307,7 @@ public partial class EditorViewModel : ObservableObject
             return;
         }
 
+        CurrentNote.EnsureParsed();
         HeadingFold.FoldAll(CurrentNote.FoldedHeadings, CurrentNote.Outline, CurrentNote.Text);
         CurrentNote.NotifyOutline();
     }
@@ -314,13 +324,15 @@ public partial class EditorViewModel : ObservableObject
         CurrentNote.NotifyOutline();
     }
 
-    public void ToggleFoldHeadingAt(int line)
+    public void ToggleFoldHeadingAt(int outlineLine)
     {
-        if (CurrentNote is null)
+        // The outline row comes from the last parse, which typing may have made stale.
+        if (CurrentNote?.CurrentLine(outlineLine) is not { } line)
         {
             return;
         }
 
+        CurrentNote.EnsureParsed();
         if (!HeadingFold.Toggle(CurrentNote.FoldedHeadings, CurrentNote.Outline, line) &&
             !FenceFold.Toggle(CurrentNote.FoldedHeadings, CurrentNote.Text, line) &&
             !ListFold.Toggle(CurrentNote.FoldedHeadings, CurrentNote.Text, line))
@@ -360,6 +372,7 @@ public partial class EditorViewModel : ObservableObject
             return;
         }
 
+        CurrentNote.EnsureParsed();
         var node = CurrentNote.Outline.FirstOrDefault(item =>
             string.Equals(item.Id, id, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(item.Title, id, StringComparison.OrdinalIgnoreCase) ||
@@ -461,7 +474,13 @@ public partial class EditorViewModel : ObservableObject
 
     private void GoToIssue(int direction)
     {
-        if (CurrentNote?.Parsed is null || host is null)
+        if (CurrentNote is null || host is null)
+        {
+            return;
+        }
+
+        CurrentNote.EnsureParsed();
+        if (CurrentNote.Parsed is null)
         {
             return;
         }
@@ -600,7 +619,7 @@ public partial class EditorViewModel : ObservableObject
         }
 
         var (start, _) = host.GetSelection();
-        var result = MarkdownSnippets.TryExpand(CurrentNote.Text, start, fileName: CurrentNote.FileName);
+        var result = MarkdownSnippets.TryExpand(CurrentNote.Text, start, fileName: CurrentNote.SnippetFileName);
         if (result is null)
         {
             return false;
@@ -631,7 +650,10 @@ public partial class EditorViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(HasNote))]
     public Task FrontMatterAsync() => EditFrontMatterAsync(null);
 
-    public async Task EditFrontMatterAsync(string? key)
+    // The editor context menu calls this directly, so failures are reported here.
+    public Task EditFrontMatterAsync(string? key) => ArchiveDialogs.RunAsync(() => EditFrontMatterCoreAsync(key));
+
+    private async Task EditFrontMatterCoreAsync(string? key)
     {
         if (CurrentNote is not { } sourceTab) return;
         if (!FrontMatter.TrySplit(sourceTab.Text, out var fields, out _))
@@ -671,33 +693,27 @@ public partial class EditorViewModel : ObservableObject
             return;
         }
 
-        var kind = await host.PickAsync(
-            Strings.T("CmdMermaid.Label"),
-            Strings.T("MermaidKind"),
-            ["flowchart", "sequence", "pie", "state", "class", "gantt", "er", "plantuml", "usecase", "object", "deployment", "mindmap", "gitgraph", "timeline", "journey", "quadrant", "sankey", "xychart", "block", "timing", "requirement", "nwdiag", "c4", "architecture", "packet", "kanban", "radar", "salt", "treemap", "zenuml", "wbs", "ganttpuml", "jsonpuml", "yamlpuml", "mindmappuml", "ditaa", "regex", "ebnf", "archimate", "chen", "ie", "mathpuml", "latexpuml", "chronology", "sdl", "bpmn", "boardpuml", "gitpuml", "filespuml", "jcckit", "wireviz", "projectpuml", "dotpuml", "neato", "circo", "fdp", "twopi", "osage", "patchwork", "sfdp", "nop", "rack", "packetpuml", "c4puml", "elk", "smetana", "vizjs", "svek", "teoz", "picpuml", "creole", "eps", "umlet", "jlatexmath", "cute", "flowpuml", "defpuml", "mappuml", "listpuml", "networkpuml", "xmipuml", "scxmlpuml", "junglepuml", "infopuml", "entitypuml", "sudokupuml", "packagepuml", "folderpuml", "framepuml", "cloudpuml", "nodepuml", "queuepuml", "databasepuml", "rectanglepuml", "storagepuml", "cardpuml", "stackpuml", "artifactpuml", "hexagonpuml", "boundarypuml", "controlpuml", "interfacepuml", "actorpuml", "agentpuml", "labelpuml", "personpuml", "circlepuml", "collectionspuml", "togetherpuml", "notepuml", "boxpuml", "ovalpuml", "roundedpuml", "hiddenpuml", "partitionpuml", "grouppuml", "objectpuml", "treepuml", "legendpuml", "lanepuml", "swimpuml", "headerpuml", "footerpuml", "titlepuml", "captionpuml", "newpagepuml"]);
-        if (kind is null) return;
+        var typed = await host.PickAsync(Strings.T("CmdMermaid.Label"), Strings.T("MermaidKind"), EditorRules.DiagramKinds);
+        // Typed text that names no offered kind would silently insert a flowchart.
+        if (EditorRules.DiagramKinds.FirstOrDefault(k => k.Equals(typed?.Trim(), StringComparison.OrdinalIgnoreCase)) is not { } kind) return;
         ApplyEdit(sourceTab, (t, s, l) => MarkdownEditing.InsertMermaid(t, s, l, kind));
     }
 
-    [RelayCommand(CanExecute = nameof(HasNote))]
+    [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public void CopyWikilink()
     {
-        var stem = "note://" + CurrentNote!.NoteId;
-        var heading = string.Empty;
-        if (CurrentNote is not null)
+        if (CurrentNote is not { NoteId: { } id } tab)
         {
-            var (start, _) = host?.GetSelection() ?? (0, 0);
-            var map = new LineMap(CurrentNote.Text);
-            var line = map.LineOfOffset(Math.Clamp(start, 0, CurrentNote.Text.Length));
-            var raw = map.LineText(line);
-            var level = MarkdownEditing.HeadingLevel(raw);
-            if (level is >= 1 and <= 6)
-            {
-                heading = raw.TrimStart()[level..].Trim();
-            }
+            return;
         }
 
-        _ = CopyToClipboardAsync(heading.Length == 0 ? "[[" + stem + "|" + CurrentNote!.Title + "]]" : "[[" + stem + "#" + heading + "|" + heading + "]]");
+        var stem = "note://" + id;
+        var (start, _) = host?.GetSelection() ?? (0, 0);
+        var map = new LineMap(tab.Text);
+        var raw = map.LineText(map.LineOfOffset(Math.Clamp(start, 0, tab.Text.Length)));
+        var level = MarkdownEditing.HeadingLevel(raw);
+        var heading = level is >= 1 and <= 6 ? raw.TrimStart()[level..].Trim() : string.Empty;
+        _ = CopyToClipboardAsync(heading.Length == 0 ? "[[" + stem + "|" + tab.Title + "]]" : "[[" + stem + "#" + heading + "|" + heading + "]]");
     }
 
     [RelayCommand(CanExecute = nameof(HasNote))]
@@ -712,7 +728,6 @@ public partial class EditorViewModel : ObservableObject
         }
 
         CurrentNote.SlideIndex = CurrentNote.SlideIndex < 0 ? 0 : -1;
-        CurrentNote.KanbanMode = false;
     }
 
     [RelayCommand(CanExecute = nameof(HasNote))]
@@ -724,10 +739,6 @@ public partial class EditorViewModel : ObservableObject
         }
 
         CurrentNote.KanbanMode = !CurrentNote.KanbanMode;
-        if (CurrentNote.KanbanMode)
-        {
-            CurrentNote.SlideIndex = -1;
-        }
     }
 
     [RelayCommand(CanExecute = nameof(HasNote))]
@@ -743,7 +754,6 @@ public partial class EditorViewModel : ObservableObject
         {
             CurrentNote.KanbanMode = false;
             CurrentNote.DiffMode = false;
-            CurrentNote.DiffAgainstText = null;
         }
     }
 
@@ -763,15 +773,6 @@ public partial class EditorViewModel : ObservableObject
             tab.DiffAgainstText = versions.FirstOrDefault(r => r.Markdown != tab.Text)?.Markdown ?? tab.Text;
         }
         tab.DiffMode = !tab.DiffMode;
-        if (CurrentNote.DiffMode)
-        {
-            CurrentNote.KanbanMode = false;
-            CurrentNote.SlideIndex = -1;
-        }
-        else
-        {
-            CurrentNote.DiffAgainstText = null;
-        }
     }
 
     [RelayCommand(CanExecute = nameof(HasNote))]
@@ -872,47 +873,31 @@ public partial class EditorViewModel : ObservableObject
     public void InsertBibliography()
         => ApplyEdit((text, _, _) => MarkdownCitations.Upsert(text, Strings.T("BibliographyHeading")));
 
-    public void CycleKanbanCard(int line)
-        => ApplyEdit((text, _, _) => MarkdownKanban.Toggle(text, line));
-
-    public void MoveKanbanCard(int line, int delta)
-        => ApplyEdit((text, _, _) => MarkdownKanban.Move(text, line, delta));
-
-    [RelayCommand(CanExecute = nameof(HasNote))]
-    public void NextSlide()
+    public void CycleKanbanCard(int boardLine)
     {
-        ShiftSlide(1);
+        if (PreviewLine(boardLine) is { } line)
+            ApplyEdit((text, _, _) => MarkdownKanban.Toggle(text, line));
+    }
+
+    public void MoveKanbanCard(int boardLine, int delta)
+    {
+        if (PreviewLine(boardLine) is { } line)
+            ApplyEdit((text, _, _) => MarkdownKanban.Move(text, line, delta));
+    }
+
+    // The preview and the board can be older than the text (Live preview off): find the clicked line again.
+    private int? PreviewLine(int previewLine)
+    {
+        if (CurrentNote?.CurrentLine(previewLine) is { } line) return line;
+        host?.RefreshPreviewNow();
+        return null;
     }
 
     [RelayCommand(CanExecute = nameof(HasNote))]
-    public void PreviousSlide()
-    {
-        ShiftSlide(-1);
-    }
+    public void NextSlide() => CurrentNote?.ShiftSlide(1);
 
-    private void ShiftSlide(int delta)
-    {
-        if (CurrentNote is null)
-        {
-            return;
-        }
-
-        CurrentNote.Reparse();
-        CurrentNote.KanbanMode = false;
-        if (CurrentNote.Preview is null)
-        {
-            return;
-        }
-
-        var slides = ScrollMapper.Slides(CurrentNote.Preview.Blocks);
-        if (slides.Count == 0)
-        {
-            return;
-        }
-
-        var index = CurrentNote.SlideIndex < 0 ? 0 : CurrentNote.SlideIndex;
-        CurrentNote.SlideIndex = (index + delta + slides.Count) % slides.Count;
-    }
+    [RelayCommand(CanExecute = nameof(HasNote))]
+    public void PreviousSlide() => CurrentNote?.ShiftSlide(-1);
 
     [RelayCommand(CanExecute = nameof(HasNote))]
     public void CopyMarkdown()
@@ -987,9 +972,6 @@ public partial class EditorViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(HasNote))]
-    public void SplitVertical() => SetViewMode("SplitVertical");
-
-    [RelayCommand(CanExecute = nameof(HasNote))]
     public void CopyHeadingLink()
     {
         if (CurrentNote is null || host is null)
@@ -997,31 +979,30 @@ public partial class EditorViewModel : ObservableObject
             return;
         }
 
+        CurrentNote.EnsureParsed();
         var (start, _) = host.GetSelection();
         var line = new LineMap(CurrentNote.Text).LineOfOffset(start);
         var node = CurrentNote.Outline.LastOrDefault(item => item.SourceLine <= line) ??
                    CurrentNote.Outline.FirstOrDefault();
-        var title = node?.Title ?? Path.GetFileNameWithoutExtension(CurrentNote.FileName);
+        var title = node?.Title ?? CurrentNote.Title;
         var id = node?.Id ?? MarkdownEditing.HeadingAnchor(title);
         _ = CopyToClipboardAsync($"[{title}](#{id})");
     }
 
-    public void SetTaskChecked(int sourceLine, bool isChecked)
+    public void SetTaskChecked(int previewLine, bool isChecked)
     {
-        if (CurrentNote is null)
+        if (CurrentNote is not { } tab || PreviewLine(previewLine) is not { } line)
         {
             return;
         }
 
-        var result = MarkdownEditing.SetTaskChecked(CurrentNote.Text, sourceLine, isChecked);
-        ApplyResult(CurrentNote, result);
+        var result = MarkdownEditing.SetTaskChecked(tab.Text, line, isChecked);
+        ApplyResult(tab, result);
     }
 
     private void NotifySelectionCommands()
     {
-        // The palette owns the command catalog; only these two commands are UI-only.
-        selectionCommands ??= EditorPalette.Commands(this).Select(item => item.Command)
-            .Append(CloseEditorCommand).Append(FrontMatterCommand).Distinct().ToArray();
+        selectionCommands ??= EditorPalette.Commands(this).Select(item => item.Command).Distinct().ToArray();
         foreach (var command in selectionCommands) command.NotifyCanExecuteChanged();
     }
 

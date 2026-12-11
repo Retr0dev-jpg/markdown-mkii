@@ -290,6 +290,7 @@
   <data name="CmdHistory.Label" xml:space="preserve"><value>Local history</value></data>
   <data name="VaultIssuesEmpty" xml:space="preserve"><value>No issues in the vault.</value></data>
   <data name="HistoryEmpty" xml:space="preserve"><value>No previous versions.</value></data>
+  <data name="HistorySearch" xml:space="preserve"><value>Search versions…</value></data>
   <data name="CmdExtractNote.Label" xml:space="preserve"><value>Extract to note</value></data>
   <data name="CmdLinkify.Label" xml:space="preserve"><value>Linkify mentions</value></data>
   <data name="CmdCopyWikilink.Label" xml:space="preserve"><value>Copy wikilink</value></data>
@@ -914,7 +915,6 @@
   <data name="WorkspaceSaved" xml:space="preserve"><value>Saved</value></data>
   <data name="WorkspaceUnsaved" xml:space="preserve"><value>Unsaved</value></data>
   <data name="WorkspaceNew" xml:space="preserve"><value>New note</value></data>
-  <data name="WorkspaceEmptyNote" xml:space="preserve"><value>Start writing…</value></data>
   <data name="WorkspacePin" xml:space="preserve"><value>Pin note</value></data>
   <data name="WorkspaceUnpin" xml:space="preserve"><value>Unpin note</value></data>
   <data name="WorkspaceClose" xml:space="preserve"><value>Close note</value></data>
@@ -987,8 +987,8 @@
   <data name="SettingsOption.Preview" xml:space="preserve"><value>Preview</value></data>
   <data name="SettingsOption.Split" xml:space="preserve"><value>Side by side</value></data>
   <data name="SettingsOption.SplitVertical" xml:space="preserve"><value>Stacked</value></data>
-  <data name="SettingsOption.fluent" xml:space="preserve"><value>Light</value></data>
-  <data name="SettingsOption.dark" xml:space="preserve"><value>Dark</value></data>
+  <data name="SettingsOption.CssFluent" xml:space="preserve"><value>Light</value></data>
+  <data name="SettingsOption.CssDark" xml:space="preserve"><value>Dark</value></data>
   <data name="InfoAppCard.Description" xml:space="preserve"><value>Markdown notes, saved automatically in your local archive.</value></data>
   <data name="InfoVersionCard.Header" xml:space="preserve"><value>Version</value></data>
   <data name="InfoVersionCard.Description" xml:space="preserve"><value>App version and process architecture.</value></data>
@@ -1140,6 +1140,7 @@
   <data name="ArchiveImportWarnings" xml:space="preserve"><value>Import results</value></data>
   <data name="ArchiveNewCategory" xml:space="preserve"><value>Or create a category…</value></data>
   <data name="ArchiveOpenFailed" xml:space="preserve"><value>Could not open the archive.</value></data>
+  <data name="NoteOpenFailed" xml:space="preserve"><value>Could not open the note</value></data>
   <data name="ArchiveRemoveTag" xml:space="preserve"><value>Remove tag</value></data>
   <data name="ArchiveRestoreBackup" xml:space="preserve"><value>Restore backup</value></data>
   <data name="ArchiveRestoreDescription" xml:space="preserve"><value>The backup will replace your archive and preferences. A copy of the current data will be saved first.</value></data>
@@ -1149,6 +1150,10 @@
   <data name="ArchiveRestoreUnsaved" xml:space="preserve"><value>Unsaved changes could not be saved, so the restore was cancelled. No data was changed.</value></data>
   <data name="ArchiveRestoreRollbackFailed" xml:space="preserve"><value>The restore failed and the previous archive could not be put back. Restore the copy saved before the restore, from Settings: {0}</value></data>
   <data name="ArchiveSaveFailed" xml:space="preserve"><value>Save failed</value></data>
+  <data name="SaveFailedTitle" xml:space="preserve"><value>Changes not saved</value></data>
+  <data name="SaveFailedBody" xml:space="preserve"><value>“{0}” could not be saved ({1}). Save a copy to keep your changes, or discard them to continue.</value></data>
+  <data name="SaveFailedCopy" xml:space="preserve"><value>Save a copy</value></data>
+  <data name="SaveFailedDiscard" xml:space="preserve"><value>Discard changes</value></data>
   <data name="ArchiveSaving" xml:space="preserve"><value>Saving…</value></data>
   <data name="ArchiveSearchNotes" xml:space="preserve"><value>Search notes…</value></data>
   <data name="ArchiveTags" xml:space="preserve"><value>Tags</value></data>
@@ -1353,6 +1358,10 @@ Failed: {2}
 Not executed: {3}</value></data>
   <data name="LocalFileBadge" xml:space="preserve"><value>Local file, not in the archive</value></data>
   <data name="LocalFileOpenFailed" xml:space="preserve"><value>Could not open the file</value></data>
+  <data name="LocalFileLaunchTitle" xml:space="preserve"><value>Open this file?</value></data>
+  <data name="LocalFileLaunchBody" xml:space="preserve"><value>“{0}” will open in the app associated with its type. Open only files from sources you trust.</value></data>
+  <data name="LocalFileLaunchOpen" xml:space="preserve"><value>Open</value></data>
+  <data name="LocalFileNetworkLink" xml:space="preserve"><value>Links to files on other computers are not opened.</value></data>
   <data name="LocalFileSaveFailed" xml:space="preserve"><value>Could not save the file</value></data>
   <data name="LocalFileChangedTitle" xml:space="preserve"><value>File changed by another program</value></data>
   <data name="LocalFileChangedBody" xml:space="preserve"><value>“{0}” changed on disk after it was opened. Reload it to discard the edits made here, or overwrite it with the editor text.</value></data>

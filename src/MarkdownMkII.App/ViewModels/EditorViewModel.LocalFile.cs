@@ -1,14 +1,17 @@
-﻿using MarkdownMkII.Core.Services;
+﻿using System.Runtime.InteropServices;
+using MarkdownMkII.Core.Services;
 using MarkdownMkII.Core.Text;
 using MarkdownMkII.Services;
 using MarkdownMkII.Services.Localization;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 
 namespace MarkdownMkII.ViewModels;
 
 public partial class EditorViewModel
 {
     private readonly DocumentStore localFiles = new();
-    private string? localOverwritePath;
+    private LocalOverwriteConsent? localOverwrite;
     private bool localConflictOpen;
     private bool localConflictDismissed;
 
@@ -42,7 +45,7 @@ public partial class EditorViewModel
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            DiagnosticsService.LogError("LocalFile", "Apertura file locale non riuscita", ex);
+            DiagnosticsService.LogError("LocalFile", "Opening the local file failed", ex);
             failure = ex.Message;
         }
         finally
@@ -58,11 +61,12 @@ public partial class EditorViewModel
     {
         var tab = pending.Tab;
         var path = tab.FilePath!;
-        var overwrite = string.Equals(localOverwritePath, path, StringComparison.OrdinalIgnoreCase);
+        // A failed overwrite is retried only while the disk still holds the version the user chose to replace.
+        var overwrite = localOverwrite?.Allows(path, File.GetLastWriteTimeUtc(path)) == true;
         if (!overwrite && DocumentStore.IsNewerOnDisk(path, tab.FileWriteTimeUtc))
             throw new LocalFileConflictException();
         await localFiles.SaveAsync(path, pending.Snapshot.Text, tab.FileProfile);
-        localOverwritePath = null;
+        localOverwrite = null;
         tab.CompleteLocalSave(pending.Snapshot, File.GetLastWriteTimeUtc(path));
     }
 
@@ -79,7 +83,7 @@ public partial class EditorViewModel
             {
                 case LocalFileChoice.Overwrite:
                     localConflictDismissed = false;
-                    localOverwritePath = path;
+                    localOverwrite = new(path, File.GetLastWriteTimeUtc(path));
                     return true;
                 case LocalFileChoice.Reload:
                     var file = await localFiles.LoadAsync(path);
@@ -94,15 +98,104 @@ public partial class EditorViewModel
             }
         }
         // COMException: another ContentDialog is already open.
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException)
         {
-            DiagnosticsService.LogError("LocalFile", "Conflitto sul file locale non risolto", ex);
+            DiagnosticsService.LogError("LocalFile", "The local file conflict was not resolved", ex);
             return false;
         }
         finally
         {
             localConflictOpen = false;
         }
+    }
+
+    private enum SaveFailureChoice { Cancel, SaveCopy, Discard }
+
+    private bool saveFailureOpen;
+
+    /// <summary>Offers to keep the changes in a copy or to discard them; true when nothing is left unsaved.</summary>
+    private async Task<bool> ResolveSaveFailureAsync(NoteEditorViewModel tab, Exception error)
+    {
+        if (saveFailureOpen || NoteSecurity.Blocking || tab.SavedText is not { } savedText)
+            return false;
+        saveFailureOpen = true;
+        try
+        {
+            var choice = await AskSaveFailureAsync(tab.FilePath is { } path ? Path.GetFileName(path) : tab.Title, error.Message);
+            if (choice == SaveFailureChoice.Cancel || NoteSecurity.Blocking || !ReferenceEquals(tab, CurrentNote))
+                return false;
+            if (choice == SaveFailureChoice.SaveCopy)
+            {
+                if (!await SaveCopyAsync(tab))
+                    return false;
+                // A local document now edits its copy; typing during the picker is saved there next.
+                if (tab.IsLocalFile)
+                    return !tab.IsDirty;
+            }
+
+            // Discarded, or kept in the copy: the note returns to its saved text, as an edit that can be undone.
+            if (ReferenceEquals(tab, CurrentNote))
+                ApplyEdit(tab, (_, _, _) => new EditResult(savedText, 0, 0), focus: false);
+            saveRetry.Succeed();
+            return !tab.IsDirty;
+        }
+        catch (Exception ex)
+        {
+            DiagnosticsService.LogError("Editor", "Keeping the unsaved changes failed", ex);
+            try { await ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"), ex.Message); }
+            catch (COMException) { }
+            return false;
+        }
+        finally
+        {
+            saveFailureOpen = false;
+        }
+    }
+
+    private async Task<bool> SaveCopyAsync(NoteEditorViewModel tab)
+    {
+        var snapshot = tab.CaptureSaveSnapshot();
+        if (tab.FilePath is { } path)
+        {
+            var file = await FilePickerService.SaveMarkdownAsync(Path.GetFileName(path));
+            if (file is null || !ReferenceEquals(tab, CurrentNote))
+                return false;
+            await localFiles.SaveAsync(file.Path, snapshot.Text, tab.FileProfile);
+            tab.MoveLocalFile(file.Path, File.GetLastWriteTimeUtc(file.Path), snapshot);
+            localOverwrite = null;
+            localConflictDismissed = false;
+            return true;
+        }
+
+        var title = tab.Title + " " + Strings.T("ArchiveCopySuffix");
+        var note = tab.Metadata?.IsProtected == true
+            ? await NoteArchive.Database.CreateProtectedAsync(title, snapshot.Text, tab.NoteId)
+            : await NoteArchive.Database.CreateAsync(title, snapshot.Text);
+        NoteArchive.NotifyChanged(ArchiveChangeKind.Inserted, note.Summary);
+        return true;
+    }
+
+    private static async Task<SaveFailureChoice> AskSaveFailureAsync(string name, string reason)
+    {
+        if (App.MainWindow?.Content is not FrameworkElement root)
+            return SaveFailureChoice.Cancel;
+        var dialog = new ContentDialog
+        {
+            Title = Strings.T("SaveFailedTitle"),
+            Content = new TextBlock { Text = Strings.Format(Strings.DefaultMap, "SaveFailedBody", name, reason), TextWrapping = TextWrapping.Wrap, MaxWidth = 520 },
+            PrimaryButtonText = Strings.T("SaveFailedCopy"),
+            SecondaryButtonText = Strings.T("SaveFailedDiscard"),
+            CloseButtonText = Strings.T("Cancel"),
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = root.XamlRoot,
+            RequestedTheme = root.ActualTheme
+        };
+        return await dialog.ShowAsync() switch
+        {
+            ContentDialogResult.Primary => SaveFailureChoice.SaveCopy,
+            ContentDialogResult.Secondary => SaveFailureChoice.Discard,
+            _ => SaveFailureChoice.Cancel
+        };
     }
 }
 

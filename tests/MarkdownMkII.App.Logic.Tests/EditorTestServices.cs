@@ -10,6 +10,7 @@ namespace MarkdownMkII.Services
     internal static class DiagnosticsService
     {
         public static void LogError(string stage, string message, Exception? exception = null) { }
+        public static string LogPath { get; } = Path.Combine(Path.GetTempPath(), "mkii-app-tests.log");
     }
 }
 

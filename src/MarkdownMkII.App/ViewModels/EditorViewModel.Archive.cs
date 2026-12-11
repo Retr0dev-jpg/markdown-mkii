@@ -16,6 +16,7 @@ public partial class EditorViewModel
     private sealed record PendingSave(NoteEditorViewModel Tab, EditorSaveSnapshot Snapshot, long Version);
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer saveDelay;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer saveDeadline;
+    private readonly SaveRetryPolicy saveRetry = new();
     [ObservableProperty]
     public partial string? SaveError { get; set; }
 
@@ -40,7 +41,7 @@ public partial class EditorViewModel
             }
             catch (Exception ex)
             {
-                DiagnosticsService.LogError("Archive", "Aggiornamento metadati fallito", ex);
+                DiagnosticsService.LogError("Archive", "Updating the note metadata failed", ex);
             }
         };
         var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
@@ -49,7 +50,7 @@ public partial class EditorViewModel
         saveDelay.Interval = TimeSpan.FromMilliseconds(750);
         saveDeadline = dispatcher.CreateTimer();
         saveDeadline.IsRepeating = false;
-        saveDeadline.Interval = TimeSpan.FromSeconds(5);
+        saveDeadline.Interval = SaveRetryPolicy.FirstDelay;
         saveDelay.Tick += async (_, _) => await FlushAsync();
         saveDeadline.Tick += async (_, _) => await FlushAsync();
     }
@@ -98,7 +99,6 @@ public partial class EditorViewModel
         checkpoint |= SaveError is not null;
         saveDelay.Stop();
         saveDeadline.Stop();
-        SaveError = null;
         try
         {
             var wrote = await saves.FlushAsync(force =>
@@ -129,6 +129,10 @@ public partial class EditorViewModel
                 }
             }, checkpoint);
 
+            // Cleared only once this flush has saved: a flush queued behind a failing one must neither hide nor outlive that failure.
+            SaveError = null;
+            saveRetry.Succeed();
+            saveDeadline.Interval = SaveRetryPolicy.FirstDelay;
             if (wrote && CurrentNote?.IsLocalFile != true) _ = RetryProtectionMaintenanceAsync();
             return true;
         }
@@ -137,20 +141,33 @@ public partial class EditorViewModel
             SaveError = Strings.T("LocalFileSaveFailed");
             return await ResolveLocalConflictAsync(requested) && await FlushAsync(requested);
         }
-        catch (Exception ex) when (CurrentNote?.IsLocalFile == true)
-        {
-            SaveError = Strings.T("LocalFileSaveFailed");
-            DiagnosticsService.LogError("LocalFile", "Salvataggio file locale non riuscito", ex);
-            if (CurrentNote?.IsDirty == true) saveDeadline.Start();
-            return false;
-        }
         catch (Exception ex)
         {
-            SaveError = Strings.T("ArchiveSaveFailed");
-            DiagnosticsService.LogError("Archive", "Salvataggio nota non riuscito", ex);
-            if (ex is not (NoteConflictException or NoteLockedException) && CurrentNote?.IsDirty == true) saveDeadline.Start();
-            return false;
+            var local = CurrentNote?.IsLocalFile == true;
+            SaveError = Strings.T(local ? "LocalFileSaveFailed" : "ArchiveSaveFailed");
+            // A persistent failure (read-only file, full disk) would otherwise log and retry every few seconds forever.
+            if (saveRetry.Fail(ex))
+                DiagnosticsService.LogError(local ? "LocalFile" : "Archive", local ? "Saving the local file failed" : "Saving the note failed", ex);
+            // A conflict, a deleted note or a locked archive fails the same way on every retry.
+            if (ex is not (NoteConflictException or NoteLockedException or KeyNotFoundException) && CurrentNote?.IsDirty == true)
+            {
+                saveDeadline.Interval = saveRetry.Delay;
+                saveDeadline.Start();
+            }
+            return requested && await LeaveAfterFailedSaveAsync(ex);
         }
+    }
+
+    /// <summary>
+    /// Switching or closing needs a save that just failed. With nothing unsaved only a history checkpoint is lost, so the
+    /// editor may move on; otherwise the user can keep the changes in a copy or discard them instead of being stuck.
+    /// </summary>
+    private async Task<bool> LeaveAfterFailedSaveAsync(Exception error)
+    {
+        if (CurrentNote is not { } tab || (tab.IsDirty && !await ResolveSaveFailureAsync(tab, error)))
+            return false;
+        SaveError = null;
+        return true;
     }
 
     private DateTimeOffset lastMaintenanceAttempt = DateTimeOffset.MinValue;
@@ -167,7 +184,7 @@ public partial class EditorViewModel
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Security", "Manutenzione dell'archivio rinviata", ex);
+            DiagnosticsService.LogError("Security", "Archive maintenance postponed", ex);
         }
     }
 
@@ -186,59 +203,72 @@ public partial class EditorViewModel
     private static Task ZoomAsync(int delta) => SettingsService.Instance.UpdateAsync(MarkdownMkII.Core.Models.SettingsArea.Editor, s => s.Editor.FontSize = Math.Clamp(s.Editor.FontSize + delta, 10, 32));
     [RelayCommand]
     public Task SaveAsync() => FlushAsync();
+    // Also called without a command wrapper (graph, links), so it reports its own failures.
     public async Task OpenNoteAsync(string id)
     {
-        if (NoteSecurity.Blocking || !await NoteSecurity.EnsureNoteAccessAsync(id)) return;
-        if (HasVolatileProtectedDraft && !await NoteSecurity.EnsureUnlockedAsync()) return;
-        var session = NoteArchive.Database.SessionVersion;
-        await navigationGate.WaitAsync();
+        string? failure = null;
         try
         {
-            if (NoteSecurity.Blocking) return;
-            if (CurrentNote?.NoteId == id)
+            if (NoteSecurity.Blocking || !await NoteSecurity.EnsureNoteAccessAsync(id)) return;
+            if (HasVolatileProtectedDraft && !await NoteSecurity.EnsureUnlockedAsync()) return;
+            var session = NoteArchive.Database.SessionVersion;
+            await navigationGate.WaitAsync();
+            try
             {
-                NavigateToEditor();
-                return;
-            }
+                if (NoteSecurity.Blocking) return;
+                if (CurrentNote?.NoteId == id)
+                {
+                    NavigateToEditor();
+                    return;
+                }
 
-            var note = await NoteArchive.Database.GetAsync(id);
-            if (note is null || note.Summary.Trashed)
-                return;
-            // Load first; edits made while reading must be included in the final flush.
-            if (!await FlushAsync(true))
-                return;
-            if (NoteSecurity.Blocking || session != NoteArchive.Database.SessionVersion) return;
-            var previous = CurrentNote;
-            var tab = new NoteEditorViewModel();
-            tab.LoadArchiveNote(note);
-            CurrentNote = tab;
-            if (previous?.Metadata?.IsProtected == true) previous.ClearSensitiveState();
-            NavigateToEditor();
+                var note = await NoteArchive.Database.GetAsync(id);
+                if (note is null || note.Summary.Trashed)
+                    return;
+                // Load first; edits made while reading must be included in the final flush.
+                if (!await FlushAsync(true))
+                    return;
+                if (NoteSecurity.Blocking || session != NoteArchive.Database.SessionVersion) return;
+                var previous = CurrentNote;
+                var tab = new NoteEditorViewModel();
+                tab.LoadArchiveNote(note);
+                CurrentNote = tab;
+                if (previous?.Metadata?.IsProtected == true) previous.ClearSensitiveState();
+                NavigateToEditor();
+            }
+            finally
+            {
+                navigationGate.Release();
+            }
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Archive", "Apertura nota non riuscita", ex);
-            SaveError = Strings.T("ArchiveOpenFailed");
+            DiagnosticsService.LogError("Archive", "Opening the note failed", ex);
+            failure = ex.Message;
         }
-        finally
-        {
-            navigationGate.Release();
-        }
+
+        // Not the save status: its Retry button would retry a save, not the open.
+        if (failure is not null)
+            await ArchiveDialogs.MessageAsync(Strings.T("NoteOpenFailed"), failure);
     }
 
     [RelayCommand]
-    public async Task NewDocumentAsync()
+    public Task NewDocumentAsync() => CreateAndOpenAsync(Strings.T("Untitled"), string.Empty);
+
+    /// <summary>Creates a note only once the editor can switch to it, so a refused switch leaves no orphan note.</summary>
+    private async Task CreateAndOpenAsync(string title, string markdown)
     {
         if (NoteSecurity.Blocking) return;
-        if (!await FlushAsync(true))
+        if (HasVolatileProtectedDraft && !await NoteSecurity.EnsureUnlockedAsync()) return;
+        if (!await FlushAsync(true) || NoteSecurity.Blocking)
             return;
-        var note = await NoteArchive.Database.CreateAsync(Strings.T("Untitled"));
+        var note = await NoteArchive.Database.CreateAsync(title, markdown);
         NoteArchive.NotifyChanged(ArchiveChangeKind.Inserted, note.Summary);
         await OpenNoteAsync(note.Summary.Id);
     }
 
     [RelayCommand]
-    public async Task CloseEditorAsync(NoteEditorViewModel? tab = null)
+    public async Task CloseEditorAsync()
     {
         await navigationGate.WaitAsync();
         try
@@ -263,18 +293,18 @@ public partial class EditorViewModel
 
     [RelayCommand]
     public Task OpenAsync() => ArchiveDialogs.ImportAsync();
-    public Task OpenOrCreateMarkdownAsync(string target) => OpenTargetAsync(target);
     [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public Task ExportMarkdownAsync() => CurrentNote?.NoteId is { } id ? ArchiveDialogs.ExportAsync([id]) : Task.CompletedTask;
     [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public async Task ExportHtmlAsync()
     {
-        if (CurrentNote is not { NoteId: not null } tab)
+        // A lock while the picker is open clears the tab, so its id is read before awaiting.
+        if (CurrentNote is not { NoteId: { } id } tab)
             return;
         var file = await FilePickerService.SaveHtmlAsync(tab.Title + ".html");
-        if (file is null)
+        if (file is null || NoteSecurity.Blocking)
             return;
-        await ArchiveDialogs.ExportHtmlAsync(tab.NoteId, file.Path);
+        await ArchiveDialogs.ExportHtmlAsync(id, file.Path);
     }
 
     [RelayCommand(CanExecute = nameof(HasArchiveNote))]
@@ -310,11 +340,21 @@ public partial class EditorViewModel
     [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public async Task RestoreHistoryAsync()
     {
-        if (CurrentNote is not { NoteId: not null } tab || host is null || !await FlushAsync())
+        // A checkpoint stores the current text as a version first: within a minute of the last version an
+        // ordinary save would not, and the restored text would then overwrite it for good.
+        if (CurrentNote is not { NoteId: { } id } tab || host is null || !await FlushAsync(true))
             return;
-        var items = await NoteArchive.Database.RevisionsAsync(tab.NoteId);
+        if (!ReferenceEquals(tab, CurrentNote) || NoteSecurity.Blocking)
+            return;
+        var items = await NoteArchive.Database.RevisionsAsync(id);
+        if (items.Count == 0)
+        {
+            await ArchiveDialogs.MessageAsync(Strings.T("CmdHistory.Label"), Strings.T("HistoryEmpty"));
+            return;
+        }
+
         var labels = items.Select((r, i) => $"{r.Created.LocalDateTime:g} · {i + 1}").ToArray();
-        var chosen = await host.PickAsync(Strings.T("CmdHistory.Label"), Strings.T("HistoryEmpty"), labels);
+        var chosen = await host.PickAsync(Strings.T("CmdHistory.Label"), Strings.T("HistorySearch"), labels);
         var index = Array.IndexOf(labels, chosen);
         if (index < 0)
             return;
@@ -329,32 +369,32 @@ public partial class EditorViewModel
             await InsertPastedImageAsync(file.Path);
     }
 
+    // Paste and drop call this directly; a lock during the copy makes the archive refuse the attachment.
     public async Task InsertPastedImageAsync(string path)
     {
         if (CurrentNote is not { } tab)
             return;
-        if (tab.FilePath is { } documentPath)
-        {
-            ApplyEdit(tab, (t, s, l) => MarkdownEditing.InsertImage(t, s, l,
-                MarkdownMkII.Core.Preview.LinkResolver.ToMarkdownRelativePath(documentPath, path).Replace(" ", "%20"),
-                Path.GetFileNameWithoutExtension(path)));
-            return;
-        }
-        string id;
         try
         {
-            await using var stream = File.OpenRead(path);
-            id = await NoteArchive.Database.AddAttachmentAsync(stream, Path.GetFileName(path), noteId: tab.NoteId);
+            if (tab.FilePath is { } documentPath)
+            {
+                ApplyEdit(tab, (t, s, l) => MarkdownEditing.InsertImage(t, s, l,
+                    MarkdownMkII.Core.Preview.LinkResolver.ToMarkdownRelativePath(documentPath, path).Replace(" ", "%20"),
+                    Path.GetFileNameWithoutExtension(path)));
+                return;
+            }
+            string id;
+            await using (var stream = File.OpenRead(path))
+                id = await NoteArchive.Database.AddAttachmentAsync(stream, Path.GetFileName(path), noteId: tab.NoteId);
+            if (!ReferenceEquals(CurrentNote, tab))
+                return;
+            ApplyEdit(tab, (t, s, l) => MarkdownEditing.InsertImage(t, s, l, "attachment://" + id, Path.GetFileNameWithoutExtension(path)));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex)
         {
-            DiagnosticsService.LogError("Editor", "Immagine non allegata", ex);
+            DiagnosticsService.LogError("Editor", "Image not attached", ex);
             await ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"), ex.Message);
-            return;
         }
-        if (!ReferenceEquals(CurrentNote, tab))
-            return;
-        ApplyEdit(tab, (t, s, l) => MarkdownEditing.InsertImage(t, s, l, "attachment://" + id, Path.GetFileNameWithoutExtension(path)));
     }
 
     [RelayCommand(CanExecute = nameof(HasArchiveNote))]
@@ -370,10 +410,13 @@ public partial class EditorViewModel
             ? Strings.T("SecurityProtectedNote")
             : note.Title;
         if (!ReferenceEquals(tab, CurrentNote)) return;
-        ApplyEdit(tab, (t, s, l) => MarkdownEditing.InsertLink(t, s, l, "note://" + note.Id, label));
+        ApplyEdit(tab, (t, s, l) => EditorRules.InsertNoteLink(t, s, l, note.Id, label));
     }
 
-    public async Task OpenTargetAsync(string target)
+    // Preview and panel clicks call this directly, so failures are reported here.
+    public Task OpenTargetAsync(string target) => ArchiveDialogs.RunAsync(() => OpenTargetCoreAsync(target));
+
+    private async Task OpenTargetCoreAsync(string target)
     {
         var(path, heading) = MarkdownMkII.Core.Preview.LinkResolver.SplitFragment(target);
         if (path.Length == 0)
@@ -383,12 +426,20 @@ public partial class EditorViewModel
             return;
         }
 
+        // Even checking that such a file exists would send the user's credentials to that machine.
+        if (LocalPaths.IsNetworkPath(path))
+        {
+            await ArchiveDialogs.MessageAsync(Strings.T("LocalFileOpenFailed"), Strings.T("LocalFileNetworkLink"));
+            return;
+        }
+
         if (CurrentNote?.FilePath is { } documentPath &&
             MarkdownMkII.Core.Preview.LinkResolver.TryResolveLocal(path, documentPath) is { } localPath)
         {
             if (!DocumentStore.IsMarkdown(localPath))
             {
-                await LocalFileLauncher.OpenAsync(localPath);
+                if (await ConfirmLaunchAsync(localPath))
+                    await LocalFileLauncher.OpenAsync(localPath);
                 return;
             }
             await OpenLocalFileAsync(localPath);
@@ -412,6 +463,20 @@ public partial class EditorViewModel
         await OpenNoteAsync(selected.Id);
         if (CurrentNote?.NoteId == selected.Id && heading is not null)
             GoToHeading(heading);
+    }
+
+    private readonly HashSet<string> launchFolders = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A local document can come from anywhere: other files it links to open only after a confirmation, once per folder and session.</summary>
+    private async Task<bool> ConfirmLaunchAsync(string path)
+    {
+        var folder = Path.GetDirectoryName(path) ?? path;
+        if (launchFolders.Contains(folder)) return true;
+        if (host is null || !await host.ConfirmAsync(Strings.T("LocalFileLaunchTitle"),
+                Strings.Format(Strings.DefaultMap, "LocalFileLaunchBody", path), Strings.T("LocalFileLaunchOpen")))
+            return false;
+        launchFolders.Add(folder);
+        return true;
     }
 
     [RelayCommand]
@@ -446,19 +511,24 @@ public partial class EditorViewModel
     [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public async Task ExtractToNoteAsync()
     {
-        if (CurrentNote is not { } tab || host is null)
+        if (CurrentNote is not { NoteId: { } sourceId } tab || host is null)
             return;
-        var(start, length) = host.GetSelection();
+        var (start, length) = host.GetSelection();
+        start = Math.Clamp(start, 0, tab.Text.Length);
+        length = Math.Clamp(length, 0, tab.Text.Length - start);
         if (length == 0)
             return;
-        var title = await host.PromptAsync(Strings.T("CmdExtractNote.Label"), Strings.T("Untitled"));
-        if (string.IsNullOrWhiteSpace(title) || !ReferenceEquals(tab, CurrentNote))
+        var selected = tab.Text.Substring(start, length);
+        var title = (await host.PromptAsync(Strings.T("CmdExtractNote.Label"), Strings.T("Untitled")))?.Trim();
+        // The text can change while the prompt is open, for example when a save rewrites attachment links.
+        if (string.IsNullOrEmpty(title) || !ReferenceEquals(tab, CurrentNote) || NoteSecurity.Blocking || !EditorRules.Holds(tab.Text, start, selected))
             return;
         var note = tab.Metadata?.IsProtected == true
-            ? await NoteArchive.Database.CreateProtectedAsync(title, tab.Text.Substring(start, length), tab.NoteId)
-            : await NoteArchive.Database.CreateAsync(title, tab.Text.Substring(start, length));
-        ApplyEdit(tab, (t, s, l) => MarkdownEditing.InsertText(t, start, length, $"[{title}](note://{note.Summary.Id})"));
+            ? await NoteArchive.Database.CreateProtectedAsync(title, selected, sourceId)
+            : await NoteArchive.Database.CreateAsync(title, selected);
         NoteArchive.NotifyChanged(ArchiveChangeKind.Inserted, note.Summary);
+        var link = EditorRules.NoteLink(EditorRules.EscapeLinkText(title), note.Summary.Id);
+        ApplyEdit(tab, (t, s, l) => EditorRules.Holds(t, start, selected) ? MarkdownEditing.InsertText(t, start, selected.Length, link) : new EditResult(t, s, l));
     }
 
     [RelayCommand]
@@ -475,48 +545,53 @@ public partial class EditorViewModel
     {
         try
         {
-            if (!await NoteSecurity.ConfirmCopyAsync(CurrentNote)) return;
+            var tab = CurrentNote;
+            if (!await NoteSecurity.ConfirmCopyAsync(tab)) return;
+            var isProtected = tab?.Metadata?.IsProtected == true;
+            // A lock while the confirmation was open closes the note; its text must not be copied afterwards.
+            if (isProtected && (NoteSecurity.Blocking || !ReferenceEquals(tab, CurrentNote))) return;
             var package = new DataPackage();
             package.SetText(text);
             if (html is not null) package.SetHtmlFormat(HtmlFormatHelper.CreateHtmlFormat(html));
-            Clipboard.SetContent(package);
+            MarkdownMkII.Services.Interop.ProtectedClipboard.SetContent(package, isProtected);
         }
-        catch (Exception ex) { DiagnosticsService.LogError("Editor", "Copia negli appunti non riuscita", ex); }
+        catch (Exception ex) { DiagnosticsService.LogError("Editor", "Copy to the clipboard failed", ex); }
     }
 
     private bool HasArchiveNote() => CurrentNote?.NoteId is not null;
     [RelayCommand]
-    public Task NewDailyAsync() => PeriodicAsync(DateTime.Today.ToString("yyyy-MM-dd"), "daily");
+    public Task NewDailyAsync() => PeriodicAsync(MarkdownTemplates.DailyId, DateTime.Today);
     [RelayCommand]
-    public Task NewYesterdayAsync() => PeriodicAsync(DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd"), "daily");
+    public Task NewYesterdayAsync() => PeriodicAsync(MarkdownTemplates.DailyId, DateTime.Today.AddDays(-1));
     [RelayCommand]
-    public Task NewTomorrowAsync() => PeriodicAsync(DateTime.Today.AddDays(1).ToString("yyyy-MM-dd"), "daily");
+    public Task NewTomorrowAsync() => PeriodicAsync(MarkdownTemplates.DailyId, DateTime.Today.AddDays(1));
     [RelayCommand]
-    public Task NewWeeklyAsync() => PeriodicAsync($"{DateTime.Today.Year}-W{System.Globalization.ISOWeek.GetWeekOfYear(DateTime.Today):00}", "weekly");
+    public Task NewWeeklyAsync() => PeriodicAsync(MarkdownTemplates.WeeklyId, DateTime.Today);
     [RelayCommand]
-    public Task NewMonthlyAsync() => PeriodicAsync(DateTime.Today.ToString("yyyy-MM"), "monthly");
+    public Task NewMonthlyAsync() => PeriodicAsync(MarkdownTemplates.MonthlyId, DateTime.Today);
     [RelayCommand]
-    public Task NewQuarterlyAsync() => PeriodicAsync($"{DateTime.Today.Year}-Q{(DateTime.Today.Month - 1) / 3 + 1}", "quarterly");
+    public Task NewQuarterlyAsync() => PeriodicAsync(MarkdownTemplates.QuarterlyId, DateTime.Today);
     [RelayCommand]
-    public Task NewYearlyAsync() => PeriodicAsync(DateTime.Today.ToString("yyyy"), "yearly");
-    private async Task PeriodicAsync(string title, string template)
+    public Task NewYearlyAsync() => PeriodicAsync(MarkdownTemplates.YearlyId, DateTime.Today);
+    private async Task PeriodicAsync(string template, DateTime day)
     {
+        if (NoteSecurity.Blocking) return;
+        var title = EditorRules.PeriodicTitle(template, day);
         var matches = await NoteArchive.Database.ResolveAsync(title);
-        var id = matches.FirstOrDefault()?.Id;
-        if (id is null)
+        // With hidden details a protected note has no public title, so it is found only once unlocked.
+        if (matches.Count == 0 && !NoteArchive.Database.IsUnlocked && await NoteArchive.Database.ProtectionSettingsAsync() is { Configured: true, HideDetails: true })
         {
-            id = (await NoteArchive.Database.CreateAsync(title, MarkdownTemplates.Render(template, title))).Summary.Id;
-            NoteArchive.NotifyChanged(ArchiveChangeKind.Inserted, [id]);
+            if (!await NoteSecurity.EnsureUnlockedAsync()) return;
+            matches = await NoteArchive.Database.ResolveAsync(title);
         }
 
-        await OpenNoteAsync(id);
+        if (matches.FirstOrDefault()?.Id is { } id)
+            await OpenNoteAsync(id);
+        else
+            await CreateAndOpenAsync(title, MarkdownTemplates.Render(template, title));
     }
 
     [RelayCommand]
-    public async Task NewFromTemplateAsync()
-    {
-        var note = await NoteArchive.Database.CreateAsync(Strings.T("Untitled"), MarkdownTemplates.Render(SettingsService.Instance.Library.DefaultTemplate, Strings.T("Untitled")));
-        NoteArchive.NotifyChanged(ArchiveChangeKind.Inserted, note.Summary);
-        await OpenNoteAsync(note.Summary.Id);
-    }
+    public Task NewFromTemplateAsync()
+        => CreateAndOpenAsync(Strings.T("Untitled"), MarkdownTemplates.Render(SettingsService.Instance.Library.DefaultTemplate, Strings.T("Untitled")));
 }

@@ -12,12 +12,21 @@ namespace MarkdownMkII.ViewModels;
 
 public partial class NoteEditorViewModel : ObservableObject
 {
-    public NotePreviewContext? NoteResources { get; set; }
+    private NotePreviewContext? noteResources;
+    public NotePreviewContext? NoteResources
+    {
+        get => noteResources;
+        set
+        {
+            noteResources = value;
+            // Dropped on lock: nothing parsed with the previous context may be reused.
+            if (value is null) ForgetParseInputs();
+        }
+    }
     public string? NoteId { get; private set; }
     public long Version { get; private set; }
     public MarkdownMkII.Storage.NoteSummary? Metadata { get; private set; }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CardTitle))]
     [NotifyPropertyChangedFor(nameof(Header))]
     [NotifyPropertyChangedFor(nameof(FileName))]
     public partial string Title { get; set; } = Strings.T("Untitled");
@@ -54,6 +63,20 @@ public partial class NoteEditorViewModel : ObservableObject
         FileProfile = file.Profile;
         CompleteLocalSave(new EditorSaveSnapshot(file.Text), file.LastWriteTimeUtc);
     }
+    /// <summary>The text last loaded or saved, which discarding the changes returns to.</summary>
+    internal string? SavedText => savedSnapshot?.Text;
+
+    /// <summary>Continues editing the copy just written at <paramref name="path"/>, after the original could not be saved.</summary>
+    internal void MoveLocalFile(string path, DateTimeOffset writeTimeUtc, EditorSaveSnapshot snapshot)
+    {
+        FilePath = Path.GetFullPath(path);
+        Title = Path.GetFileNameWithoutExtension(FilePath);
+        CompleteLocalSave(snapshot, writeTimeUtc);
+        // Relative links and images now resolve against the new folder.
+        ForgetParseInputs();
+        Reparse();
+    }
+
     internal void CompleteLocalSave(EditorSaveSnapshot snapshot, DateTimeOffset writeTimeUtc)
     {
         FileWriteTimeUtc = writeTimeUtc;
@@ -76,7 +99,6 @@ public partial class NoteEditorViewModel : ObservableObject
         Metadata = summary;
         Title = summary.Title;
         OnPropertyChanged(nameof(Metadata));
-        OnPropertyChanged(nameof(CardTags));
     }
     internal void CompleteArchiveSave(EditorSaveSnapshot snapshot, long version)
     {
@@ -94,16 +116,12 @@ public partial class NoteEditorViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Header))]
-    [NotifyPropertyChangedFor(nameof(CardTitle))]
     public partial bool IsDirty { get; set; }
 
     [ObservableProperty]
     public partial string Text { get; set; } = string.Empty;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CardTitle))]
-    [NotifyPropertyChangedFor(nameof(CardDescription))]
-    [NotifyPropertyChangedFor(nameof(CardTags))]
     [NotifyPropertyChangedFor(nameof(Preview))]
     [NotifyPropertyChangedFor(nameof(Outline))]
     public partial ParsedDocument? Parsed { get; set; }
@@ -170,9 +188,21 @@ public partial class NoteEditorViewModel : ObservableObject
             DiffAgainstText = null;
     }
 
+    /// <summary>Steps to the next or previous slide; outside slide mode either direction opens the first one.</summary>
+    public void ShiftSlide(int delta)
+    {
+        EnsureParsed();
+        var count = Preview is null ? 0 : ScrollMapper.Slides(Preview.Blocks).Count;
+        if (count == 0) return;
+        SlideIndex = SlideIndex < 0 ? 0 : ((SlideIndex + delta) % count + count) % count;
+    }
+
     public string FileName => Title;
 
-    public override string ToString() => CardTitle;
+    /// <summary>A file name whose stem is the title, for snippets that strip the extension: a title like "Release 1.2" has none.</summary>
+    internal string SnippetFileName => FilePath is { } path ? Path.GetFileName(path) : Title + ".md";
+
+    public override string ToString() => Title;
 
     public string Header
     {
@@ -180,40 +210,6 @@ public partial class NoteEditorViewModel : ObservableObject
         {
             var name = Title;
             return IsDirty ? name + " •" : name;
-        }
-    }
-
-    public string CardTitle
-    {
-        get
-        {
-            if (NoteId is not null) return Title;
-            var title = Parsed?.FrontMatter.GetValueOrDefault("title");
-            if (string.IsNullOrWhiteSpace(title)) title = Parsed?.Outline.FirstOrDefault()?.Title;
-            if (string.IsNullOrWhiteSpace(title)) title = Path.GetFileNameWithoutExtension(FileName);
-            return title + (IsDirty ? " •" : "");
-        }
-    }
-
-    public IReadOnlyList<string> CardTags => Metadata?.Tags.Take(2).ToArray() ?? Parsed?.Tags.Take(2).ToArray() ?? [];
-
-    public string CardDescription
-    {
-        get
-        {
-            if (Parsed?.FrontMatter.GetValueOrDefault("description") is { Length: > 0 } description)
-                return description;
-            // Work from the parsed snapshot, so typing does not scan the document on every key.
-            var snapshot = Parsed?.Text ?? string.Empty;
-            FrontMatter.TrySplit(snapshot, out _, out var body);
-            using var reader = new StringReader(body);
-            while (reader.ReadLine() is { } line)
-            {
-                var clean = line.Trim();
-                if (clean.Length == 0 || clean.StartsWith('#') || clean.StartsWith("```") || clean.StartsWith("---")) continue;
-                return clean.Length > 160 ? clean[..160] : clean;
-            }
-            return Strings.T("WorkspaceEmptyNote");
         }
     }
 
@@ -264,7 +260,7 @@ public partial class NoteEditorViewModel : ObservableObject
                 Text = restored.Text;
                 UpdateSelection(restored.SelectionStart, restored.SelectionLength);
                 UpdateDirtyState();
-                Reparse(restored.SelectionStart, restored.SelectionLength);
+                ParseAhead(restored.SelectionStart, restored.SelectionLength);
             }
             finally { restoringHistory = false; }
         }
@@ -307,28 +303,110 @@ public partial class NoteEditorViewModel : ObservableObject
             pendingSelection = (start, length);
             try { Text = edit.Text; }
             finally { pendingSelection = null; }
-            Reparse(start, length);
+            ParseAhead(start, length);
         }
         UpdateSelection(start, length);
 
         return new EditResult(edit.Text, start, length);
     }
 
+    private NotePreviewContext? parsedResources;
+    private (int Start, int Length) parsedSelection;
+    private bool parseAhead;
+
+    /// <summary>
+    /// Parses the text for the preview. A parse made by an edit is reused once by the preview refresh that follows
+    /// it; any later refresh parses again, so linked files or embedded notes that changed meanwhile are picked up.
+    /// </summary>
     public void Reparse(int selectionStart = 0, int selectionLength = 0)
     {
         EnsureUndoHistory();
+        var resources = CurrentResources();
+        if (parseAhead && Parsed is { } parsed && string.Equals(parsed.Text, Text, StringComparison.Ordinal) && SameResources(parsedResources, resources))
+        {
+            parseAhead = false;
+            parsedResources = resources;
+            if (parsedSelection != (selectionStart, selectionLength))
+            {
+                parsedSelection = (selectionStart, selectionLength);
+                Stats = WordStats.Compute(Text, selectionStart, selectionLength);
+            }
+            return;
+        }
+
+        Parse(selectionStart, selectionLength, resources);
+    }
+
+    private void ParseAhead(int selectionStart = 0, int selectionLength = 0)
+    {
+        EnsureUndoHistory();
+        Parse(selectionStart, selectionLength, CurrentResources());
+        parseAhead = true;
+    }
+
+    private void Parse(int selectionStart, int selectionLength, NotePreviewContext? resources)
+    {
         IsLargeFile = DocumentParser.IsLarge(Text);
         Parsed = DocumentParser.Parse(
             Text,
             FilePath,
             selectionStart,
             selectionLength,
-            notes: NoteResources);
+            notes: resources);
+        parseAhead = false;
+        parsedResources = resources;
+        parsedSelection = (selectionStart, selectionLength);
         Stats = Parsed.Stats;
         HeadingFold.Prune(FoldedHeadings, Outline, Text);
     }
 
+    partial void OnParsedChanged(ParsedDocument? value)
+    {
+        if (value is null) ForgetParseInputs();
+    }
+
+    private void ForgetParseInputs()
+    {
+        parsedResources = null;
+        parseAhead = false;
+    }
+
+    // The note's own entry always carries its live text, so a context built before an edit parses like one built after it.
+    private NotePreviewContext? CurrentResources()
+    {
+        if (noteResources is not { } resources) return null;
+        Dictionary<string, EmbeddedNote>? embedded = null;
+        foreach (var (key, note) in resources.Embedded)
+        {
+            if (note.Id != resources.CurrentId || ReferenceEquals(note.Markdown, Text)) continue;
+            embedded ??= new Dictionary<string, EmbeddedNote>(resources.Embedded,
+                resources.Embedded is Dictionary<string, EmbeddedNote> source ? source.Comparer : StringComparer.Ordinal);
+            embedded[key] = note with { Markdown = Text };
+        }
+
+        return embedded is null ? resources : noteResources = resources with { Embedded = embedded };
+    }
+
+    private static bool SameResources(NotePreviewContext? a, NotePreviewContext? b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a is null || b is null || a.CurrentId != b.CurrentId || a.Embedded.Count != b.Embedded.Count) return false;
+        foreach (var (key, note) in a.Embedded)
+            if (!b.Embedded.TryGetValue(key, out var other) || note != other) return false;
+        return true;
+    }
+
     public void NotifyOutline() => OnPropertyChanged(nameof(Outline));
+
+    /// <summary>Parses first when typing made the parse stale, so commands that read the outline or diagnostics see the current text.</summary>
+    public void EnsureParsed()
+    {
+        if (Parsed is null || !string.Equals(Parsed.Text, Text, StringComparison.Ordinal)) ParseAhead();
+    }
+
+    /// <summary>Maps a line of the parsed text, which the preview and the outline show, to the current text; null when that line is gone.</summary>
+    public int? CurrentLine(int parsedLine)
+        => Parsed is { } parsed ? EditorRules.RelocateLine(parsed.Text, Text, parsedLine) : parsedLine;
 }
 
 internal sealed record EditorSaveSnapshot(string Text);
