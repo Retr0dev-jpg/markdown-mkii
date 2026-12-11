@@ -9,8 +9,17 @@
 # without Visual Studio, and it only improves crash reports in Partner Center.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
-$OutputDir = [IO.Path]::GetFullPath($OutputDir)
-if (Test-Path $OutputDir) { Remove-Item -Recurse -Force $OutputDir }
+# GetFullPath alone would resolve a relative path against the process folder, not the current location.
+$OutputDir = [IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDir))
+# The folder is deleted before the build, so it must be new, empty, or inside artifacts.
+$artifacts = [IO.Path]::GetFullPath((Join-Path $root 'artifacts')) + [IO.Path]::DirectorySeparatorChar
+if (Test-Path -LiteralPath $OutputDir) {
+    $inside = $OutputDir.TrimEnd('\', '/').StartsWith($artifacts, [StringComparison]::OrdinalIgnoreCase)
+    if (-not $inside -and (Get-ChildItem -LiteralPath $OutputDir -Force | Select-Object -First 1)) {
+        throw "$OutputDir is not empty. Use a new or empty folder, or one inside $artifacts"
+    }
+    Remove-Item -LiteralPath $OutputDir -Recurse -Force
+}
 # A published package must not reuse intermediate files from earlier builds (for example an old identity).
 foreach ($folder in 'bin', 'obj') {
     $path = Join-Path $root "src\MarkdownMkII.App\$folder"

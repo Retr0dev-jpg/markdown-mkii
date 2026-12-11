@@ -134,6 +134,8 @@ To build it locally, with the .NET SDK alone:
 ./scripts/build-store.ps1 -VersionPatch 42   # use the patch of the GitHub release you are submitting
 ```
 
+The upload goes to `artifacts\store`. The script deletes its output folder before building, so another `-OutputDir` must be new, empty, or inside `artifacts`; otherwise it stops.
+
 **Automatic submission (optional).** Once the app is live in the Store, the workflow can submit each new version for certification. It needs a Microsoft Entra app with the **Manager** role in Partner Center (Account settings → User management → Microsoft Entra applications), then in the GitHub repository:
 
 - the variable `MSSTORE_APP_ID` (Settings → Secrets and variables → Actions → Variables): the Store ID of the app, such as `9N…`;
