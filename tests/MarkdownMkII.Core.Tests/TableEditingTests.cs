@@ -60,6 +60,25 @@ public class TableEditingTests
         Assert.Equal("A,B\n``x|y``,z\n", MarkdownEditing.TableToDelimited("| A | B |\n|---|---|\n| ``x|y`` | z |", 0));
         Assert.Equal("A,B\n`x,y\n", MarkdownEditing.TableToDelimited("| A | B |\n|---|---|\n| `x | y |", 0));
     }
+
+    [Fact]
+    public void Caret_In_An_Empty_Cell_Or_After_A_Pipe_Picks_That_Column()
+    {
+        var table = MarkdownEditing.InsertTable(string.Empty, 0, 1, 3).Text;
+        var body = table.LastIndexOf('\n', table.Length - 2) + 1;
+        Assert.Equal("|  |   |  |\n", table[body..]);
+
+        Assert.Equal("| Col1 | Col3 |\n| --- | --- |\n|  |  |\n", MarkdownEditing.DeleteTableColumn(table, body + 5, 0)!.Value.Text);
+        Assert.Equal(body + 10, MarkdownEditing.AdvanceTableCell(table, body + 5, 0, reverse: false)!.Value.SelectionStart);
+        Assert.Equal(body + 3, MarkdownEditing.AdvanceTableCell(table, body + 5, 0, reverse: true)!.Value.SelectionStart);
+
+        const string qty = "| Name | Qty |\n| --- | --- |\n| a | 1 |\n";
+        var afterPipe = qty.IndexOf("| Qty", StringComparison.Ordinal) + 1;
+        Assert.Equal("| Name |\n| --- |\n| a |\n", MarkdownEditing.DeleteTableColumn(qty, afterPipe, 0)!.Value.Text);
+        Assert.Equal("| Qty | Name |\n| --- | --- |\n| 1 | a |\n", MarkdownEditing.MoveTableColumn(qty, afterPipe, 0, -1)!.Value.Text);
+        Assert.Equal(qty, MarkdownEditing.MoveTableColumn(qty, afterPipe, 0, 1)!.Value.Text);
+        Assert.Equal("| Qty | Name |\n| --- | --- |\n| 1 | a |\n", MarkdownEditing.MoveTableColumn(qty, afterPipe - 1, 0, 1)!.Value.Text);
+    }
 }
 
 internal static class ParsedTable

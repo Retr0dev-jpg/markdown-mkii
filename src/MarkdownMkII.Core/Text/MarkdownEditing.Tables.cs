@@ -34,16 +34,7 @@ public static partial class MarkdownEditing
         }
 
         var lineStart = map.OffsetOfLine(line);
-        var caretInLine = Math.Clamp(start - lineStart, 0, lineText.Length);
-        var index = 0;
-        for (var i = 0; i < cells.Count; i++)
-        {
-            if (caretInLine >= cells[i].Start)
-            {
-                index = i;
-            }
-        }
-
+        var index = TableColumnAt(lineText, start - lineStart);
         if (!reverse)
         {
             if (index < cells.Count - 1)
@@ -901,19 +892,25 @@ public static partial class MarkdownEditing
             return null;
         }
 
-        var lineStart = map.OffsetOfLine(line);
-        var caretInLine = Math.Clamp(start - lineStart, 0, map.LineText(line).Length);
-        var cells = TableCellRanges(map.LineText(line));
+        var column = TableColumnAt(map.LineText(line), start - map.OffsetOfLine(line));
+        return mutate(map, block.Value.First, block.Value.Last, column);
+    }
+
+    /// <summary>The cell holding the caret: the number of delimiters before it, not counting a leading pipe.</summary>
+    private static int TableColumnAt(string line, int caretInLine)
+    {
+        var cells = TableCellRanges(line).Count;
+        var delimiters = TableDelimiters(line);
         var column = 0;
-        for (var i = 0; i < cells.Count; i++)
+        for (var i = 0; i < delimiters.Count && delimiters[i] < caretInLine; i++)
         {
-            if (caretInLine >= cells[i].Start)
+            if (i > 0 || !string.IsNullOrWhiteSpace(line[..delimiters[0]]))
             {
-                column = i;
+                column++;
             }
         }
 
-        return mutate(map, block.Value.First, block.Value.Last, column);
+        return Math.Clamp(column, 0, Math.Max(0, cells - 1));
     }
 
     private static (int First, int Last)? TableLineRange(LineMap map, int line)
