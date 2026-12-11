@@ -32,7 +32,7 @@ public readonly record struct MarkdownSpan(int Start, int Length, MarkdownSpanKi
 public static class MarkdownSpanClassifier
 {
     /// <summary>
-    /// Classifica il testo sorgente. Per file enormi si limitano gli span a heading e fence.
+    /// Classifies source spans; for large files only block-level spans (headings, fences, math, breaks, front matter) are produced.
     /// </summary>
     public static IReadOnlyList<MarkdownSpan> Classify(string markdown, bool largeFile = false)
     {
