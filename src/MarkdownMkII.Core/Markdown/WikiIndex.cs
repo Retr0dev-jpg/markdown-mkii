@@ -257,12 +257,12 @@ public static class WikiIndex
     private static readonly Dictionary<string, (DateTime Written, long Length, HeadingIndex Index)> HeadingCache = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// The headings of a Markdown file on disk, read again only when its time or size changes; null for other files,
-    /// files over 2 MB and files that cannot be read. Diagnostics call this on every reparse.
+    /// The headings of a Markdown file found by <see cref="Resolve"/>, read again only when its time or size changes;
+    /// null for other files, files over 2 MB and files that cannot be read. Diagnostics call this on every reparse.
     /// </summary>
     internal static HeadingIndex? HeadingsOf(string path)
     {
-        if (!DocumentStore.IsMarkdown(path) || LocalPaths.IsNetworkPath(path))
+        if (!DocumentStore.IsMarkdown(path))
         {
             return null;
         }
