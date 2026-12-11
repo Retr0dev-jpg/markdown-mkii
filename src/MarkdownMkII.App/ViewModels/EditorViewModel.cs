@@ -23,6 +23,16 @@ public partial class EditorViewModel : ObservableObject
         host = editorHost;
     }
 
+    /// <summary>
+    /// Called when the page unloads: an unloaded page no longer hears the lock, so the view model must neither keep it
+    /// (and the note text in its controls) alive nor call it. Commands and navigation work without a host.
+    /// </summary>
+    public void DetachHost(IEditorHost editorHost)
+    {
+        if (ReferenceEquals(host, editorHost))
+            host = null;
+    }
+
     [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public void Print() => host?.Print();
 
