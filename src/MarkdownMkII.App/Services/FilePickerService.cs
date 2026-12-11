@@ -30,17 +30,6 @@ public static class FilePickerService
         return await Paused(picker.PickSingleFileAsync);
     }
 
-    public static async Task<StorageFile?> SaveMarkdownAsync(string suggestedName)
-    {
-        var picker = new FileSavePicker();
-        Initialize(picker);
-        picker.SuggestedFileName = string.IsNullOrWhiteSpace(suggestedName) ? "documento.md" : suggestedName;
-        picker.FileTypeChoices.Add("Markdown", [".md", ".markdown"]);
-        picker.FileTypeChoices.Add("Testo", [".txt"]);
-        picker.DefaultFileExtension = ".md";
-        return await Paused(picker.PickSaveFileAsync);
-    }
-
     public static async Task<StorageFile?> SaveRecoveryAsync(string suggestedName)
     {
         var picker = new FileSavePicker();
@@ -55,7 +44,7 @@ public static class FilePickerService
     {
         var picker = new FileSavePicker();
         Initialize(picker);
-        picker.SuggestedFileName = Path.ChangeExtension(suggestedName, ".html") ?? "export.html";
+        picker.SuggestedFileName = ExportPaths.SafeFileName(Path.ChangeExtension(suggestedName, ".html"), Localization.Strings.T("Untitled") + ".html");
         picker.FileTypeChoices.Add("HTML", [".html"]);
         picker.DefaultFileExtension = ".html";
         return await Paused(picker.PickSaveFileAsync);
@@ -67,18 +56,8 @@ public static class FilePickerService
         Initialize(picker);
         var extension = Path.GetExtension(name);
         if (string.IsNullOrWhiteSpace(extension) || extension.Any(c => !char.IsLetterOrDigit(c) && c != '.')) extension = ".bin";
-        picker.SuggestedFileName = Path.GetFileName(name);
+        picker.SuggestedFileName = ExportPaths.SafeFileName(Path.GetFileName(name), Localization.Strings.T("Untitled") + extension);
         picker.FileTypeChoices.Add(Localization.Strings.T("SecurityAssetFileType"), [extension]);
-        return await Paused(picker.PickSaveFileAsync);
-    }
-
-    public static async Task<StorageFile?> SaveJsonAsync(string suggestedName)
-    {
-        var picker = new FileSavePicker();
-        Initialize(picker);
-        picker.SuggestedFileName = Path.ChangeExtension(suggestedName, ".json") ?? "grafo.json";
-        picker.FileTypeChoices.Add("JSON", [".json"]);
-        picker.DefaultFileExtension = ".json";
         return await Paused(picker.PickSaveFileAsync);
     }
 

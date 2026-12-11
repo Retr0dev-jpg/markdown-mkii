@@ -10,6 +10,7 @@ namespace MarkdownMkII;
 public partial class App : Application
 {
     private MainWindow? window;
+    private Microsoft.UI.Dispatching.DispatcherQueue? dispatcher;
 
     public static Window? MainWindow { get; private set; }
 
@@ -34,7 +35,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("App", "Lingua dell'interfaccia non applicata", ex);
+            DiagnosticsService.LogError("App", "Interface language not applied", ex);
         }
     }
 
@@ -50,24 +51,26 @@ public partial class App : Application
             }
             catch (Exception ex)
             {
-                DiagnosticsService.LogError("App", "Redirect attivazione non riuscito", ex);
+                DiagnosticsService.LogError("App", "Activation redirect failed", ex);
             }
 
             Environment.Exit(0);
             return;
         }
 
+        // Activated is raised on a background thread, possibly while the window below is still being built.
+        dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         main.Activated += OnRedirectedActivation;
         window = new MainWindow();
         MainWindow = window;
         window.Activate();
         window.ShowEmptyWorkspace();
         _ = HandleActivationAsync(current.GetActivatedEventArgs());
-        _ = AppUpdates.CheckAtStartupAsync();
+        _ = SafeTask.RunAsync("Updates", AppUpdates.CheckAtStartupAsync);
     }
 
     private void OnRedirectedActivation(object? sender, AppActivationArguments e)
-        => window?.DispatcherQueue.TryEnqueue(() => _ = HandleActivationAsync(e));
+        => dispatcher?.TryEnqueue(() => _ = HandleActivationAsync(e));
 
     private static async Task HandleActivationAsync(AppActivationArguments activated)
     {
@@ -82,8 +85,10 @@ public partial class App : Application
             }
 
             var paths = fileArgs.Files.OfType<Windows.Storage.StorageFile>().Select(f => f.Path).ToArray();
-            // A cold start delivers the file before the window content has loaded.
+            // A cold start delivers the file before the window content has loaded. Explorer can also hand
+            // over files while a dialog is open; they wait for it, since only one dialog can be shown at a time.
             await main.ContentLoaded;
+            await ArchiveDialogs.DialogsClosedAsync();
             if (main.IsClosed) return;
             if (paths is [var single] && DocumentStore.IsMarkdown(single)) await main.Editor.OpenLocalFileAsync(single);
             else await ArchiveDialogs.ImportAsync(paths);
@@ -91,13 +96,14 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("App", "Apertura file da istanza esistente non riuscita", ex);
+            DiagnosticsService.LogError("App", "Opening files in the running instance failed", ex);
         }
     }
 
     private void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
     {
-        DiagnosticsService.LogError("App.UnhandledException", e.Message, e.Exception);
+        // e.Message repeats the exception message, which the log redacts when protection is configured.
+        DiagnosticsService.LogError("App.UnhandledException", "Unhandled UI exception", e.Exception);
         e.Handled = true;
     }
 
@@ -105,13 +111,13 @@ public partial class App : Application
     {
         DiagnosticsService.LogError(
             "AppDomain.UnhandledException",
-            e.IsTerminating ? "Eccezione fatale sul thread in background" : "Eccezione sul thread in background",
+            e.IsTerminating ? "Fatal exception on a background thread" : "Exception on a background thread",
             e.ExceptionObject as Exception);
     }
 
     private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
     {
-        DiagnosticsService.LogError("TaskScheduler.UnobservedTaskException", "Task non osservato", e.Exception);
+        DiagnosticsService.LogError("TaskScheduler.UnobservedTaskException", "Unobserved task exception", e.Exception);
         e.SetObserved();
     }
 }

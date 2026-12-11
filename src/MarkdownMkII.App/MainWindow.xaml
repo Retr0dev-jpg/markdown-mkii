@@ -2,7 +2,7 @@
 <Window x:Class="MarkdownMkII.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:vm="using:MarkdownMkII.ViewModels" xmlns:views="using:MarkdownMkII.Views" Title="Markdown MkII">
+    xmlns:views="using:MarkdownMkII.Views" Title="Markdown MkII">
     <Grid x:Name="RootGrid" Background="Transparent" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop" SizeChanged="OnShellSizeChanged">
         <Grid.RowDefinitions><RowDefinition Height="40" /><RowDefinition Height="*" /></Grid.RowDefinitions>
         <Border x:Name="SolidBackgroundLayer" Grid.RowSpan="2" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" IsHitTestVisible="False" />

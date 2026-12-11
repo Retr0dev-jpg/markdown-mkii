@@ -51,7 +51,6 @@
   <data name="LargeFile" xml:space="preserve"><value>large file</value></data>
   <data name="ReadingTime" xml:space="preserve"><value>~{0} min</value></data>
   <data name="LinkUrl" xml:space="preserve"><value>Link URL</value></data>
-  <data name="LibraryDeleteConfirm" xml:space="preserve"><value>Delete “{0}”? The file will be removed from disk.</value></data>
   <data name="OutlineOutgoing.Text" xml:space="preserve"><value>Outgoing links</value></data>
   <data name="SettingsTitle.Text" xml:space="preserve"><value>Settings</value></data>
   <data name="SettingsTheme.Header" xml:space="preserve"><value>Theme</value></data>
@@ -113,6 +112,7 @@
   <data name="SettingsOutline.Header" xml:space="preserve"><value>Show outline</value></data>
   <data name="SettingsCssTheme.Header" xml:space="preserve"><value>HTML CSS theme</value></data>
   <data name="SettingsResetConfirm" xml:space="preserve"><value>Restore default preferences? Notes and language stay unchanged.</value></data>
+  <data name="SettingsSaveFailed" xml:space="preserve"><value>Preferences could not be saved, so changes made now may be lost when the app closes. Details are in the diagnostic log.</value></data>
   <data name="CmdFormat.Label" xml:space="preserve"><value>Format</value></data>
   <data name="CmdCopyMarkdown.Label" xml:space="preserve"><value>Copy Markdown</value></data>
   <data name="CmdComment.Label" xml:space="preserve"><value>Comment</value></data>
@@ -340,7 +340,7 @@
   <data name="WorkspaceBack.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Back to note</value></data>
   <data name="WorkspaceInspector.Label" xml:space="preserve"><value>Outline and links</value></data>
   <data name="WorkspaceLibrary.Label" xml:space="preserve"><value>Library</value></data>
-  <data name="WorkspaceNotes" xml:space="preserve"><value>Open notes</value></data>
+  <data name="WorkspaceNotes" xml:space="preserve"><value>Notes</value></data>
   <data name="WorkspaceSaved" xml:space="preserve"><value>Saved</value></data>
   <data name="SettingsCategoryAppearance.Content" xml:space="preserve"><value>Appearance</value></data>
   <data name="SettingsCategoryEditor.Content" xml:space="preserve"><value>Editor</value></data>
@@ -486,6 +486,13 @@
   <data name="EditorMenuSections" xml:space="preserve"><value>Collapsible sections</value></data>
   <data name="EditorMenuSelectAll" xml:space="preserve"><value>Select all</value></data>
   <data name="ArchiveActionFailed" xml:space="preserve"><value>Operation failed</value></data>
+  <data name="ErrorAccessDenied" xml:space="preserve"><value>Windows denied access to the file or folder.</value></data>
+  <data name="ErrorNotFound" xml:space="preserve"><value>The file or folder no longer exists.</value></data>
+  <data name="ErrorInvalidFile" xml:space="preserve"><value>The file is damaged or is not in the expected format.</value></data>
+  <data name="ErrorFileAccess" xml:space="preserve"><value>The file could not be read or written. It may be open in another program, or the disk may be full.</value></data>
+  <data name="ErrorUnexpected" xml:space="preserve"><value>The operation could not be completed. Details are in the diagnostic log.</value></data>
+  <data name="ErrorClipboard" xml:space="preserve"><value>The clipboard is in use by another program. Try again.</value></data>
+  <data name="ErrorOpenFolder" xml:space="preserve"><value>The folder could not be opened.</value></data>
   <data name="ArchiveAddTag" xml:space="preserve"><value>Add a tag…</value></data>
   <data name="ArchiveBackupDone" xml:space="preserve"><value>Backup created.</value></data>
   <data name="ArchiveBackupTitle" xml:space="preserve"><value>Archive backup</value></data>
@@ -497,6 +504,7 @@
   <data name="ArchiveCommandSearch" xml:space="preserve"><value>Search commands</value></data>
   <data name="ArchiveCopySuffix" xml:space="preserve"><value>(copy)</value></data>
   <data name="ArchiveDeleteForever" xml:space="preserve"><value>Delete permanently</value></data>
+  <data name="ArchiveDeleteConfirm" xml:space="preserve"><value>Permanently delete “{0}”? Its version history is deleted as well. This cannot be undone.</value></data>
   <data name="ArchiveEmpty" xml:space="preserve"><value>No notes. Create a note or import your Markdown files.</value></data>
   <data name="ArchiveExport" xml:space="preserve"><value>Export Markdown…</value></data>
   <data name="ArchiveImport" xml:space="preserve"><value>Import notes</value></data>
@@ -505,6 +513,7 @@
   <data name="ArchiveNewCategory" xml:space="preserve"><value>Or create a category…</value></data>
   <data name="ArchiveOpenFailed" xml:space="preserve"><value>Could not open the archive.</value></data>
   <data name="NoteOpenFailed" xml:space="preserve"><value>Could not open the note</value></data>
+  <data name="ArchiveLoadFailed" xml:space="preserve"><value>Could not load the notes.</value></data>
   <data name="ArchiveRemoveTag" xml:space="preserve"><value>Remove tag</value></data>
   <data name="ArchiveRestoreBackup" xml:space="preserve"><value>Restore backup</value></data>
   <data name="ArchiveRestoreDescription" xml:space="preserve"><value>The backup will replace your archive and preferences. A copy of the current data will be saved first.</value></data>
@@ -533,10 +542,13 @@
   <data name="CommandNoResults" xml:space="preserve"><value>No matching commands.</value></data>
   <data name="CommandKeyboardHint" xml:space="preserve"><value>↑ ↓ to choose · Enter to run · Esc to close</value></data>
   <data name="OrganizationNameConflict" xml:space="preserve"><value>This name is already in use. Choose another.</value></data>
+  <data name="OrganizationDeleteTitle" xml:space="preserve"><value>Delete label</value></data>
+  <data name="OrganizationDeleteConfirm" xml:space="preserve"><value>Delete the label “{0}”? It will be removed from the notes that use it (notes affected: {1}). The notes stay, but this cannot be undone.</value></data>
   <data name="ShortcutPressKeys" xml:space="preserve"><value>Press the desired shortcut…</value></data>
   <data name="ShortcutReady" xml:space="preserve"><value>Shortcut available.</value></data>
   <data name="ShortcutRemove" xml:space="preserve"><value>Remove shortcut</value></data>
   <data name="ShortcutReserved" xml:space="preserve"><value>This shortcut is reserved for typing or the system.</value></data>
+  <data name="ShortcutUnsupported" xml:space="preserve"><value>This key cannot be used in a shortcut with the current keyboard layout.</value></data>
   <data name="ShortcutConflict" xml:space="preserve"><value>Shortcut already assigned to “{0}”.</value></data>
   <data name="CommandSearchBox.PlaceholderText" xml:space="preserve"><value>Search for an action…</value></data>
   <data name="ArchiveSearchBox.PlaceholderText" xml:space="preserve"><value>Search notes…</value></data>
@@ -563,7 +575,7 @@
   <data name="ShortcutResetAllButton.Content" xml:space="preserve"><value>Reset all</value></data>
   <data name="ShortcutEditButton.Content" xml:space="preserve"><value>Edit</value></data>
   <data name="ShortcutEditFor" xml:space="preserve"><value>Edit the shortcut of “{0}”</value></data>
-  <data name="InfoDatabasePath.Header" xml:space="preserve"><value>Notes database</value></data>
+  <data name="InfoDatabasePath.Header" xml:space="preserve"><value>Notes archive</value></data>
   <data name="ArchiveRetryButton.Content" xml:space="preserve"><value>Retry</value></data>
   <data name="ArchiveImportAttachments.Content" xml:space="preserve"><value>Copy local attachments into the archive</value></data>
   <data name="InfoCopyPath.Content" xml:space="preserve"><value>Copy</value></data>
@@ -692,7 +704,7 @@ STORAGE: keep this file separately from the archive. Anyone with the code can re
   <data name="ArchiveNoResults" xml:space="preserve"><value>No notes match the search and filters.</value></data>
   <data name="ArchiveClearQuery" xml:space="preserve"><value>Clear search and filters</value></data>
   <data name="ArchiveFavoritesEmpty" xml:space="preserve"><value>No favorite notes. Use “Add to favorites” in a note’s menu.</value></data>
-  <data name="ArchiveArchiveEmpty" xml:space="preserve"><value>The archive is empty. Archived notes leave the main list without being deleted.</value></data>
+  <data name="ArchiveArchiveEmpty" xml:space="preserve"><value>No archived notes. Archived notes leave the main list without being deleted.</value></data>
   <data name="ArchiveTrashEmpty" xml:space="preserve"><value>The trash is empty.</value></data>
   <data name="NoteModifiedNow" xml:space="preserve"><value>Now</value></data>
   <data name="NoteModifiedMinutes" xml:space="preserve"><value>{0} min</value></data>

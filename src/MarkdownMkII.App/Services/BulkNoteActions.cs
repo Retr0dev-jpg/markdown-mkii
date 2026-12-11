@@ -28,8 +28,8 @@ internal static class BulkNoteActions
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Archive", "Operazione multipla fallita", ex);
-            if (!NoteSecurity.Blocking) await ArchiveDialogs.MessageAsync(Strings.T("BulkActions"), Strings.T("ArchiveActionFailed"));
+            DiagnosticsService.LogError("Archive", "Bulk action failed", ex);
+            if (!NoteSecurity.Blocking) await SafeTask.RunAsync("Archive", () => ArchiveDialogs.MessageAsync(Strings.T("BulkActions"), Strings.T("ArchiveActionFailed")));
         }
         finally { working = false; }
     }
@@ -47,7 +47,7 @@ internal static class BulkNoteActions
         {
             var choices = new[] { new NamedLabel("", Strings.T("ArchiveUncategorized"), 0) }.Concat(await NoteArchive.Database.LabelsAsync(true)).ToArray();
             var list = new ComboBox { ItemsSource = choices, DisplayMemberPath = "Name", SelectedIndex = 0, MinWidth = 280 };
-            if (await Dialog(Strings.T("BulkCategory"), list, Strings.T("Ok")).ShowAsync() != ContentDialogResult.Primary) return;
+            if (await ArchiveDialogs.ShowAsync(Dialog(Strings.T("BulkCategory"), list, Strings.T("Ok"))) != ContentDialogResult.Primary) return;
             request = request with { CategoryId = (list.SelectedItem as NamedLabel)?.Id is { Length: > 0 } id ? id : null };
         }
         else if (action is BulkAction.AddTags or BulkAction.RemoveTags)
@@ -62,7 +62,7 @@ internal static class BulkNoteActions
         {
             var colors = Enum.GetValues<NoteColor>();
             var list = new ComboBox { ItemsSource = colors.Select(c => Strings.T("NoteColor" + c)).ToArray(), SelectedIndex = 0, MinWidth = 240 };
-            if (await Dialog(Strings.T("BulkColor"), list, Strings.T("Ok")).ShowAsync() != ContentDialogResult.Primary) return;
+            if (await ArchiveDialogs.ShowAsync(Dialog(Strings.T("BulkColor"), list, Strings.T("Ok"))) != ContentDialogResult.Primary) return;
             request = request with { Color = colors[list.SelectedIndex] };
         }
         if (token.IsCancellationRequested || session != NoteArchive.Database.SessionVersion) return;
@@ -70,7 +70,7 @@ internal static class BulkNoteActions
         var count = await Task.Run(() => notes.Count(n => NoteDatabase.BulkApplies(n, request)), token);
         if (count == 0) return;
         if (action is BulkAction.Trash or BulkAction.Delete)
-            if (await Dialog(Strings.T("Bulk" + action), Strings.Format(Strings.DefaultMap, "BulkConfirm", count), Strings.T("Bulk" + action)).ShowAsync() != ContentDialogResult.Primary) return;
+            if (await ArchiveDialogs.ShowAsync(Dialog(Strings.T("Bulk" + action), Strings.Format(Strings.DefaultMap, "BulkConfirm", count), Strings.T("Bulk" + action))) != ContentDialogResult.Primary) return;
         if (action == BulkAction.Unprotect && !await NoteSecurity.ConfirmPlaintextAsync(removing: true)) return;
         if (action == BulkAction.Export && !await NoteSecurity.AuthorizeExportAsync(ids)) return;
         if (token.IsCancellationRequested || session != NoteArchive.Database.SessionVersion) return;

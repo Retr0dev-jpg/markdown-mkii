@@ -34,6 +34,8 @@ public sealed partial class NoteBrowser : UserControl
     private Dictionary<string, int> catalogRanks = [];
     private int catalogRevision;
     private int pageCursor;
+    // Superseded loads finish on their own; the indicator stays until none is running.
+    private int loadingPages;
     private readonly SemaphoreSlim changes = new(1, 1);
     private bool ready;
     private bool filtering;
@@ -74,6 +76,7 @@ public sealed partial class NoteBrowser : UserControl
     {
         NoteArchive.Changed += OnChanged;
         NoteSecurity.Clearing += OnSecurityClearing;
+        if (App.MainWindow is MainWindow main) main.Editor.PropertyChanged += OnEditorChanged;
         ready = true;
         await RefreshLabelsAsync();
         await RefreshAsync();
@@ -88,6 +91,13 @@ public sealed partial class NoteBrowser : UserControl
         notes?.StopAndClear();
         NoteArchive.Changed -= OnChanged;
         NoteSecurity.Clearing -= OnSecurityClearing;
+        if (App.MainWindow is MainWindow main) main.Editor.PropertyChanged -= OnEditorChanged;
+    }
+
+    // Notes also open from quick open, links and commands; the highlight follows the editor.
+    private void OnEditorChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(EditorViewModel.CurrentNote)) DispatcherQueue.TryEnqueue(ApplySelection);
     }
 
     private void OnSecurityClearing(object? sender, EventArgs e)
@@ -108,10 +118,10 @@ public sealed partial class NoteBrowser : UserControl
         try
         {
             if (!CanRefresh) return;
-            if (e.Kind == ArchiveChangeKind.Reset) { await RefreshLabelsAsync(); await RefreshAsync(); return; }
+            if (e.Kind == ArchiveChangeKind.Reset) { await RefreshLabelsAsync(); await RefreshAsync(locked: true); return; }
             var beforeLabels = CurrentQuery();
             if (e.LabelsChanged) await RefreshLabelsAsync();
-            if (beforeLabels != CurrentQuery()) { await RefreshAsync(); return; }
+            if (beforeLabels != CurrentQuery()) { await RefreshAsync(locked: true); return; }
             if (notes is null) return;
             var version = generation;
             var values = e.Summaries.Count == e.Ids.Count && activeQuery == new NoteQuery()
@@ -165,7 +175,7 @@ public sealed partial class NoteBrowser : UserControl
             UpdateEmptyState(catalogIds.Count);
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { DiagnosticsService.LogError("Archive", "Aggiornamento catalogo fallito", ex); }
+        catch (Exception ex) { DiagnosticsService.LogError("Archive", "Catalog update failed", ex); }
         finally { changes.Release(); }
     });
     private async Task RefreshLabelsAsync()
@@ -175,8 +185,6 @@ public sealed partial class NoteBrowser : UserControl
         try
         {
             var session = NoteArchive.Database.SessionVersion;
-            var category = (CategoryBox.SelectedItem as NamedLabel)?.Id;
-            var tag = (TagBox.SelectedItem as NamedLabel)?.Id;
             var categories = new[]
             {
                 new NamedLabel("*", Strings.T("ArchiveAllCategories"), 0),
@@ -187,6 +195,9 @@ public sealed partial class NoteBrowser : UserControl
                 new NamedLabel("*", Strings.T("ArchiveAllTags"), 0)
             }.Concat(await NoteArchive.Database.LabelsAsync(false)).ToArray();
             if (!CanRefresh || version != labelGeneration || session != NoteArchive.Database.SessionVersion) return;
+            // A filter picked while the labels were read has already refreshed the list; keep it.
+            var category = (CategoryBox.SelectedItem as NamedLabel)?.Id;
+            var tag = (TagBox.SelectedItem as NamedLabel)?.Id;
             filtering = true;
             CategoryBox.ItemsSource = categories;
             TagBox.ItemsSource = tags;
@@ -196,7 +207,7 @@ public sealed partial class NoteBrowser : UserControl
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Archive", "Lettura etichette fallita", ex);
+            DiagnosticsService.LogError("Archive", "Label query failed", ex);
         }
         finally
         {
@@ -208,7 +219,8 @@ public sealed partial class NoteBrowser : UserControl
     private NamedLabel? ActiveTag => TagBox.SelectedItem is NamedLabel { Id: not "*" } tag ? tag : null;
     private NoteQuery CurrentQuery() => new(SearchBox.Text, section, ActiveCategory?.Id, ActiveTag?.Name);
 
-    private async Task RefreshAsync(bool debounce = false)
+    /// <param name="locked">The caller holds <c>changes</c>.</param>
+    private async Task RefreshAsync(bool debounce = false, bool locked = false)
     {
         if (!CanRefresh || filtering) return;
         var version = ++generation;
@@ -221,9 +233,12 @@ public sealed partial class NoteBrowser : UserControl
         activeQuery = query;
         var session = NoteArchive.Database.SessionVersion;
         var source = new IncrementalNotes(collection => LoadPageAsync(collection, query, version, session, token));
+        var acquired = false;
         try
         {
             if (debounce) await Task.Delay(200, token);
+            // Archive changes apply to the published list; one arriving while the catalog is swapped waits.
+            if (!locked) { await changes.WaitAsync(token); acquired = true; }
             if (!CanRefresh || version != generation || token.IsCancellationRequested) return;
             var ids = await NoteArchive.Database.QueryIdsAsync(query, token);
             if (!CanRefresh || version != generation || token.IsCancellationRequested) return;
@@ -241,8 +256,12 @@ public sealed partial class NoteBrowser : UserControl
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Archive", "Lettura catalogo fallita", ex);
+            DiagnosticsService.LogError("Archive", "Catalog query failed", ex);
             if (version == generation) ShowLoadError();
+        }
+        finally
+        {
+            if (acquired) changes.Release();
         }
     }
 
@@ -253,6 +272,7 @@ public sealed partial class NoteBrowser : UserControl
         bool IsCurrent() => CanRefresh && version == generation && !token.IsCancellationRequested
             && session == NoteArchive.Database.SessionVersion;
         if (!IsCurrent()) { source.HasMoreItems = false; return 0; }
+        loadingPages++;
         LoadingIndicator.Visibility = Visibility.Visible;
         try
         {
@@ -297,11 +317,11 @@ public sealed partial class NoteBrowser : UserControl
         {
             // Stop automatic retries; a failed page must not create a request/error loop.
             source.HasMoreItems = false;
-            DiagnosticsService.LogError("Archive", "Lettura catalogo fallita", ex);
+            DiagnosticsService.LogError("Archive", "Catalog page query failed", ex);
             if (IsCurrent()) ShowLoadError();
             return 0;
         }
-        finally { if (IsCurrent()) LoadingIndicator.Visibility = Visibility.Collapsed; }
+        finally { if (--loadingPages == 0) LoadingIndicator.Visibility = Visibility.Collapsed; }
     }
 
     private void UpdateEmptyState(int count)
@@ -322,7 +342,7 @@ public sealed partial class NoteBrowser : UserControl
 
     private void ShowLoadError()
     {
-        EmptyText.Text = Strings.T("ArchiveOpenFailed");
+        EmptyText.Text = Strings.T("ArchiveLoadFailed");
         EmptyText.Visibility = RetryButton.Visibility = Visibility.Visible;
         ClearQueryButton.Visibility = Visibility.Collapsed;
     }
@@ -388,6 +408,8 @@ public sealed partial class NoteBrowser : UserControl
             return;
         }
         await ((MainWindow)App.MainWindow!).Editor.OpenNoteAsync(card.Note.Id);
+        // The click selected the card even if the note did not open, for example when the unlock was cancelled.
+        ApplySelection();
     }
 
     private async void OnNoteContextRequested(UIElement sender, ContextRequestedEventArgs e)
@@ -590,7 +612,7 @@ public sealed partial class NoteBrowser : UserControl
             }
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { DiagnosticsService.LogError("Archive", "Menu multiplo non disponibile", ex); }
+        catch (Exception ex) { DiagnosticsService.LogError("Archive", "Selection menu unavailable", ex); }
         return menu;
     }
 }

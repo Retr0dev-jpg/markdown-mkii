@@ -22,7 +22,9 @@ public static class ShortcutService
         return new((int)key, modifiers);
     }
 
-    public static string? Conflict(PaletteCommand command, CommandGesture gesture, IEnumerable<PaletteCommand> commands) => commands.FirstOrDefault(c => c.Id != command.Id && CommandGesture.TryParse(c.Shortcut, out var other) && Interop.KeyboardText.ForCurrentLayout(other) == Interop.KeyboardText.ForCurrentLayout(gesture))?.Label;
+    /// <summary>The gesture to save for a key pressed in the shortcut dialog, or null when it cannot be saved.</summary>
+    public static CommandGesture? Recorded(CommandGesture pressed) => ShortcutGestures.ToStored(pressed, Interop.KeyboardText.ForCurrentLayout);
+    public static string? Conflict(PaletteCommand command, CommandGesture gesture, IEnumerable<PaletteCommand> commands) => commands.FirstOrDefault(c => c.Id != command.Id && CommandGesture.TryParse(c.Shortcut, out var other) && ShortcutGestures.SameKey(gesture, other, Interop.KeyboardText.ForCurrentLayout))?.Label;
     public static Task AssignAsync(string id, string? gesture)
     {
         if (gesture is not null)
@@ -45,7 +47,9 @@ public static class ShortcutService
         else
             s.Shortcuts.Remove(id);
     });
-    public static async Task ExecuteAsync(PaletteCommand command)
+    /// <param name="remember">Adds the command to the palette's recent list. Shortcuts do not, so that keys such
+    /// as Ctrl+Z or Ctrl+S neither rewrite the settings file nor fill that list.</param>
+    public static async Task ExecuteAsync(PaletteCommand command, bool remember = true)
     {
         if (!command.Command.CanExecute(null))
             return;
@@ -55,12 +59,23 @@ public static class ShortcutService
                 await asyncCommand.ExecuteAsync(null);
             else
                 command.Command.Execute(null);
-            await SettingsService.Instance.UpdateStateAsync(s => s.RecentCommands = new[] { command.Id }.Concat(s.RecentCommands).Distinct().Take(20).ToList());
+            if (remember && SettingsService.Instance.Current.RecentCommands.FirstOrDefault() != command.Id)
+                await SettingsService.Instance.UpdateStateAsync(s => s.RecentCommands = new[] { command.Id }.Concat(s.RecentCommands).Distinct().Take(20).ToList());
+        }
+        catch (OperationCanceledException)
+        {
         }
         catch (Exception ex)
         {
             DiagnosticsService.LogError("Command", command.Id, ex);
-            await ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"), ex.Message);
+            try
+            {
+                await ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"), ErrorMessages.Text(ex));
+            }
+            catch (Exception dialogError)
+            {
+                DiagnosticsService.LogError("Command", "Error message could not be shown", dialogError);
+            }
         }
     }
 
@@ -68,7 +83,7 @@ public static class ShortcutService
     {
         if (Capturing || NoteSecurity.Blocking)
             return false;
-        if (App.MainWindow?.Content.XamlRoot is { } root && Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Any(p => ContainsDialog(p.Child)))
+        if (ArchiveDialogs.IsDialogOpen())
             return false;
         var gesture = Current(key);
         if (gesture.Key == 0)
@@ -76,19 +91,7 @@ public static class ShortcutService
         var command = EditorPalette.Commands(vm).FirstOrDefault(c => (editorFocus || c.IsGlobal) && CommandGesture.TryParse(c.Shortcut, out var bound) && Interop.KeyboardText.ForCurrentLayout(bound) == gesture);
         if (command is null || !command.Command.CanExecute(null) || (!command.IsGlobal && vm.CurrentNote is null))
             return false;
-        _ = ExecuteAsync(command);
+        _ = ExecuteAsync(command, remember: false);
         return true;
-    }
-
-    private static bool ContainsDialog(Microsoft.UI.Xaml.DependencyObject? element)
-    {
-        if (element is null)
-            return false;
-        if (element is Microsoft.UI.Xaml.Controls.ContentDialog)
-            return true;
-        for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(element); i++)
-            if (ContainsDialog(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(element, i)))
-                return true;
-        return false;
     }
 }

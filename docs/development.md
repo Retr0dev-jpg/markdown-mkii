@@ -97,7 +97,7 @@ Releases are packaged with [Velopack](https://velopack.io). The `vpk` tool runs 
 In the app:
 
 - `Program.cs` replaces the XAML-generated entry point (`DISABLE_XAML_GENERATED_MAIN`) so `VelopackApp.Build().Run()` runs before WinUI; it then calls `XamlGeneratedProgram.XamlGeneratedMain()`.
-- `Services/AppUpdates.cs` checks the latest GitHub release at startup (the **About → Updates → Check at startup** option, on by default) and downloads a newer version in the background. The update is installed only after a normal close, when notes are saved and locked; **Restart and update** goes through the same close flow.
+- `Services/AppUpdates.cs` checks the latest GitHub release at startup (the **About → Updates → Check at startup** option, on by default) and downloads a newer version in the background. The update is installed only after a normal close, when notes are saved and locked; **Restart and update** goes through the same close flow; if that close is cancelled (for example the unlock is refused), a later ordinary close installs the update without restarting.
 - MSIX and development builds are not managed by Velopack: the Updates card says so and never checks.
 
 Velopack installs the app in `%LOCALAPPDATA%\MarkdownMkII`, while the notes stay in `%LOCALAPPDATA%\Markdown MkII`, so uninstalling or updating never touches them. Code signing is not configured yet; Velopack can sign the setup and the packages with `vpk pack --signParams` once a certificate or a signing service is available.

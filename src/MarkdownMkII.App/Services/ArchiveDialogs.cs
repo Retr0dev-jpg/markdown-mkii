@@ -5,6 +5,8 @@ using MarkdownMkII.Storage;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
 
 namespace MarkdownMkII.Services;
 
@@ -12,7 +14,51 @@ public enum LocalFileChoice { Cancel, Reload, Overwrite }
 
 public static class ArchiveDialogs
 {
+    private static readonly SemaphoreSlim dialogGate = new(1, 1);
     private static FrameworkElement Root => (FrameworkElement)App.MainWindow!.Content;
+
+    /// <summary>
+    /// Shows a dialog once no other ContentDialog is open: WinUI allows one at a time and throws otherwise.
+    /// A dialog that had to wait is dropped, as if cancelled, when notes were locked meanwhile.
+    /// </summary>
+    public static async Task<ContentDialogResult> ShowAsync(ContentDialog dialog)
+    {
+        var operations = NoteSecurity.OperationsToken;
+        IAsyncOperation<ContentDialogResult> showing;
+        await dialogGate.WaitAsync();
+        try
+        {
+            if (IsDialogOpen())
+            {
+                await DialogsClosedAsync();
+                if (operations.IsCancellationRequested) return ContentDialogResult.None;
+            }
+            showing = dialog.ShowAsync();
+        }
+        finally
+        {
+            dialogGate.Release();
+        }
+        return await showing;
+    }
+
+    /// <summary>Completes once no ContentDialog is open on the main window.</summary>
+    public static async Task DialogsClosedAsync()
+    {
+        while (IsDialogOpen()) await Task.Delay(100);
+    }
+
+    public static bool IsDialogOpen()
+        => App.MainWindow?.Content?.XamlRoot is { } root && VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Any(p => ContainsDialog(p.Child));
+
+    private static bool ContainsDialog(DependencyObject? element)
+    {
+        if (element is null) return false;
+        if (element is ContentDialog) return true;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
+            if (ContainsDialog(VisualTreeHelper.GetChild(element, i))) return true;
+        return false;
+    }
 
     private static ContentDialog Dialog(string title, object content, string? primary = null) => new()
     {
@@ -32,19 +78,29 @@ public static class ArchiveDialogs
             MinWidth = 280
         };
         var dialog = Dialog(title, box, Strings.T("Ok"));
+        // Enter in the text box confirms.
+        dialog.DefaultButton = ContentDialogButton.Primary;
         dialog.Opened += (_, _) =>
         {
             box.Focus(FocusState.Programmatic);
             box.SelectAll();
         };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary ? box.Text : null;
+        return await ShowAsync(dialog) == ContentDialogResult.Primary ? box.Text : null;
     }
 
     public static async Task MessageAsync(string title, string message)
     {
         var dialog = Dialog(title, new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 520 });
         dialog.CloseButtonText = Strings.T("LibraryClose");
-        await dialog.ShowAsync();
+        await ShowAsync(dialog);
+    }
+
+    /// <summary>Asks before a destructive action. Enter cancels.</summary>
+    public static async Task<bool> ConfirmAsync(string title, string message, string action)
+    {
+        var dialog = Dialog(title, new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 520 }, action);
+        dialog.DefaultButton = ContentDialogButton.Close;
+        return await ShowAsync(dialog) == ContentDialogResult.Primary;
     }
 
     public static async Task<LocalFileChoice> LocalFileChangedAsync(string fileName)
@@ -53,7 +109,7 @@ public static class ArchiveDialogs
             new TextBlock { Text = Strings.Format(Strings.DefaultMap, "LocalFileChangedBody", fileName), TextWrapping = TextWrapping.Wrap, MaxWidth = 520 },
             Strings.T("LocalFileOverwrite"));
         dialog.SecondaryButtonText = Strings.T("LocalFileReload");
-        return await dialog.ShowAsync() switch
+        return await ShowAsync(dialog) switch
         {
             ContentDialogResult.Primary => LocalFileChoice.Overwrite,
             ContentDialogResult.Secondary => LocalFileChoice.Reload,
@@ -67,10 +123,21 @@ public static class ArchiveDialogs
         {
             await action();
         }
+        catch (OperationCanceledException)
+        {
+            // Locking cancels running operations; that is not a failure to report.
+        }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Archive", "Operazione non riuscita", ex);
-            await MessageAsync(Strings.T("ArchiveActionFailed"), ex.Message);
+            DiagnosticsService.LogError("Archive", "Archive action failed", ex);
+            try
+            {
+                await MessageAsync(Strings.T("ArchiveActionFailed"), ErrorMessages.Text(ex));
+            }
+            catch (Exception dialogError)
+            {
+                DiagnosticsService.LogError("Archive", "Error message could not be shown", dialogError);
+            }
         }
     }
 
@@ -145,8 +212,12 @@ public static class ArchiveDialogs
             Add("ArchiveRestoreNote", () => SetStateAsync(note.Id, note.Archived, false), "\uE7A7");
             Add("ArchiveDeleteForever", async () =>
             {
-                var dialog = Dialog(Strings.T("ArchiveDeleteForever"), Strings.Format(Strings.DefaultMap, "LibraryDeleteConfirm", note.Title), Strings.T("ArchiveDeleteForever"));
-                if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+                // Unlocking may have revealed a title that was hidden when the menu was built.
+                var current = await NoteArchive.Database.SummaryAsync(note.Id);
+                if (current is null)
+                    return;
+                var title = string.IsNullOrWhiteSpace(current.Title) ? Strings.T("SecurityProtectedNote") : current.Title;
+                if (!await ConfirmAsync(Strings.T("ArchiveDeleteForever"), Strings.Format(Strings.DefaultMap, "ArchiveDeleteConfirm", title), Strings.T("ArchiveDeleteForever")))
                     return;
                 await NoteArchive.Database.DeletePermanentlyAsync(note.Id);
                 NoteArchive.NotifyChanged(ArchiveChangeKind.Removed, [note.Id]);
@@ -211,7 +282,9 @@ public static class ArchiveDialogs
         };
         panel.Children.Add(box);
         panel.Children.Add(name);
-        if (await Dialog(Strings.T("ArchiveCategory"), panel, Strings.T("Ok")).ShowAsync() != ContentDialogResult.Primary)
+        var dialog = Dialog(Strings.T("ArchiveCategory"), panel, Strings.T("Ok"));
+        dialog.DefaultButton = ContentDialogButton.Primary;
+        if (await ShowAsync(dialog) != ContentDialogResult.Primary)
             return;
         if (note.IsProtected && !string.IsNullOrWhiteSpace(name.Text))
         {
@@ -277,7 +350,7 @@ public static class ArchiveDialogs
         panel.Children.Add(new ScrollViewer { Content = chips, MaxHeight = 220 });
         panel.Children.Add(input);
         Refresh();
-        if (await Dialog(Strings.T("ArchiveTags"), panel, Strings.T("Ok")).ShowAsync() != ContentDialogResult.Primary)
+        if (await ShowAsync(Dialog(Strings.T("ArchiveTags"), panel, Strings.T("Ok"))) != ContentDialogResult.Primary)
             return;
         if (!string.IsNullOrWhiteSpace(input.Text))
             Add(input.Text);
@@ -341,7 +414,7 @@ public static class ArchiveDialogs
         content.Children.Add(list);
         content.Children.Add(attachments);
         var dialog = Dialog(Strings.T("ArchiveImport"), content, Strings.T("ArchiveImportSelected"));
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        if (await ShowAsync(dialog) != ContentDialogResult.Primary)
             return;
         await RunAsync(async () =>
         {
@@ -404,12 +477,12 @@ public static class ArchiveDialogs
             var name = await NoteArchive.Database.AttachmentNameAsync(asset, id);
             if (name is null)
                 continue;
-            var folder = Path.Combine(Path.GetDirectoryName(destination)!, Path.GetFileNameWithoutExtension(destination) + "_assets");
+            var folder = ExportPaths.AssetFolder(destination);
             Directory.CreateDirectory(folder);
             var path = Path.Combine(folder, asset + Path.GetExtension(name));
             using (var output = File.Create(path))
                 await NoteArchive.Database.CopyAttachmentAsync(asset, output, token, id);
-            markdown = markdown.Remove(match.Start, match.Length).Insert(match.Start, match.ReplaceWith(Path.GetRelativePath(Path.GetDirectoryName(destination)!, path).Replace('\\', '/')));
+            markdown = markdown.Remove(match.Start, match.Length).Insert(match.Start, match.ReplaceWith(ExportPaths.AssetUrl(destination, path)));
         }
 
         var options = SettingsService.Instance.Export;
@@ -453,7 +526,7 @@ public static class ArchiveDialogs
             }
         }
 
-        input.TextChanged += async (_, _) => await Refresh();
+        input.TextChanged += async (_, _) => await SafeTask.RunAsync("Archive", Refresh);
         list.ItemClick += (_, e) =>
         {
             chosen = (e.ClickedItem as MarkdownMkII.ViewModels.ArchiveNoteCard)?.Note;
@@ -476,7 +549,7 @@ public static class ArchiveDialogs
         };
         dialog.Opened += (_, _) => input.Focus(FocusState.Programmatic);
         await Refresh();
-        await dialog.ShowAsync();
+        await ShowAsync(dialog);
         version++;
         list.ItemsSource = null;
         return chosen;

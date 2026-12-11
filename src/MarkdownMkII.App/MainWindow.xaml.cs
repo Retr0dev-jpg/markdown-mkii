@@ -12,6 +12,8 @@ using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
@@ -26,15 +28,18 @@ public sealed partial class MainWindow : Window
     private static readonly TimeSpan PlacementSaveDelay = TimeSpan.FromMilliseconds(500);
 
     private readonly DispatcherQueueTimer placementTimer;
+    // The restored bounds and maximized state: a minimized window reports about -32000,-32000, and a maximized or
+    // full-screen one the whole monitor, so neither may be saved as the normal size.
     private RectInt32? lastNormalBounds;
+    private bool maximized;
     private bool isCloseConfirmed;
     private bool isClosing;
+    private Task? closing;
     private bool immersive;
     internal bool IsClosed { get; private set; }
     private readonly TaskCompletionSource contentLoaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
     /// <summary>Completes once the content has a XamlRoot, which dialogs require.</summary>
     internal Task ContentLoaded => contentLoaded.Task;
-    public string NotesAccessibleName => Strings.T("WorkspaceNotes");
 
     public EditorViewModel Editor { get; } = new();
 
@@ -51,6 +56,9 @@ public sealed partial class MainWindow : Window
         ApplyTheme(appearance.Theme);
         ApplyBackdrop(appearance.Backdrop);
 
+        AutomationProperties.SetName(NotesSidebar, Strings.T("WorkspaceNotes"));
+        AutomationProperties.SetLandmarkType(NotesSidebar, AutomationLandmarkType.Navigation);
+
         RestoreWindowPlacement();
 
         placementTimer = DispatcherQueue.CreateTimer();
@@ -62,6 +70,7 @@ public sealed partial class MainWindow : Window
         AppWindow.Closing += OnAppWindowClosing;
         Closed += OnClosed;
         SettingsService.Instance.Changed += OnSettingsChanged;
+        SettingsService.Instance.SaveFailed += OnSettingsSaveFailed;
         Editor.PropertyChanged += OnEditorChanged;
         RootGrid.Loaded += (_, _) => contentLoaded.TrySetResult();
         RootGrid.KeyDown += OnGlobalKeyDown;
@@ -100,12 +109,10 @@ public sealed partial class MainWindow : Window
         if (ContentFrame.Content?.GetType() != pageType)
         {
             try { ContentFrame.Navigate(pageType); }
-            catch (Exception ex) { DiagnosticsService.LogError(Stage, $"Navigazione a '{tag}' non riuscita", ex); }
+            catch (Exception ex) { DiagnosticsService.LogError(Stage, $"Navigation to '{tag}' failed", ex); }
         }
         BackToEditorButton.Visibility = pageType == typeof(EditorPage) || Editor.CurrentNote is null ? Visibility.Collapsed : Visibility.Visible;
     }
-
-    public void SelectStartPage() => ShowEmptyWorkspace();
 
     public void FocusNoteSearch()
     {
@@ -127,7 +134,7 @@ public sealed partial class MainWindow : Window
         WorkspaceSurface.CornerRadius = new CornerRadius(value ? 0 : 32);
         WorkspaceSurface.BorderThickness = new Thickness(value ? 0 : 1.5);
         try { AppWindow.SetPresenter(value ? AppWindowPresenterKind.FullScreen : AppWindowPresenterKind.Overlapped); }
-        catch (Exception ex) { DiagnosticsService.LogError(Stage, "Modalità immersiva non applicata", ex); }
+        catch (Exception ex) { DiagnosticsService.LogError(Stage, "Immersive mode not applied", ex); }
     }
 
     private static double SidebarWidth(double width) => width < 800 ? 210 : Math.Clamp(width * 0.265, 240, 300);
@@ -163,6 +170,13 @@ public sealed partial class MainWindow : Window
         });
     }
 
+    private void OnSettingsSaveFailed(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(() => _ = SafeTask.RunAsync(Stage, async () =>
+    {
+        await ContentLoaded;
+        if (isClosing || isCloseConfirmed || IsClosed) return;
+        await ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"), Strings.T("SettingsSaveFailed"));
+    }));
+
     private void ApplyTheme(AppTheme theme)
     {
         RootGrid.RequestedTheme = theme switch
@@ -193,7 +207,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError(Stage, "Colori della barra del titolo non applicati", ex);
+            DiagnosticsService.LogError(Stage, "Title bar colors not applied", ex);
         }
     }
 
@@ -214,7 +228,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError(Stage, $"Materiale della finestra '{backdrop}' non applicato", ex);
+            DiagnosticsService.LogError(Stage, $"Window backdrop '{backdrop}' not applied", ex);
         }
     }
 
@@ -223,20 +237,20 @@ public sealed partial class MainWindow : Window
         var appearance = SettingsService.Instance.Appearance;
         if (!appearance.RememberWindowPlacement || appearance.Window is not { } placement)
         {
-            AppWindow.Resize(new SizeInt32(1120, 720));
+            ResizeUnplaced(new SizeInt32(1120, 720));
             return;
         }
 
         if (placement.Width <= 0 || placement.Height <= 0)
         {
-            AppWindow.Resize(new SizeInt32(1120, 720));
+            ResizeUnplaced(new SizeInt32(1120, 720));
             return;
         }
 
         var bounds = new RectInt32(placement.X, placement.Y, placement.Width, placement.Height);
         if (!IntersectsAnyDisplay(bounds))
         {
-            AppWindow.Resize(new SizeInt32(Math.Clamp(placement.Width, 640, 1920), Math.Clamp(placement.Height, 480, 1080)));
+            ResizeUnplaced(new SizeInt32(Math.Clamp(placement.Width, 640, 1920), Math.Clamp(placement.Height, 480, 1080)));
             return;
         }
 
@@ -247,12 +261,20 @@ public sealed partial class MainWindow : Window
             if (placement.IsMaximized && AppWindow.Presenter is OverlappedPresenter presenter)
             {
                 presenter.Maximize();
+                maximized = true;
             }
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError(Stage, "Ripristino della posizione della finestra fallito", ex);
+            DiagnosticsService.LogError(Stage, "Window placement not restored", ex);
         }
+    }
+
+    // Changed is subscribed later, so the starting bounds are recorded here.
+    private void ResizeUnplaced(SizeInt32 size)
+    {
+        AppWindow.Resize(size);
+        lastNormalBounds = new RectInt32(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
     }
 
     private static bool IntersectsAnyDisplay(RectInt32 bounds)
@@ -263,7 +285,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError(Stage, "Verifica dei monitor Win32 fallita; ripristino con dimensioni limitate a 640–1920 × 480–1080", ex);
+            DiagnosticsService.LogError(Stage, "Monitor check failed; restoring with the size limited to 640–1920 × 480–1080", ex);
             return false;
         }
     }
@@ -275,14 +297,17 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        // A full-screen presenter keeps the last overlapped state; a minimized window keeps both.
+        if (sender.Presenter is OverlappedPresenter { State: var state and not OverlappedPresenterState.Minimized })
+        {
+            maximized = state == OverlappedPresenterState.Maximized;
+            if (!maximized)
+                lastNormalBounds = new RectInt32(sender.Position.X, sender.Position.Y, sender.Size.Width, sender.Size.Height);
+        }
+
         if (!SettingsService.Instance.Appearance.RememberWindowPlacement)
         {
             return;
-        }
-
-        if (sender.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
-        {
-            lastNormalBounds = new RectInt32(sender.Position.X, sender.Position.Y, sender.Size.Width, sender.Size.Height);
         }
 
         placementTimer.Stop();
@@ -291,13 +316,12 @@ public sealed partial class MainWindow : Window
 
     private Task? SaveWindowPlacement()
     {
-        if (!SettingsService.Instance.Appearance.RememberWindowPlacement)
+        if (!SettingsService.Instance.Appearance.RememberWindowPlacement || lastNormalBounds is not { } bounds)
         {
             return null;
         }
 
-        var isMaximized = AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized };
-        var bounds = lastNormalBounds ?? new RectInt32(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
+        var isMaximized = maximized;
         return SettingsService.Instance.UpdateStateAsync(s => s.Appearance.Window = new WindowPlacement
         {
             X = bounds.X,
@@ -314,6 +338,7 @@ public sealed partial class MainWindow : Window
         placementTimer.Stop();
         NoteSecurity.Dispose();
         SettingsService.Instance.Changed -= OnSettingsChanged;
+        SettingsService.Instance.SaveFailed -= OnSettingsSaveFailed;
         Editor.PropertyChanged -= OnEditorChanged;
     }
 
@@ -325,14 +350,20 @@ public sealed partial class MainWindow : Window
         }
 
         args.Cancel = true;
-        if (!isClosing) _ = ConfirmCloseAsync();
+        _ = StartClose();
     }
 
-    /// <summary>Closes like the title-bar button: unsaved text is saved and notes are locked first.</summary>
-    internal void RequestClose()
+    /// <summary>
+    /// Closes like the title-bar button: unsaved text is saved and notes are locked first. False when the close
+    /// was cancelled, for example because the unlock was refused or the text could not be saved.
+    /// </summary>
+    internal async Task<bool> RequestCloseAsync()
     {
-        if (!isClosing && !isCloseConfirmed) _ = ConfirmCloseAsync();
+        if (!isCloseConfirmed) await StartClose();
+        return isCloseConfirmed;
     }
+
+    private Task StartClose() => closing is { IsCompleted: false } ? closing : closing = ConfirmCloseAsync();
 
     private async Task ConfirmCloseAsync()
     {
@@ -364,7 +395,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError(Stage, "Conferma chiusura fallita", ex);
+            DiagnosticsService.LogError(Stage, "Close confirmation failed", ex);
         }
 
         finally
@@ -388,12 +419,15 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var items = await e.DataView.GetStorageItemsAsync();
-        if (items is [StorageFile single] && DocumentStore.IsMarkdown(single.Path))
+        await ArchiveDialogs.RunAsync(async () =>
         {
-            await Editor.OpenLocalFileAsync(single.Path);
-            return;
-        }
-        await ArchiveDialogs.ImportAsync(items.Where(item => item is StorageFolder || DocumentStore.IsMarkdown(item.Path)).Select(item => item.Path));
+            var items = await e.DataView.GetStorageItemsAsync();
+            if (items is [StorageFile single] && DocumentStore.IsMarkdown(single.Path))
+            {
+                await Editor.OpenLocalFileAsync(single.Path);
+                return;
+            }
+            await ArchiveDialogs.ImportAsync(items.Where(item => item is StorageFolder || DocumentStore.IsMarkdown(item.Path)).Select(item => item.Path));
+        });
     }
 }
