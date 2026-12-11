@@ -277,63 +277,124 @@ public static partial class MarkdownEditing
     public static EditResult? OutdentList(string text, int start, int length)
         => ShiftListIndent(text, start, length, indent: false);
 
+    /// <summary>
+    /// Moves the caret's item (or the selected items) with the lines under it: indenting nests it at the content
+    /// column of the previous sibling, outdenting moves it to its parent's indentation.
+    /// </summary>
     private static EditResult? ShiftListIndent(string text, int start, int length, bool indent)
     {
         text ??= string.Empty;
         var map = new LineMap(text);
         var (first, last) = SelectedLines(map, start, length);
         var lines = Lines(map);
-        if (length == 0)
-        {
-            while (first > 0 && TryListPrefix(lines[first - 1], out _, out _, out _, out _))
-            {
-                first--;
-            }
-
-            while (last + 1 < lines.Count && TryListPrefix(lines[last + 1], out _, out _, out _, out _))
-            {
-                last++;
-            }
-        }
-
-        var changed = false;
-        for (var i = first; i <= last && i < lines.Count; i++)
-        {
-            if (!TryListPrefix(lines[i], out var pad, out _, out _, out _))
-            {
-                continue;
-            }
-
-            if (indent)
-            {
-                lines[i] = "  " + lines[i];
-                changed = true;
-                continue;
-            }
-
-            if (pad.StartsWith('\t'))
-            {
-                lines[i] = lines[i][1..];
-                changed = true;
-            }
-            else if (pad.StartsWith("  ", StringComparison.Ordinal))
-            {
-                lines[i] = lines[i][2..];
-                changed = true;
-            }
-            else if (pad.StartsWith(' '))
-            {
-                lines[i] = lines[i][1..];
-                changed = true;
-            }
-        }
-
-        if (!changed)
+        var code = MarkdownFence.CodeLines(map);
+        var anchor = FirstListItem(lines, code, first, last);
+        if (anchor < 0)
         {
             return null;
         }
 
-        return RebuildLines(lines, text, map.OffsetOfLine(first), 0);
+        var anchorIndent = IndentWidth(lines[anchor]);
+        bool IsBlank(int i) => string.IsNullOrWhiteSpace(lines[i]);
+        bool IsItem(int i) => !code[i] && TryListPrefix(lines[i], out _, out _, out _, out _);
+        for (var i = first; i <= last; i++)
+        {
+            // Only blank lines may precede the first item, and every other line must belong to the list.
+            if (!IsBlank(i) && (i < anchor || (!IsItem(i) && IndentWidth(lines[i]) <= anchorIndent)))
+            {
+                return null;
+            }
+        }
+
+        var tailLine = last;
+        while (tailLine > anchor && IsBlank(tailLine))
+        {
+            tailLine--;
+        }
+
+        var end = last;
+        var tail = IndentWidth(lines[tailLine]);
+        for (var i = last + 1; i < lines.Count && (IsBlank(i) || IndentWidth(lines[i]) > tail); i++)
+        {
+            end = IsBlank(i) ? end : i;
+        }
+
+        int delta;
+        int? number = null;
+        if (indent)
+        {
+            var sibling = NeighbourItem(lines, code, anchor, anchorIndent, parent: false);
+            if (sibling < 0)
+            {
+                return null;
+            }
+
+            TryListPrefix(lines[sibling], out _, out var marker, out _, out _);
+            var box = marker.IndexOf('[');
+            delta = IndentWidth(lines[sibling]) + (box >= 0 ? box : marker.Length) - anchorIndent;
+            if (OrderedNumber(lines[anchor]) is not null)
+            {
+                // An ordered list can interrupt a paragraph only from 1, so a new child list restarts there.
+                number = 1;
+                for (var i = anchor - 1; i > sibling; i--)
+                {
+                    if (IndentWidth(lines[i]) == anchorIndent + delta && int.TryParse(OrderedNumber(lines[i]), out var previous))
+                    {
+                        number = previous + 1;
+                        break;
+                    }
+                }
+            }
+        }
+        else
+        {
+            var parent = NeighbourItem(lines, code, anchor, anchorIndent, parent: true);
+            delta = (parent >= 0 ? IndentWidth(lines[parent]) : 0) - anchorIndent;
+        }
+
+        if (delta == 0)
+        {
+            return null;
+        }
+
+        return TransformLines(text, anchor, end, line =>
+        {
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                return line;
+            }
+
+            var shifted = new string(' ', Math.Max(0, IndentWidth(line) + delta)) + line.TrimStart(' ', '\t');
+            return number is not null && IndentWidth(line) == anchorIndent && OrderedNumber(line) is not null
+                ? WithOrderedNumber(shifted, (number++).Value.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                : shifted;
+        }, start, length);
+    }
+
+    /// <summary>The previous item at the same indentation, or with <paramref name="parent"/> the nearest shallower one; -1 when the list ends first.</summary>
+    private static int NeighbourItem(List<string> lines, bool[] code, int anchor, int indent, bool parent)
+    {
+        for (var i = anchor - 1; i >= 0; i--)
+        {
+            if (string.IsNullOrWhiteSpace(lines[i]))
+            {
+                continue;
+            }
+
+            var width = IndentWidth(lines[i]);
+            var item = !code[i] && TryListPrefix(lines[i], out _, out _, out _, out _);
+            if (item && (parent ? width < indent : width == indent))
+            {
+                return i;
+            }
+
+            if (width < indent || (width == indent && !(parent && item)))
+            {
+                return -1;
+            }
+        }
+
+        return -1;
     }
 
     public static EditResult? QuoteToCallout(string text, int start, int length, string kind = "info")

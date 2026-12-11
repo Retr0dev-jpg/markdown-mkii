@@ -72,6 +72,24 @@ public class ListEditingTests
         Assert.Equal("1. a\n\nText\n\n1. b\n", MarkdownEditing.ConvertList(twoLists, 0, twoLists.Length, ordered: true)!.Value.Text);
     }
 
+    [Fact]
+    public void IndentList_Nests_The_Item_Under_The_Previous_Sibling()
+    {
+        var nested = MarkdownEditing.IndentList("1. item\n2. sub\n", "1. item\n".Length, 0)!.Value;
+        Assert.Equal("1. item\n   1. sub\n", nested.Text);
+        Assert.Equal(2, Lists(nested.Text));
+        Assert.Equal("1. a\n   1. a1\n   2. b\n", MarkdownEditing.IndentList("1. a\n   1. a1\n2. b\n", "1. a\n   1. a1\n".Length, 0)!.Value.Text);
+        Assert.Equal("- a\n  - b\n    - c\n", MarkdownEditing.IndentList("- a\n- b\n  - c\n", 4, 0)!.Value.Text);
+        Assert.Equal("- a\n  - b\n  - c\n", MarkdownEditing.IndentList("- a\n- b\n- c\n", 4, 7)!.Value.Text);
+        Assert.Null(MarkdownEditing.IndentList("- a\n- b\n", 0, 0));
+        Assert.Null(MarkdownEditing.IndentList("text\n\n- a\n", 0, 9));
+
+        var outdented = MarkdownEditing.OutdentList(nested.Text, nested.Text.LastIndexOf("1.", StringComparison.Ordinal), 0)!.Value.Text;
+        Assert.Equal("1. item\n1. sub\n", outdented);
+        Assert.Equal("- a\n- b\n  - c\n", MarkdownEditing.OutdentList("- a\n  - b\n    - c\n", 8, 0)!.Value.Text);
+        Assert.Null(MarkdownEditing.OutdentList("- a\n", 0, 0));
+    }
+
     private static string Sorted(string text, int caret) => MarkdownEditing.SortListItems(text, caret, 0)!.Value.Text;
 
     private static int Lists(string markdown)
