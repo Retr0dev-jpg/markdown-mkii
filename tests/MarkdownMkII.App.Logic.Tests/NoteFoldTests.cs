@@ -40,6 +40,40 @@ public sealed class NoteFoldTests
     }
 
     [Fact]
+    public void FoldingInsideACodeFenceFoldsTheFenceNotItsSection()
+    {
+        // Line 0 "# A", lines 2-4 the fence.
+        var tab = new NoteEditorViewModel { Text = "# A\n\n```\ncode\n```\n" };
+
+        Assert.True(tab.ToggleFold(3));
+
+        Assert.Equal(2, Assert.Single(tab.FoldedHeadings));
+    }
+
+    [Fact]
+    public void FoldingAHeadingLineTogglesItsSection()
+    {
+        var tab = new NoteEditorViewModel { Text = TwoSections };
+
+        Assert.True(tab.ToggleFold(4));
+        Assert.Equal(4, Assert.Single(tab.FoldedHeadings));
+        Assert.True(tab.ToggleFold(4));
+        Assert.Empty(tab.FoldedHeadings);
+    }
+
+    [Fact]
+    public void FoldingReadsTextTypedSinceTheLastParse()
+    {
+        var tab = new NoteEditorViewModel { Text = TwoSections };
+        tab.Reparse();
+        tab.SetTextFromEditor(TwoSections + "\n# C\n\nc\n", 0, 0);
+
+        Assert.True(tab.ToggleFold(8));
+
+        Assert.Equal(8, Assert.Single(tab.FoldedHeadings));
+    }
+
+    [Fact]
     public void EditsBelowAFoldLeaveIt()
     {
         var tab = FoldedAt(0);

@@ -289,14 +289,7 @@ public partial class EditorViewModel : ObservableObject
 
         CurrentNote.EnsureParsed();
         var line = CurrentNote.Parsed?.Lines.LineOfOffset(host.GetSelection().Start) ?? 0;
-        if (!HeadingFold.Toggle(CurrentNote.FoldedHeadings, CurrentNote.Outline, line) &&
-            !FenceFold.Toggle(CurrentNote.FoldedHeadings, CurrentNote.Text, line) &&
-            !ListFold.Toggle(CurrentNote.FoldedHeadings, CurrentNote.Text, line))
-        {
-            return;
-        }
-
-        CurrentNote.NotifyOutline();
+        CurrentNote.ToggleFold(line);
     }
 
     [RelayCommand(CanExecute = nameof(HasNote))]
@@ -327,20 +320,10 @@ public partial class EditorViewModel : ObservableObject
     public void ToggleFoldHeadingAt(int outlineLine)
     {
         // The outline row comes from the last parse, which typing may have made stale.
-        if (CurrentNote?.CurrentLine(outlineLine) is not { } line)
+        if (CurrentNote?.CurrentLine(outlineLine) is { } line)
         {
-            return;
+            CurrentNote.ToggleFold(line);
         }
-
-        CurrentNote.EnsureParsed();
-        if (!HeadingFold.Toggle(CurrentNote.FoldedHeadings, CurrentNote.Outline, line) &&
-            !FenceFold.Toggle(CurrentNote.FoldedHeadings, CurrentNote.Text, line) &&
-            !ListFold.Toggle(CurrentNote.FoldedHeadings, CurrentNote.Text, line))
-        {
-            return;
-        }
-
-        CurrentNote.NotifyOutline();
     }
 
     [RelayCommand] public void DuplicateLine() => ApplyEdit(MarkdownEditing.DuplicateLines);

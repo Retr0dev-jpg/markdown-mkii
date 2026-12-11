@@ -401,6 +401,18 @@ public partial class NoteEditorViewModel : ObservableObject
 
     public void NotifyOutline() => OnPropertyChanged(nameof(Outline));
 
+    /// <summary>
+    /// Folds or unfolds the heading that starts on <paramref name="line"/>, else the innermost code fence or list item
+    /// around it, else the section around it; false when there is nothing to fold.
+    /// </summary>
+    public bool ToggleFold(int line)
+    {
+        EnsureParsed();
+        if (!HeadingFold.ToggleAt(FoldedHeadings, Outline, Text, line)) return false;
+        NotifyOutline();
+        return true;
+    }
+
     /// <summary>Parses first when typing made the parse stale, so commands that read the outline or diagnostics see the current text.</summary>
     public void EnsureParsed()
     {
