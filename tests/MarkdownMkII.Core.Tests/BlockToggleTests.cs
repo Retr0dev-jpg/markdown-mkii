@@ -41,6 +41,27 @@ public class BlockToggleTests
         Assert.Equal(lists, System.Text.RegularExpressions.Regex.Count(DocumentParser.ToHtml(result), "<ol|<ul"));
     }
 
+    [Theory]
+    [InlineData("- Install:\n  ```\n  npm i\n  ```\n- Run:", true, "1. Install:\n   ```\n   npm i\n   ```\n2. Run:", 1)]
+    [InlineData("1. Install:\n   ```\n   npm i\n   ```\n2. Run:", false, "- Install:\n  ```\n  npm i\n  ```\n- Run:", 1)]
+    [InlineData("- a\n  - b\n    ```\n    x\n    ```", true, "1. a\n   1. b\n      ```\n      x\n      ```", 2)]
+    [InlineData("- step\n\n      indented code\n- next", true, "1. step\n\n       indented code\n2. next", 1)]
+    public void ListTogglesMoveCodeWithTheItemThatHoldsIt(string text, bool ordered, string expected, int lists)
+    {
+        var result = MarkdownEditing.ToggleList(text, 0, text.Length, ordered).Text;
+        Assert.Equal(expected, result);
+        Assert.Equal(lists, System.Text.RegularExpressions.Regex.Count(DocumentParser.ToHtml(result), "<ol|<ul"));
+    }
+
+    [Fact]
+    public void ToggledItemsTakeAlongTheWholeCodeBlockASelectionEndsIn()
+    {
+        const string text = "- Install:\n  ```\n  npm i\n  ```\n- Run:";
+        Assert.Equal("1. Install:\n   ```\n   npm i\n   ```\n- Run:", MarkdownEditing.ToggleList(text, 0, text.IndexOf("npm", StringComparison.Ordinal), ordered: true).Text);
+        const string ordered = "1. a\n   ```\n   x\n   ```\n2. b";
+        Assert.Equal("- [ ] a\n  ```\n  x\n  ```\n- [ ] b", MarkdownEditing.ToggleTaskItem(ordered, 0, ordered.Length).Text);
+    }
+
     [Fact]
     public void TaskToggleKeepsNesting()
         => Assert.Equal("- [ ] a\n  - [ ] b\n- [ ] c", MarkdownEditing.ToggleTaskItem("- a\n  - b\n- c", 0, 13).Text);
