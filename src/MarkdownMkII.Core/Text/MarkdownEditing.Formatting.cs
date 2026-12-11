@@ -409,66 +409,117 @@ public static partial class MarkdownEditing
         var map = new LineMap(text);
         var builder = new System.Text.StringBuilder(text.Length);
         var protectedLines = ProtectedLines(text, map);
+        var comments = HtmlComments(text);
+        var comment = 0;
         for (var i = 0; i < map.LineCount; i++)
         {
             var line = map.LineText(i);
+            var (lineStart, spanLength) = map.LineSpan(i);
+            var ending = text.Substring(lineStart + line.Length, spanLength - line.Length);
             // Rules, setext underlines and table delimiter rows: their dashes are syntax, not prose.
             var structural = line.Trim().All(c => c is '-' or '=' or '*' or '_' or '|' or ':' or ' ' or '\t');
             if (!protectedLines[i] && !structural)
             {
-                line = ApplyTypographerLine(line);
+                while (comment < comments.Count && comments[comment].End <= lineStart)
+                {
+                    comment++;
+                }
+
+                var masks = new List<(int Start, int End)>();
+                for (var c = comment; c < comments.Count && comments[c].Start < lineStart + line.Length; c++)
+                {
+                    masks.Add((Math.Max(0, comments[c].Start - lineStart), Math.Min(line.Length, comments[c].End - lineStart)));
+                }
+
+                line = ApplyTypographerLine(line, masks);
             }
 
-            if (i > 0)
-            {
-                builder.Append('\n');
-            }
-
-            builder.Append(line);
+            builder.Append(line).Append(ending);
         }
 
         return new EditResult(builder.ToString(), 0, 0);
     }
 
-    private static string ApplyTypographerLine(string line)
+    /// <summary>Closed HTML comments, which may span lines inside a paragraph.</summary>
+    private static List<(int Start, int End)> HtmlComments(string text)
     {
-        var urls = new List<string>();
-        string protectedLine;
+        var comments = new List<(int Start, int End)>();
+        var index = 0;
+        while ((index = text.IndexOf("<!--", index, StringComparison.Ordinal)) >= 0)
+        {
+            var close = text.IndexOf("-->", index + 4, StringComparison.Ordinal);
+            if (close < 0)
+            {
+                break;
+            }
+
+            comments.Add((index, close + 3));
+            index = close + 3;
+        }
+
+        return comments;
+    }
+
+    /// <summary>
+    /// Markup whose quotes and dashes are syntax: code spans, comments, tags, autolinks, URLs, link destinations and
+    /// titles, wikilinks, inline math and link reference definitions.
+    /// </summary>
+    [System.Text.RegularExpressions.GeneratedRegex(
+        @"(`+).*?\1|<!--.*?-->|</?[A-Za-z][^<>]*>|<[^<>\s]+>|https?://\S+|\]\([^)]*\)|\[\[[^\]]*\]\]|\$[^$]+\$|^ {0,3}\[[^\]]+\]:.*",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant, 50)]
+    private static partial System.Text.RegularExpressions.Regex TypographerMarkup();
+
+    private static string ApplyTypographerLine(string line, List<(int Start, int End)> masks)
+    {
+        var masked = new bool[line.Length];
+        foreach (var (from, to) in masks)
+        {
+            Array.Fill(masked, true, from, Math.Max(0, to - from));
+        }
+
         try
         {
-            protectedLine = System.Text.RegularExpressions.Regex.Replace(
-                line,
-                @"(`+).*?\1|https?://\S+|<[^<>\s]+>",
-                match =>
-                {
-                    urls.Add(match.Value);
-                    return "\u0001" + (urls.Count - 1) + "\u0001";
-                },
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase,
-                TimeSpan.FromMilliseconds(50));
+            foreach (System.Text.RegularExpressions.Match match in TypographerMarkup().Matches(line))
+            {
+                Array.Fill(masked, true, match.Index, match.Length);
+            }
         }
         catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
         {
-            protectedLine = line;
+            return line;
         }
 
-        protectedLine = protectedLine.Replace("---", "—", StringComparison.Ordinal)
-            .Replace("...", "…", StringComparison.Ordinal)
-            .Replace("--", "–", StringComparison.Ordinal);
-        protectedLine = ApplySmartQuotes(protectedLine);
-        for (var i = 0; i < urls.Count; i++)
-        {
-            protectedLine = protectedLine.Replace("\u0001" + i + "\u0001", urls[i], StringComparison.Ordinal);
-        }
-
-        return protectedLine;
-    }
-
-    private static string ApplySmartQuotes(string line)
-    {
         var builder = new System.Text.StringBuilder(line.Length);
         var opening = true;
-        foreach (var ch in line)
+        for (var start = 0; start < line.Length;)
+        {
+            var end = start;
+            while (end < line.Length && masked[end] == masked[start])
+            {
+                end++;
+            }
+
+            if (masked[start])
+            {
+                builder.Append(line, start, end - start);
+            }
+            else
+            {
+                var prose = line[start..end].Replace("---", "—", StringComparison.Ordinal)
+                    .Replace("...", "…", StringComparison.Ordinal)
+                    .Replace("--", "–", StringComparison.Ordinal);
+                AppendSmartQuotes(builder, prose, ref opening);
+            }
+
+            start = end;
+        }
+
+        return builder.ToString();
+    }
+
+    private static void AppendSmartQuotes(System.Text.StringBuilder builder, string prose, ref bool opening)
+    {
+        foreach (var ch in prose)
         {
             if (ch is '"')
             {
@@ -486,7 +537,5 @@ public static partial class MarkdownEditing
 
             builder.Append(ch);
         }
-
-        return builder.ToString();
     }
 }
