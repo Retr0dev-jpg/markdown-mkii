@@ -182,6 +182,8 @@ public partial class EditorViewModel
                 document = await NoteArchive.Database.CreateProtectedAsync(
                     Strings.Format(Strings.DefaultMap, "SecurityRecoveredTitle", document.Summary.Title), text, draft.NoteId);
                 text = document.Markdown;
+                // The edit is stored in its own note now; a draft kept past a lock would create it again.
+                ForgetDraft();
             }
             if (session != NoteArchive.Database.SessionVersion || NoteSecurity.Blocking) return;
             var tab = new NoteEditorViewModel();
