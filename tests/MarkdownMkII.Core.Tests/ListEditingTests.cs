@@ -90,6 +90,15 @@ public class ListEditingTests
         Assert.Null(MarkdownEditing.OutdentList("- a\n", 0, 0));
     }
 
+    [Fact]
+    public void CycleBulletMarker_Without_A_Selection_Changes_The_Whole_List()
+    {
+        var cycled = MarkdownEditing.CycleBulletMarker("- a\n- b\n  - child\n- c\n", 4, 0)!.Value.Text;
+        Assert.Equal("* a\n* b\n  - child\n* c\n", cycled);
+        Assert.Equal(2, Lists(cycled));
+        Assert.Equal("- a\n* b\n- c\n", MarkdownEditing.CycleBulletMarker("- a\n- b\n- c\n", 4, 3)!.Value.Text);
+    }
+
     private static string Sorted(string text, int caret) => MarkdownEditing.SortListItems(text, caret, 0)!.Value.Text;
 
     private static int Lists(string markdown)

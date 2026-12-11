@@ -237,8 +237,13 @@ public static partial class MarkdownEditing
         var map = new LineMap(text);
         var (first, last) = SelectedLines(map, start, length);
         var lines = Lines(map);
+        var code = MarkdownFence.CodeLines(map);
+        // A different bullet starts a new list, so without a selection every sibling item changes.
+        var targets = length > 0 ? Enumerable.Range(first, last - first + 1).Where(i => !code[i]).ToList()
+            : FirstListItem(lines, code, first, first) < 0 ? []
+            : ListSiblings(lines, code, first, null).ConvertAll(item => item.Start);
         var changed = false;
-        for (var i = first; i <= last && i < lines.Count; i++)
+        foreach (var i in targets)
         {
             if (!TryListPrefix(lines[i], out var indent, out var marker, out var rest, out var ordered) ||
                 ordered is not null ||
