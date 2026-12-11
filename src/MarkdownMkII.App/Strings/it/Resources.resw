@@ -47,7 +47,7 @@
   <data name="Ok" xml:space="preserve"><value>OK</value></data>
   <data name="Cancel" xml:space="preserve"><value>Annulla</value></data>
   <data name="Untitled" xml:space="preserve"><value>Senza titolo</value></data>
-  <data name="Words" xml:space="preserve"><value>parole</value></data>
+  <data name="StatusWordCount" xml:space="preserve"><value>Parole: {0}</value></data>
   <data name="LargeFile" xml:space="preserve"><value>file grande</value></data>
   <data name="ReadingTime" xml:space="preserve"><value>~{0} min</value></data>
   <data name="LinkUrl" xml:space="preserve"><value>URL del link</value></data>

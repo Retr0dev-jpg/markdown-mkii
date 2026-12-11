@@ -352,7 +352,7 @@ public sealed partial class EditorPage
     private void ShowStatistics(NoteEditorViewModel tab, DocumentStats stats, bool selected)
     {
         statisticsShownFor = tab;
-        StatusWords.Text = (selected ? stats.SelectedWords + "/" : "") + stats.Words + " " + Strings.T("Words");
+        StatusWords.Text = Strings.Format(Strings.DefaultMap, "StatusWordCount", (selected ? stats.SelectedWords + "/" : "") + stats.Words);
         StatusRead.Text = Strings.Format(Strings.DefaultMap, "ReadingTime", Math.Max(1, (int)Math.Ceiling(stats.ReadingTime.TotalMinutes)))
             + (tab.IsLargeFile ? " · " + Strings.T("LargeFile") : "");
     }
