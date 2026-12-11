@@ -41,7 +41,11 @@ public sealed partial class NoteDatabase
         RequireAccess(db, id);
         var value = ReadMetadata(db, id);
         name = CleanLabel(name);
-        var existing = Scalar(db, "SELECT Id FROM CatalogCategories WHERE normalize_label(Name)=$name LIMIT 1", ("$name", Normalize(name))) as string;
+        // An existing category keeps its own spelling, so one id never shows under two names.
+        string? existing = null;
+        using (var cmd = Command(db, "SELECT Id,Name FROM CatalogCategories WHERE normalize_label(Name)=$name LIMIT 1", ("$name", Normalize(name))))
+        using (var r = cmd.ExecuteReader())
+            if (r.Read()) (existing, name) = (r.GetString(0), r.GetString(1));
         PutMetadata(db, id, value with { CategoryId = existing ?? Id(), Category = name });
         Execute(db, "UPDATE Notes SET Modified=$now WHERE Id=$id", ("$now", Now()), ("$id", id));
         return true;

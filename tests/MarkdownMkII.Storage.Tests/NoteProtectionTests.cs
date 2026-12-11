@@ -379,6 +379,23 @@ public sealed class NoteProtectionTests : IDisposable
         Assert.Equal(new byte[] { 8, 7, 6, 5 }, await File.ReadAllBytesAsync(Assert.Single(Directory.GetFiles(Path.Combine(folder, "attachments")))));
     }
 
+    [Fact]
+    public async Task PrivateCategoryTypedInAnotherCaseReusesTheExistingName()
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync(Password);
+        var work = await db.AddCategoryAsync("Work");
+        var plain = await db.CreateAsync("Plain", "text");
+        await db.UpdateMetadataAsync(plain.Summary.Id, "Plain", false, NoteColor.None, work, []);
+        var note = await db.CreateProtectedAsync("Private", "body");
+
+        await db.SetPrivateCategoryAsync(note.Summary.Id, "work");
+        var label = Assert.Single(await db.LabelsAsync(true));
+        Assert.Equal((work, "Work", 2), (label.Id, label.Name, label.Count));
+        Assert.Equal(2, (await db.QueryAsync(new())).Items.Count);
+        Assert.Equal("Work", (await db.GetAsync(note.Summary.Id))!.Summary.Category);
+    }
+
     private static object? Scalar(NoteDatabase db, string sql)
     {
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = db.FilePath, Pooling = false }.ToString());
