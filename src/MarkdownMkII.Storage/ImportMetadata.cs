@@ -1,5 +1,4 @@
-﻿using System.Text.RegularExpressions;
-using MarkdownMkII.Core.Text;
+﻿using MarkdownMkII.Core.Text;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 
@@ -9,7 +8,7 @@ internal sealed record ImportMetadata(Dictionary<string, string> Fields, IReadOn
     public static ImportMetadata Read(string markdown)
     {
         var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var header = Regex.Match(markdown, @"\A(?:\uFEFF)?---\r?\n(.*?)^(?:---|\.\.\.)[ \t]*(?:\r?\n|$)", RegexOptions.Singleline | RegexOptions.Multiline);
+        var header = ExportMetadata.Header().Match(markdown);
         var body = header.Success ? markdown[header.Length..] : markdown;
         var tags = new HashSet<string>(MarkdownTags.Extract(body), StringComparer.OrdinalIgnoreCase);
         if (!header.Success)
@@ -24,16 +23,16 @@ internal sealed record ImportMetadata(Dictionary<string, string> Fields, IReadOn
                     if (pair.Key is not YamlScalarNode { Value: { } key })
                         continue;
                     if (pair.Value is YamlScalarNode scalar)
-                        fields[key] = scalar.Value ?? "";
+                        fields[key] = Text(scalar) ?? "";
                     if (!key.Equals("tags", StringComparison.OrdinalIgnoreCase) && !key.Equals("tag", StringComparison.OrdinalIgnoreCase))
                         continue;
                     if (pair.Value is YamlSequenceNode sequence)
-                        foreach (var tag in sequence.Children.OfType<YamlScalarNode>())
+                        foreach (var tag in sequence.Children.OfType<YamlScalarNode>().Select(Text))
                         {
-                            if (!string.IsNullOrWhiteSpace(tag.Value))
-                                tags.Add(tag.Value.TrimStart('#'));
+                            if (!string.IsNullOrWhiteSpace(tag))
+                                tags.Add(tag.TrimStart('#'));
                         }
-                    else if (pair.Value is YamlScalarNode { Value: { } value })
+                    else if (pair.Value is YamlScalarNode single && Text(single) is { } value)
                         foreach (var tag in value.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries))
                             tags.Add(tag.TrimStart('#'));
                 }
@@ -45,4 +44,8 @@ internal sealed record ImportMetadata(Dictionary<string, string> Fields, IReadOn
             return new(fields, tags.ToArray(), ex.Message);
         }
     }
+
+    // The representation model keeps scalars as written: an unquoted ~ or null is YAML's null, not a title.
+    private static string? Text(YamlScalarNode node)
+        => node.Style == ScalarStyle.Plain && node.Value is "~" or "null" or "Null" or "NULL" ? null : node.Value;
 }

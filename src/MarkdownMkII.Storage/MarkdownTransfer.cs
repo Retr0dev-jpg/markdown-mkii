@@ -1,27 +1,31 @@
 ﻿using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
-using Markdig;
-using Markdig.Syntax;
-using Markdig.Syntax.Inlines;
 using MarkdownMkII.Core.Markdown;
 using MarkdownMkII.Core.Services;
 using MarkdownMkII.Core.Text;
 
 namespace MarkdownMkII.Storage;
-public sealed record ImportCandidate(string Path, string Title, long Size);
+/// <param name="Root">The folder the user selected (or the file's own folder): links in the file may read only files inside it.</param>
+public sealed record ImportCandidate(string Path, string Title, long Size, string? Root = null);
 public sealed record ImportResult(IReadOnlyList<string> NoteIds, IReadOnlyList<string> Warnings);
-public sealed class MarkdownTransfer(NoteDatabase database)
+public sealed partial class MarkdownTransfer(NoteDatabase database)
 {
+    /// <summary>Larger Markdown files are not imported: the note is parsed, indexed and copied in memory several times. Same limit as opening a file.</summary>
+    public const long MaxNoteFileBytes = DocumentStore.MaxFileBytes;
+
     public static Task<IReadOnlyList<ImportCandidate>> InspectAsync(IEnumerable<string> paths, CancellationToken token = default) => Task.Run<IReadOnlyList<ImportCandidate>>(() =>
     {
         var result = new List<ImportCandidate>();
-        foreach (var path in paths.SelectMany(p => Directory.Exists(p) ? WorkspaceScanner.EnumerateMarkdownFiles(p) : [p]).Distinct(StringComparer.OrdinalIgnoreCase))
+        var files = paths.SelectMany(p => Directory.Exists(p)
+            ? WorkspaceScanner.EnumerateMarkdownFiles(p).Select(file => (File: file, Root: Path.GetFullPath(p)))
+            : [(File: p, Root: Path.GetDirectoryName(Path.GetFullPath(p))!)]);
+        foreach (var (path, root) in files.DistinctBy(f => f.File, StringComparer.OrdinalIgnoreCase))
         {
             token.ThrowIfCancellationRequested();
             if (!DocumentStore.IsMarkdown(path) || !File.Exists(path))
                 continue;
-            result.Add(new(Path.GetFullPath(path), Path.GetFileNameWithoutExtension(path), new FileInfo(path).Length));
+            result.Add(new(Path.GetFullPath(path), Path.GetFileNameWithoutExtension(path), new FileInfo(path).Length, root));
         }
 
         return result;
@@ -34,19 +38,26 @@ public sealed class MarkdownTransfer(NoteDatabase database)
 
     private async Task<ImportResult> ImportCoreAsync(IEnumerable<ImportCandidate> selection, CancellationToken token, bool includeAttachments)
     {
-        var notes = new List<(string Path, string Id)>();
+        var notes = new List<(string Path, string Id, string Root)>();
         var warnings = new List<string>();
         foreach (var item in selection.DistinctBy(i => Path.GetFullPath(i.Path), StringComparer.OrdinalIgnoreCase))
         {
             token.ThrowIfCancellationRequested();
+            var root = Path.GetFullPath(item.Root ?? Path.GetDirectoryName(Path.GetFullPath(item.Path))!);
             try
             {
+                if (new FileInfo(item.Path).Length > MaxNoteFileBytes)
+                {
+                    warnings.Add(Path.GetFileName(item.Path) + ": " + new AttachmentTooLargeException(MaxNoteFileBytes).Message);
+                    continue;
+                }
+
                 var snapshot = await new DocumentStore().LoadAsync(item.Path, token);
                 var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(snapshot.Text)));
                 var previous = await database.FindImportAsync(item.Path, hash);
                 if (previous is not null)
                 {
-                    notes.Add((item.Path, previous.Summary.Id));
+                    notes.Add((item.Path, previous.Summary.Id, root));
                     continue;
                 }
 
@@ -57,100 +68,196 @@ public sealed class MarkdownTransfer(NoteDatabase database)
                 var title = fields.GetValueOrDefault("title");
                 if (string.IsNullOrWhiteSpace(title))
                     title = WikiIndex.NoteTitle(item.Path, snapshot.Text);
-                var category = fields.GetValueOrDefault("category");
-                var note = await database.CreateAsync(title ?? item.Title, snapshot.Text, token);
-                var categoryId = string.IsNullOrWhiteSpace(category) ? null : await database.AddCategoryAsync(category);
-                var favorite = fields.GetValueOrDefault("mkii_favorite") == "true";
                 Enum.TryParse<NoteColor>(fields.GetValueOrDefault("mkii_color"), true, out var color);
-                await database.UpdateMetadataAsync(note.Summary.Id, note.Summary.Title, favorite, color, categoryId, metadata.Tags);
-                await database.RememberImportAsync(item.Path, hash, note.Summary.Id);
-                notes.Add((item.Path, note.Summary.Id));
+                var note = await database.ImportNoteAsync(item.Path, hash, string.IsNullOrWhiteSpace(title) ? item.Title : title, snapshot.Text,
+                    fields.GetValueOrDefault("category"), fields.GetValueOrDefault("mkii_favorite") == "true", color, metadata.Tags, token);
+                notes.Add((item.Path, note.Summary.Id, root));
             }
-            catch (Exception ex)when (ex is IOException or UnauthorizedAccessException)
+            // One damaged or refused file is reported; the others are still imported.
+            catch (Exception ex)when (ex is not (OperationCanceledException or OutOfMemoryException))
             {
                 warnings.Add(Path.GetFileName(item.Path) + ": " + ex.Message);
             }
         }
 
-        var paths = notes.ToDictionary(n => Path.GetFullPath(n.Path), n => n.Id, StringComparer.OrdinalIgnoreCase);
-        foreach (var(path, noteId)in notes)
+        var imported = new ImportedNotes(notes.Select(n => (n.Path, n.Id)));
+        foreach (var(path, noteId, root)in notes)
         {
             token.ThrowIfCancellationRequested();
-            var note = await database.GetAsync(noteId, token);
-            if (note is null)
-                continue;
-            var markdown = note.Markdown;
-            var replacements = new List<(int Start, int Length, string Text)>();
-            foreach (var link in MarkdownReference.Parse(markdown))
+            try
             {
-                var url = link.Target;
-                if (url.Length == 0 || url.StartsWith('#') || Uri.TryCreate(url, UriKind.Absolute, out var absolute) && absolute.Scheme != "file")
+                var note = await database.GetAsync(noteId, token);
+                if (note is null)
                     continue;
-                var parts = url.Split('#', 2);
-                string full;
-                try
-                {
-                    full = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, Uri.UnescapeDataString(parts[0])));
-                }
-                catch (ArgumentException)
-                {
-                    continue;
-                }
-
-                string? target = null;
-                var notePath = link.Wiki && !link.Image && !DocumentStore.IsMarkdown(full) ? full + ".md" : full;
-                if (!link.Image && paths.TryGetValue(notePath, out var targetId))
-                    target = "note://" + targetId + (parts.Length > 1 ? "#" + parts[1] : "");
-                else if (link.Wiki && !link.Image)
-                {
-                    var matches = await database.ResolveAsync(parts[0], token);
-                    if (matches.Count == 1)
-                        target = "note://" + matches[0].Id + (parts.Length > 1 ? "#" + parts[1] : "");
-                }
-
-                if (target is null && !DocumentStore.IsMarkdown(full) && File.Exists(full))
-                {
-                    if (includeAttachments)
-                    {
-                        try
-                        {
-                            using var input = File.OpenRead(full);
-                            var asset = await database.AddAttachmentAsync(input, Path.GetFileName(full), token, noteId);
-                            target = "attachment://" + asset;
-                        }
-                        catch (Exception ex)when (ex is IOException or UnauthorizedAccessException)
-                        {
-                            warnings.Add(Path.GetFileName(full) + ": " + ex.Message);
-                        }
-                    }
-                }
-
-                if (target is null)
-                    warnings.Add(Path.GetFileName(path) + ": " + url);
-                else
-                    replacements.Add((link.Start, link.Length, link.ReplaceWith(target)));
+                var markdown = await RewriteLinksAsync(note.Markdown, path, noteId, root, imported, includeAttachments, warnings, token);
+                if (markdown != note.Markdown)
+                    await database.SaveAsync(note.Summary.Id, markdown, note.Version, true, token);
             }
-
-            foreach (var replacement in replacements.OrderByDescending(r => r.Start))
-                markdown = markdown.Remove(replacement.Start, replacement.Length).Insert(replacement.Start, replacement.Text);
-            if (markdown != note.Markdown)
-                await database.SaveAsync(note.Summary.Id, markdown, note.Version, true, token);
-            foreach (var link in NoteDatabase.ExtractLinks(markdown).Where(l => !l.Target.Contains(':') && !l.Target.StartsWith('#')))
-                if ((await database.ResolveAsync(link.Target, token)).Count != 1)
-                    warnings.Add(note.Summary.Title + ": [[" + link.Target + "]]");
+            // A note open in the editor and saved meanwhile (NoteConflictException) keeps its text:
+            // overwriting it would make the editor's next save fail.
+            catch (Exception ex)when (ex is not (OperationCanceledException or OutOfMemoryException))
+            {
+                warnings.Add(Path.GetFileName(path) + ": " + ex.Message);
+            }
         }
 
         return new(notes.Select(n => n.Id).ToArray(), warnings.Distinct().ToArray());
     }
 
-    public async Task ExportAsync(IEnumerable<string> ids, string folder, CancellationToken token = default)
+    // Unresolved targets are reported here, once each.
+    private async Task<string> RewriteLinksAsync(string markdown, string path, string noteId, string root, ImportedNotes imported, bool includeAttachments, List<string> warnings, CancellationToken token)
+    {
+        var replacements = new List<(int Start, int Length, string Text)>();
+        foreach (var link in MarkdownReference.Parse(markdown))
+        {
+            var url = link.Target;
+            if (url.Length == 0 || url.StartsWith('#') || !link.Wiki && IsExternal(url))
+                continue;
+            var parts = url.Split('#', 2);
+            var fragment = parts.Length > 1 ? "#" + parts[1] : "";
+            var full = ResolvePath(Path.GetDirectoryName(path)!, parts[0]);
+            string? target = null;
+            if (!link.Image && imported.Find(full, link.Wiki ? ResolvePath(root, parts[0]) : null, link.Wiki ? parts[0] : null) is { } targetId)
+                target = "note://" + targetId + fragment;
+            else if (link.Wiki && !link.Image)
+            {
+                var matches = await database.ResolveAsync(parts[0], token);
+                if (matches.Count == 1)
+                    target = "note://" + matches[0].Id + fragment;
+            }
+
+            if (target is null && includeAttachments && full is not null && !DocumentStore.IsMarkdown(full) && IsUnder(root, full) && IsPlainFile(root, full))
+            {
+                try
+                {
+                    using var input = File.OpenRead(full);
+                    var asset = await database.AddAttachmentAsync(input, Path.GetFileName(full), token, noteId);
+                    target = "attachment://" + asset;
+                }
+                catch (Exception ex)when (ex is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
+                {
+                    warnings.Add(Path.GetFileName(full) + ": " + ex.Message);
+                }
+            }
+
+            if (target is null)
+                warnings.Add(Path.GetFileName(path) + ": " + url);
+            else
+                replacements.Add((link.Start, link.Length, link.ReplaceWith(target)));
+        }
+
+        foreach (var replacement in replacements.OrderByDescending(r => r.Start))
+            markdown = markdown.Remove(replacement.Start, replacement.Length).Insert(replacement.Start, replacement.Text);
+        return markdown;
+    }
+
+    /// <summary>
+    /// Notes of one import, found like Obsidian finds them: by path from the linking file, then from the
+    /// import folder, then by a file name that is unique among the imported files (any Markdown extension).
+    /// </summary>
+    private sealed class ImportedNotes
+    {
+        private readonly Dictionary<string, string> paths = new(StringComparer.OrdinalIgnoreCase);
+        // A null value marks a key shared by different notes.
+        private readonly Dictionary<string, string?> stems = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string?> names = new(StringComparer.OrdinalIgnoreCase);
+
+        public ImportedNotes(IEnumerable<(string Path, string Id)> notes)
+        {
+            foreach (var (path, id) in notes)
+            {
+                var full = Path.GetFullPath(path);
+                paths[full] = id;
+                Add(stems, Path.ChangeExtension(full, null), id);
+                Add(names, Path.GetFileNameWithoutExtension(full), id);
+            }
+        }
+
+        private static void Add(Dictionary<string, string?> map, string key, string id)
+            => map[key] = map.TryGetValue(key, out var existing) && existing != id ? null : id;
+
+        /// <param name="fromRoot">The wiki target resolved from the import folder; null for ordinary links.</param>
+        /// <param name="wikiTarget">The raw wiki target; null for ordinary links, which need an exact path.</param>
+        public string? Find(string? full, string? fromRoot, string? wikiTarget)
+        {
+            if (full is not null && paths.TryGetValue(full, out var exact))
+                return exact;
+            if (wikiTarget is null)
+                return null;
+            foreach (var candidate in new[] { full, fromRoot })
+                if (candidate is not null && stems.TryGetValue(candidate, out var id) && id is not null)
+                    return id;
+            var name = Path.GetFileName(wikiTarget.Replace('\\', '/').TrimEnd('/'));
+            if (DocumentStore.IsMarkdown(name))
+                name = Path.GetFileNameWithoutExtension(name);
+            return names.TryGetValue(name, out var unique) ? unique : null;
+        }
+    }
+
+    private static bool IsExternal(string url) => !LocalPaths.IsNetworkPath(url) && !Path.IsPathRooted(url)
+        && !url.StartsWith("file:", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(url, UriKind.Absolute, out _);
+
+    /// <summary>The local file a link names, inside <paramref name="root"/>; lexical only, so it touches no file.</summary>
+    internal static string? LocalTarget(string root, string baseDirectory, string target)
+        => ResolvePath(baseDirectory, target) is { } full && IsUnder(Path.GetFullPath(root), full) ? full : null;
+
+    // Untrusted text: network and device paths are refused before anything can reach the file system.
+    private static string? ResolvePath(string baseDirectory, string target)
+    {
+        if (LocalPaths.IsNetworkPath(target))
+            return null;
+        var local = Uri.UnescapeDataString(target);
+        if (target.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!Uri.TryCreate(target, UriKind.Absolute, out var uri) || !uri.IsFile || uri.IsUnc)
+                return null;
+            local = uri.LocalPath;
+        }
+
+        if (LocalPaths.IsNetworkPath(local))
+            return null;
+        try
+        {
+            return Path.GetFullPath(Path.Combine(baseDirectory, local));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsUnder(string root, string path)
+        => path.StartsWith(Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+    // A symbolic link or junction under the root could point anywhere, so none is followed. Folders are
+    // checked from the root down, before any path through them is opened.
+    private static bool IsPlainFile(string root, string path)
+    {
+        var chain = new List<string>();
+        for (var item = path; item.Length > Path.TrimEndingDirectorySeparator(root).Length; item = Path.GetDirectoryName(item)!)
+            chain.Add(item);
+        chain.Reverse();
+        foreach (var item in chain)
+        {
+            FileSystemInfo info = item == path ? new FileInfo(item) : new DirectoryInfo(item);
+            if (!info.Exists || info.LinkTarget is not null)
+                return false;
+        }
+
+        return chain.Count > 0;
+    }
+
+    public Task ExportAsync(IEnumerable<string> ids, string folder, CancellationToken token = default) => ExportAsync(ids, folder, null, token);
+    internal async Task ExportAsync(IEnumerable<string> ids, string folder, IProgress<BulkProgress>? progress, CancellationToken token = default)
     {
         var selected = ids.Distinct().ToArray();
         foreach (var note in await database.SummariesAsync(selected, token: token))
             if (note.IsLocked) throw new NoteLockedException();
-        var result = await ExportDetailedAsync(selected, folder, token: token);
+        var result = await ExportDetailedAsync(selected, folder, progress, token);
         token.ThrowIfCancellationRequested();
         if (result.FailedIds.Count > 0) throw new IOException("Some notes could not be exported.");
+        // A lock or unlock in the meantime stops the export without cancelling the token.
+        if (result.NotExecuted > 0) throw new IOException("The export stopped because the protected notes were locked or unlocked.");
     }
     public Task<BulkResult> ExportDetailedAsync(IEnumerable<string> ids, string folder, IProgress<BulkProgress>? progress = null, CancellationToken token = default)
     {
@@ -178,9 +285,10 @@ public sealed class MarkdownTransfer(NoteDatabase database)
         foreach (var note in notes)
         {
             var path = DocumentStore.UniqueMarkdownPath(folder, note.Title);
-            var suffix = 2;
-            while (!reserved.Add(path))
-                path = DocumentStore.UniqueMarkdownPath(folder, note.Title + "-" + suffix++);
+            // Suffix the chosen file name, not the title: a shortened name could drop a suffix on the title.
+            var stem = Path.GetFileNameWithoutExtension(path);
+            for (var suffix = 2; File.Exists(path) || Directory.Exists(path) || !reserved.Add(path); suffix++)
+                path = Path.Combine(folder, stem + "-" + suffix + ".md");
             paths[note.Id] = path;
         }
 
@@ -201,12 +309,18 @@ public sealed class MarkdownTransfer(NoteDatabase database)
                 string? target = null;
                 if (parts[0].StartsWith("attachment:", StringComparison.OrdinalIgnoreCase))
                 {
+                    // The id comes from the note text and the name from the archive: neither may shape a path.
                     var id = parts[0][11..].TrimStart('/');
+                    if (!AttachmentId().IsMatch(id))
+                        continue;
                     var name = await database.AttachmentNameAsync(id, note.Summary.Id);
                     if (name is null)
                         continue;
-                    var relative = "attachments/" + id + Path.GetExtension(name);
+                    var extension = Path.GetExtension(name);
+                    var relative = "attachments/" + id + (FileExtension().IsMatch(extension) ? extension : "");
                     var destination = Path.Combine(folder, relative.Replace('/', Path.DirectorySeparatorChar));
+                    if (!IsUnder(Path.GetFullPath(folder), Path.GetFullPath(destination)))
+                        continue;
                     Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                     if (!File.Exists(destination))
                     {
@@ -227,7 +341,11 @@ public sealed class MarkdownTransfer(NoteDatabase database)
                     target = relative + fragment;
                 }
                 else if (parts[0].StartsWith("note:", StringComparison.OrdinalIgnoreCase) && paths.TryGetValue(parts[0][5..].TrimStart('/'), out var path))
-                    target = Uri.EscapeDataString(Path.GetFileName(path)) + fragment;
+                {
+                    // Wiki embeds stay ![[...]], which other tools read without URL decoding.
+                    var file = Path.GetFileName(path);
+                    target = (link.Wiki && link.Embed && !link.Image ? file : Uri.EscapeDataString(file)) + fragment;
+                }
                 if (target is not null)
                     text = text.Remove(link.Start, link.Length).Insert(link.Start, link.ReplaceWith(target));
             }
@@ -238,10 +356,17 @@ public sealed class MarkdownTransfer(NoteDatabase database)
             completed.Add(summary.Id);
             }
             catch (OperationCanceledException) { break; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException or System.Security.Cryptography.CryptographicException or NoteLockedException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException or CryptographicException or NoteLockedException
+                or InvalidDataException or KeyNotFoundException or System.Text.Json.JsonException)
             { failed.Add(summary.Id); }
             progress?.Report(new(completed.Count, 0, failed.Count, ids.Count));
         }
         return new(completed, [], failed, ids.Count - notes.Count, notes.Count - completed.Count - failed.Count, false);
     }
+
+    // App ids are SHA-256 hex or p-<note id>-<hex>; letters, digits, '-' and '_' cannot leave a folder.
+    [GeneratedRegex("^[A-Za-z0-9_-]{1,200}$")]
+    private static partial Regex AttachmentId();
+    [GeneratedRegex(@"^\.[A-Za-z0-9]{1,10}$")]
+    private static partial Regex FileExtension();
 }

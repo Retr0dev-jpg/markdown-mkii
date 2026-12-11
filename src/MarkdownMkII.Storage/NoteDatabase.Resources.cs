@@ -1,15 +1,12 @@
 ﻿using System.Security.Cryptography;
-using System.Text.RegularExpressions;
-using Markdig;
-using Markdig.Syntax;
-using Markdig.Syntax.Inlines;
-using MarkdownMkII.Core.Markdown;
+using System.Text;
 using Microsoft.Data.Sqlite;
 
 namespace MarkdownMkII.Storage;
 public sealed partial class NoteDatabase
 {
-    public static IReadOnlyList<NoteLink> ExtractLinks(string markdown) => MarkdownReference.Parse(markdown).Where(r => !r.Image).Select(r => new NoteLink(NormalizeLinkTarget(r.Target), r.Label, r.Line)).ToArray();
+    // An in-page anchor (#section) normalizes to an empty target: it links no note.
+    public static IReadOnlyList<NoteLink> ExtractLinks(string markdown) => MarkdownReference.Parse(markdown).Where(r => !r.Image).Select(r => new NoteLink(NormalizeLinkTarget(r.Target), r.Label, r.Line)).Where(l => l.Target.Length > 0).ToArray();
     private static string NormalizeLinkTarget(string target)
     {
         target = Uri.UnescapeDataString(target.Split('#')[0]);
@@ -20,54 +17,147 @@ public sealed partial class NoteDatabase
         return target;
     }
 
-    private static void IndexLinks(SqliteConnection db, string id, string markdown)
+    private static void IndexLinks(SqliteConnection db, string id, string markdown) => IndexLinks(db, id, ExtractLinks(markdown));
+    private static void IndexLinks(SqliteConnection db, string id, IReadOnlyList<NoteLink> links)
     {
+        // Most saves leave the links as they are; rewriting them would only grow the WAL.
+        var stored = new List<NoteLink>();
+        using (var cmd = Command(db, "SELECT Target,Label,Line FROM NoteLinks WHERE NoteId=$id ORDER BY rowid", ("$id", id)))
+        using (var r = cmd.ExecuteReader())
+            while (r.Read()) stored.Add(new(r.GetString(0), r.GetString(1), r.GetInt32(2)));
+        if (stored.SequenceEqual(links))
+            return;
         Execute(db, "DELETE FROM NoteLinks WHERE NoteId=$id", ("$id", id));
-        foreach (var link in ExtractLinks(markdown))
+        foreach (var link in links)
             Execute(db, "INSERT INTO NoteLinks(NoteId,Target,Label,Line) VALUES($id,$target,$label,$line)", ("$id", id), ("$target", link.Target), ("$label", link.Label), ("$line", link.Line));
     }
 
     public Task<IReadOnlyList<NoteSummary>> ResolveAsync(string target, CancellationToken token = default) => Read<IReadOnlyList<NoteSummary>>(db =>
     {
         target = NormalizeLinkTarget(target);
+        if (target.Length == 0)
+            return [];
         var id = target.StartsWith("note:", StringComparison.OrdinalIgnoreCase) ? target[5..].TrimStart('/') : target;
-        var sql = $"SELECT {SummaryColumns} FROM Catalog n LEFT JOIN CatalogCategories c ON c.Id=n.CategoryId WHERE n.Trashed=0 AND (n.Id=$id OR n.Title=$title COLLATE NOCASE) ORDER BY n.Modified DESC LIMIT 100";
-        using var cmd = Command(db, sql, ("$id", id), ("$title", target));
-        using var r = cmd.ExecuteReader();
-        var result = new List<NoteSummary>();
-        while (r.Read())
-            result.Add(Summary(r));
-        return result;
+        List<NoteSummary> Summaries(string rows, params (string, object?)[] parameters)
+        {
+            using var cmd = Command(db, $"SELECT {SummaryColumns} FROM Catalog n LEFT JOIN CatalogCategories c ON c.Id=n.CategoryId WHERE n.rowid IN({rows}) ORDER BY n.Modified DESC LIMIT 100", parameters);
+            using var r = cmd.ExecuteReader();
+            var found = new List<NoteSummary>();
+            while (r.Read())
+                found.Add(Summary(r));
+            return found;
+        }
+
+        // The catalog title is the session one when present, else the public one (indexed by NotesTitle).
+        var result = Summaries($"SELECT rowid FROM main.Notes WHERE Id=$id AND Trashed=0 UNION ALL SELECT rowid FROM main.Notes WHERE Title=$title COLLATE NOCASE AND Trashed=0 AND rowid NOT IN({SessionRows}) UNION ALL SELECT x.rowid FROM session.Metadata m CROSS JOIN main.Notes x ON x.Id=m.Id WHERE m.Title=$title COLLATE NOCASE AND x.Trashed=0",
+            ("$id", id), ("$title", target));
+        if (result.Count > 0 || target.All(char.IsAscii))
+            return result;
+        // NOCASE folds only A-Z, so "étude" misses "Étude". LIKE, with non-ASCII letters as wildcards, narrows
+        // the title index cheaply before the app's own folding compares.
+        return Summaries($"SELECT rowid FROM main.Notes INDEXED BY NotesTitle WHERE Trashed=0 AND Title LIKE $shape ESCAPE '\\' AND normalize_label(Title)=$key AND rowid NOT IN({SessionRows}) UNION ALL SELECT x.rowid FROM session.Metadata m CROSS JOIN main.Notes x ON x.Id=m.Id WHERE m.Title LIKE $shape ESCAPE '\\' AND normalize_label(m.Title)=$key AND x.Trashed=0",
+            ("$shape", LikeShape(CleanLabel(target))), ("$key", Normalize(target)));
     }, token);
+
+    private static string LikeShape(string value)
+    {
+        var shape = new StringBuilder(value.Length);
+        foreach (var rune in value.EnumerateRunes())
+        {
+            if (!rune.IsAscii)
+                shape.Append('_');
+            else
+            {
+                if (rune.Value is '%' or '_' or '\\') shape.Append('\\');
+                shape.Append((char)rune.Value);
+            }
+        }
+
+        return shape.ToString();
+    }
     public Task<IReadOnlyList<(string Id, string Title, int Line)>> BacklinksAsync(string id, string title) => Read<IReadOnlyList<(string, string, int)>>(db =>
     {
-        using var cmd = Command(db, "SELECT DISTINCT n.Id,n.Title,l.Line FROM (SELECT NoteId,Target,Label,Line FROM NoteLinks UNION ALL SELECT NoteId,Target,Label,Line FROM session.Links) l JOIN Catalog n ON n.Id=l.NoteId WHERE n.Trashed=0 AND (l.Target=$uri OR l.Target=$short OR l.Target=$title COLLATE NOCASE) LIMIT 200", ("$uri", "note://" + id), ("$short", "note:" + id), ("$title", title));
+        // One indexed lookup per kind of target (LinksTarget, LinksTargetNoCase), then the linking notes by id.
+        // An empty title would match every link indexed with an empty target.
+        using var cmd = Command(db, "SELECT DISTINCT n.Id,n.Title,l.Line FROM (SELECT NoteId,Line FROM NoteLinks WHERE Target IN($uri,$short) UNION ALL SELECT NoteId,Line FROM NoteLinks WHERE Target=$title COLLATE NOCASE AND $title<>'' UNION ALL SELECT NoteId,Line FROM session.Links WHERE Target IN($uri,$short) OR Target=$title COLLATE NOCASE AND $title<>'') l CROSS JOIN Catalog n ON n.Id=l.NoteId WHERE n.Trashed=0 LIMIT 200", ("$uri", "note://" + id), ("$short", "note:" + id), ("$title", title.Trim()));
         using var r = cmd.ExecuteReader();
         var result = new List<(string, string, int)>();
         while (r.Read())
             result.Add((r.GetString(0), r.GetString(1), r.GetInt32(2)));
         return result;
     });
+    /// <summary>Largest attachment accepted: it is held in memory, encrypted in one piece and stored as one BLOB.</summary>
+    public const long MaxAttachmentBytes = 256L * 1024 * 1024;
+
     public async Task<string> AddAttachmentAsync(Stream input, string name, CancellationToken token = default, string? noteId = null)
     {
-        // Read and encrypt off the UI thread; no intermediate plaintext file is created.
-        return await Write(db =>
+        // Read before taking the archive lock, so a slow or large source does not stall saves and reads.
+        // Encryption happens off the UI thread; no intermediate plaintext file is created.
+        var bytes = await ReadAttachmentAsync(input, token).ConfigureAwait(false);
+        try
         {
-            if (noteId is not null) RequireAccess(db, noteId);
-            using var buffer = new MemoryStream();
-            input.CopyTo(buffer);
-            token.ThrowIfCancellationRequested();
-            var bytes = buffer.ToArray();
-            try
+            return await Write(db =>
             {
+                if (noteId is not null) RequireAccess(db, noteId);
                 return noteId is not null && Protected(db, noteId) ? AddProtectedAttachment(db, noteId, name, bytes) : AddPublicAttachment(db, name, bytes);
-            }
-            finally
+            }, token).ConfigureAwait(false);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(bytes);
+        }
+    }
+
+    private static async Task<byte[]> ReadAttachmentAsync(Stream input, CancellationToken token)
+    {
+        var expected = input.CanSeek ? Math.Max(0, input.Length - input.Position) : 0;
+        if (expected > MaxAttachmentBytes) throw new AttachmentTooLargeException(MaxAttachmentBytes);
+        var buffer = new MemoryStream((int)expected);
+        var chunk = new byte[81920];
+        byte[]? result = null;
+        try
+        {
+            int read;
+            while ((read = await input.ReadAsync(chunk, token).ConfigureAwait(false)) > 0)
             {
-                CryptographicOperations.ZeroMemory(bytes);
-                if (buffer.TryGetBuffer(out var backing)) CryptographicOperations.ZeroMemory(backing.AsSpan());
+                if (buffer.Length + read > MaxAttachmentBytes) throw new AttachmentTooLargeException(MaxAttachmentBytes);
+                buffer.Write(chunk, 0, read);
             }
-        }, token).ConfigureAwait(false);
+            result = buffer.Length == buffer.Capacity ? buffer.GetBuffer() : buffer.ToArray();
+            return result;
+        }
+        finally
+        {
+            // Protected attachments are plaintext here.
+            CryptographicOperations.ZeroMemory(chunk);
+            if (!ReferenceEquals(buffer.GetBuffer(), result)) CryptographicOperations.ZeroMemory(buffer.GetBuffer());
+        }
+    }
+
+    // Attachments linked from an unprotected note and its revisions. A protected note owns its attachments,
+    // which are deleted with it.
+    private static List<string> PublicAttachmentLinks(SqliteConnection db, string noteId)
+    {
+        var result = new List<string>();
+        using var cmd = Command(db, "SELECT Markdown FROM Notes WHERE Id=$id AND Protected=0 AND Markdown LIKE '%attachment:%' UNION ALL SELECT r.Markdown FROM Revisions r JOIN Notes n ON n.Id=r.NoteId WHERE r.NoteId=$id AND n.Protected=0 AND r.Markdown LIKE '%attachment:%'", ("$id", noteId));
+        using var r = cmd.ExecuteReader();
+        while (r.Read()) result.AddRange(AttachmentIds(r.GetString(0)));
+        return result;
+    }
+
+    // Public attachments have no owner row to cascade from. A candidate goes once no unprotected note
+    // or revision links it; attachments never linked yet (just added by the editor) are not candidates.
+    private static void RemoveOrphanedAttachments(SqliteConnection db, IEnumerable<string> candidates)
+    {
+        foreach (var id in candidates.Distinct(StringComparer.Ordinal))
+        {
+            var used = false;
+            // Only a text that contains the id can link it, so the others are never parsed.
+            using (var cmd = Command(db, "SELECT Markdown FROM Notes WHERE Protected=0 AND instr(Markdown,$id)>0 UNION ALL SELECT r.Markdown FROM Revisions r JOIN Notes n ON n.Id=r.NoteId WHERE n.Protected=0 AND instr(r.Markdown,$id)>0", ("$id", id)))
+            using (var r = cmd.ExecuteReader())
+                while (!used && r.Read()) used = AttachmentIds(r.GetString(0)).Contains(id);
+            if (!used) Execute(db, "DELETE FROM Attachments WHERE Id=$id AND OwnerId IS NULL", ("$id", id));
+        }
     }
 
     public Task CopyAttachmentAsync(string id, Stream destination, CancellationToken token = default, string? noteId = null) => Read(db =>
@@ -172,11 +262,23 @@ public sealed partial class NoteDatabase
                     foreach (var (table, columns) in new[] { ("Integrity", "Kind,Id,Digest"), ("IntegrityPending", "Kind,Id,Row"), ("Protection", "IntegrityKey,IntegritySeal,IntegrityGeneration") })
                         using (var check = Command(backup, $"SELECT {columns} FROM {table} LIMIT 0"))
                         using (var reader = check.ExecuteReader()) { }
+                // Checked before the copy: once it replaces the archive, a missing row, view or trigger breaks
+                // every later write and the rollback restore too. Integrity triggers are recreated on open.
+                if (sourceVersion >= 2 && Convert.ToInt64(Scalar(backup, "SELECT count(*) FROM Protection WHERE Id=1 AND typeof(ArchiveId)='text' AND length(ArchiveId)>0 AND typeof(HideDetails)='integer' AND typeof(IdleMinutes)='integer' AND typeof(Maintenance)='integer'" + (sourceVersion == 3 ? " AND typeof(IntegrityGeneration)='integer'" : ""))) != 1)
+                    throw new InvalidDataException("Invalid archive protection settings.");
+                var required = new List<(string Type, string Name)> { ("trigger", "SearchInsert"), ("trigger", "SearchDelete"), ("trigger", "SearchUpdate") };
+                if (sourceVersion >= 2)
+                    required.AddRange([("view", "PublicSearchValues"), ("trigger", "PublicSearchInsert"), ("trigger", "PublicSearchDelete"), ("trigger", "PublicSearchUpdate"),
+                        ("trigger", "PublicSearchTagInsert"), ("trigger", "PublicSearchTagDelete"), ("trigger", "PublicSearchTagRename"), ("trigger", "PublicSearchCategoryRename")]);
+                foreach (var (type, name) in required)
+                    if (Scalar(backup, "SELECT 1 FROM sqlite_master WHERE type=$type AND name=$name", ("$type", type), ("$name", name)) is null)
+                        throw new InvalidDataException("Invalid archive structure.");
                 using var db = Open();
                 ClearSession();
                 ForgetAnchor();
                 backup.BackupDatabase(db);
                 MigrateProtection(db);
+                EnsureIndexes(db);
                 // Restoring is an explicit choice of an older state: the restored seal becomes the new reference.
                 ForgetAnchor();
             }).ConfigureAwait(false);

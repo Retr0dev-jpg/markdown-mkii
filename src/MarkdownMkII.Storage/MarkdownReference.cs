@@ -1,5 +1,4 @@
-﻿using Markdig;
-using Markdig.Syntax;
+﻿using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 using MarkdownMkII.Core.Markdown;
 
@@ -10,11 +9,26 @@ public sealed record MarkdownReference(string Target, string Label, int Start, i
     public string ReplaceWith(string target)
     {
         if (!Wiki)
-            return target;
+            return Destination(target);
         var label = Label.Replace("\\", "\\\\").Replace("[", "\\[").Replace("]", "\\]");
         if (Embed && !Image && !target.StartsWith("attachment:", StringComparison.OrdinalIgnoreCase))
             return "![[" + target + "|" + Label + "]]";
-        return (Image || Embed ? "!" : "") + "[" + label + "](" + target + ")";
+        return (Image || Embed ? "!" : "") + "[" + label + "](" + Destination(target) + ")";
+    }
+
+    // A bare destination ends at a space or an unbalanced parenthesis; <...> keeps such targets one link.
+    private static string Destination(string target)
+    {
+        var depth = 0;
+        foreach (var c in target)
+        {
+            if (c <= ' ' || c is '<' or '>' or '\\' or '\u007f' || c == ')' && --depth < 0)
+                return "<" + target.Replace("\\", "\\\\").Replace("<", "\\<").Replace(">", "\\>").Replace("\r", "%0D").Replace("\n", "%0A") + ">";
+            if (c == '(')
+                depth++;
+        }
+
+        return target.Length == 0 || depth != 0 ? "<" + target + ">" : target;
     }
 
     public static IReadOnlyList<MarkdownReference> Parse(string markdown)
@@ -33,8 +47,9 @@ public sealed record MarkdownReference(string Target, string Label, int Start, i
                 if (start < 0 || link.Span.End >= markdown.Length)
                     continue;
                 var source = markdown.AsSpan(start, link.Span.Length);
-                var embed = source.StartsWith("![[");
-                var wiki = embed || source.StartsWith("[[");
+                // An ordinary link whose label starts with '[' also starts with "[[" but ends with ')'.
+                var wiki = (source.StartsWith("[[") || source.StartsWith("![[")) && source.EndsWith("]]");
+                var embed = wiki && source[0] == '!';
                 var target = link.Url;
                 var span = link.UrlSpan;
                 if (wiki)
