@@ -40,12 +40,23 @@ jobs:
         run: ./scripts/fetch-libraries.ps1
 
       # Major.Minor come from Directory.Build.props; the run number is the patch, so every release is unique.
+      # The run number restarts if this file is renamed or recreated, so a version below a published one stops here.
       - name: Version
         id: version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         shell: pwsh
         run: |
           $version = (dotnet msbuild src/MarkdownMkII.App -nologo -getProperty:Version -p:Platform=x64 -p:VersionPatch=${{ github.run_number }} | Out-String).Trim()
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Unexpected version '$version'" }
+          $tags = gh release list --limit 1000 --json tagName --jq '.[].tagName'
+          if ($LASTEXITCODE -ne 0) { throw "The published releases could not be listed" }
+          $published = @($tags | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | ForEach-Object { [version]$_.Substring(1) } | Sort-Object -Descending)
+          # Equal is a re-run of this same run, which replaces its own release.
+          if ($published.Count -gt 0 -and [version]$version -lt $published[0]) {
+            throw "Version $version is lower than the published v$($published[0]): raise AppVersionBase in Directory.Build.props"
+          }
           "version=$version" >> $env:GITHUB_OUTPUT
           Write-Host "Version $version"
 

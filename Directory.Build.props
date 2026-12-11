@@ -10,7 +10,8 @@
   </PropertyGroup>
 
   <!-- Single source of the app version. Bump AppVersionBase by hand for new features or breaking changes;
-       the release workflow passes -p:VersionPatch with its run number, local builds stay "-dev". -->
+       the release workflow passes -p:VersionPatch with its run number, local builds stay "-dev".
+       The run number restarts if release.yml is renamed or recreated: then raise AppVersionBase. -->
   <PropertyGroup>
     <AppVersionBase>1.0</AppVersionBase>
     <VersionPatch Condition="'$(VersionPatch)' == ''">0</VersionPatch>
