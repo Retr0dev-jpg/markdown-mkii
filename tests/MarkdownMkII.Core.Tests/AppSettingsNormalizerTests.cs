@@ -68,4 +68,19 @@ public class AppSettingsNormalizerTests
         Assert.Equal(22, settings.Editor.FontSize);
         Assert.True(settings.Editor.ShowOutline);
     }
+
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("it", "it")]
+    [InlineData("EN-us", "en-US")]
+    [InlineData("fr", "")]
+    [InlineData("xx@@", "")]
+    [InlineData(null, "")]
+    public void LanguageIsLimitedToTheShippedLanguages(string? stored, string expected)
+    {
+        var settings = new AppSettings();
+        settings.Appearance.Language = stored!;
+        AppSettingsNormalizer.Normalize(settings);
+        Assert.Equal(expected, settings.Appearance.Language);
+    }
 }

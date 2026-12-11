@@ -5,6 +5,9 @@ namespace MarkdownMkII.Core.Models;
 /// <summary>Repairs persisted settings before any application component reads them.</summary>
 public static class AppSettingsNormalizer
 {
+    /// <summary>Interface languages the app ships resources for; the empty tag follows Windows.</summary>
+    public static IReadOnlyList<string> SupportedLanguages { get; } = ["", "it", "en-US"];
+
     public static void Normalize(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -28,7 +31,9 @@ public static class AppSettingsNormalizer
         library.DefaultTemplate = MarkdownTemplates.NormalizeId(library.DefaultTemplate);
 
         var appearance = settings.Appearance;
-        appearance.Language ??= string.Empty;
+        // A tag from an old or edited file would select no item in Settings and silently fall back.
+        appearance.Language = SupportedLanguages.FirstOrDefault(
+            tag => string.Equals(tag, appearance.Language?.Trim(), StringComparison.OrdinalIgnoreCase)) ?? string.Empty;
         appearance.Theme = Defined(appearance.Theme, AppTheme.System);
         appearance.Backdrop = Defined(appearance.Backdrop, WindowBackdrop.Mica);
 
