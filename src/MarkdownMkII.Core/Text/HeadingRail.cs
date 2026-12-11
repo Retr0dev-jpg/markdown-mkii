@@ -39,7 +39,27 @@ public static class HeadingRail
             return marks;
         }
 
-        var filtered = marks.Where(mark => mark.Level <= 2).ToList();
-        return (filtered.Count > 0 ? filtered : marks).Take(maxMarks).ToList();
+        var candidates = marks.Where(mark => mark.Level <= 2).ToList();
+        if (candidates.Count == 0)
+        {
+            candidates = marks;
+        }
+
+        if (candidates.Count <= maxMarks)
+        {
+            return candidates;
+        }
+
+        // Spread the marks from the first heading to the last, then keep the one for the caret's section.
+        var picked = new SortedSet<int>(Enumerable.Range(0, maxMarks)
+            .Select(i => (int)Math.Round(i * (candidates.Count - 1) / (double)(maxMarks - 1))));
+        var caret = candidates.FindLastIndex(mark => mark.Current);
+        if (caret >= 0 && !picked.Contains(caret))
+        {
+            picked.Remove(picked.MinBy(index => Math.Abs(index - caret)));
+            picked.Add(caret);
+        }
+
+        return picked.Select(index => candidates[index]).ToList();
     }
 }

@@ -30,7 +30,7 @@ Everything the editor draws around the text runs at most once per frame (`Editor
 
 Automatic pairing (the **Auto-close brackets** setting) wraps a selection in any pairable character; with no selection it closes only `( [ {` and a backtick at a word boundary, and skips a closing bracket that is already there. Paste decides synchronously whether to handle the clipboard: unsupported formats fall back to the native paste. Pasted text becomes a table only when it looks like a spreadsheet copy, with tabs between cells and the same number of cells on every row (`MarkdownTables.TryFromDelimited`); CSV stays text until **Table from CSV** converts the selection, because prose and code often have a comma on every line. Paste and drag-and-drop insert images into the source note first, then handle Markdown files: a single file opens in place, several go to the import dialog; file-read errors show a message.
 
-Front matter is edited line by line: updating, adding, renaming, sorting, or removing a key leaves comments, multiline values, block lists, quotes, and the body unchanged. Values that YAML would interpret differently are quoted; lists are split while respecting quotes. Fields are set with **Set front matter field…** or with the dedicated commands for id, title, aliases, tags, description, date, status, author, cssclass, language, and type.
+Front matter is edited line by line: updating, adding, renaming, sorting, or removing a key leaves comments, multiline values, block lists, quotes, and the body unchanged. Keys and values that YAML would read as something else, such as a comment, a list item, or a nested list like `[[Note]]`, are quoted, and so is an id that looks like a number; `true`, numbers, and dates stay as typed. Lists are split while respecting quotes, and a quoted value stays a single item. Fields are set with **Set front matter field…** or with the dedicated commands for id, title, aliases, tags, description, date, status, author, cssclass, language, and type.
 
 ## Local files
 
@@ -40,7 +40,7 @@ A local document is a `NoteEditorViewModel` with `FilePath` set and no `NoteId` 
 
 ## Import, export, and backup
 
-`MarkdownTransfer` inspects the selected paths, presents candidates, and imports copies into the database. `ImportMetadata` reads YAML without instantiating application types; `ExportMetadata` updates only the managed fields and preserves the rest of the front matter. `MarkdownReference` uses parser spans to rewrite links without touching code samples.
+`MarkdownTransfer` inspects the selected paths, presents candidates, and imports copies into the database. `ImportMetadata` reads YAML without instantiating application types, and takes the body's hashtags as tags only where they start a word of prose, not in code, links, URLs, or headings; `ExportMetadata` updates only the managed fields and preserves the rest of the front matter. `MarkdownReference` uses parser spans to rewrite links without touching code samples.
 
 Local resources are copied only when selected; import downloads no remote resource. Document origin and hash prevent the same import from being repeated. Warnings report unresolved links and missing attachments. Export turns IDs into relative paths for the notes included in the collection.
 

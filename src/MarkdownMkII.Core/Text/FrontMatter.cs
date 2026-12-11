@@ -1,8 +1,9 @@
 ﻿using System.Text;
+using System.Text.RegularExpressions;
 
 namespace MarkdownMkII.Core.Text;
 
-public static class FrontMatter
+public static partial class FrontMatter
 {
     /// <summary>
     /// Reads top-level <c>key: value</c> entries. Indented lines, block lists and block scalars belong to
@@ -10,7 +11,7 @@ public static class FrontMatter
     /// </summary>
     public static bool TryParse(string? raw, out IReadOnlyDictionary<string, string> fields)
     {
-        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var map = new FieldMap();
         fields = map;
         if (string.IsNullOrWhiteSpace(raw))
         {
@@ -19,21 +20,40 @@ public static class FrontMatter
 
         foreach (var entry in Entries(raw))
         {
-            if (entry.Key is not null)
+            if (entry.Key is null)
             {
-                map[entry.Key] = EntryValue(entry);
+                continue;
+            }
+
+            map[entry.Key] = EntryValue(entry, out var scalar);
+            if (scalar)
+            {
+                map.Scalars.Add(entry.Key);
+            }
+            else
+            {
+                map.Scalars.Remove(entry.Key);
             }
         }
 
         return map.Count > 0;
     }
 
+    /// <summary>Parsed fields that remember which values were quoted or block scalars, so lists do not split them.</summary>
+    private sealed class FieldMap() : Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        public HashSet<string> Scalars { get; } = new(StringComparer.OrdinalIgnoreCase);
+    }
+
     /// <summary>Sets one key and leaves every other line of the front matter untouched.</summary>
     public static string Upsert(string markdown, string key, string value)
+        => UpsertFormatted(markdown, key, FormatValue(value ?? string.Empty));
+
+    /// <summary>Like <see cref="Upsert"/>, with a value already written as YAML.</summary>
+    private static string UpsertFormatted(string markdown, string key, string formatted)
     {
         markdown ??= string.Empty;
         key = (key ?? string.Empty).Trim();
-        value ??= string.Empty;
         if (key.Length == 0)
         {
             return markdown;
@@ -41,7 +61,7 @@ public static class FrontMatter
 
         if (!TryLocate(markdown, out var start, out var end, out _))
         {
-            return "---\n" + key + ": " + FormatValue(value) + "\n---\n" + markdown;
+            return "---\n" + FormatKey(key) + ": " + formatted + "\n---\n" + markdown;
         }
 
         var entries = Entries(markdown[start..end]);
@@ -49,7 +69,9 @@ public static class FrontMatter
         if (index >= 0)
         {
             var existing = entries[index];
-            entries[index] = existing with { Lines = [existing.Key + ": " + FormatValue(value)] };
+            // Keep the key exactly as written, quotes included.
+            var keyText = existing.Lines[0][..KeyColon(existing.Lines[0])];
+            entries[index] = existing with { Lines = [keyText + ": " + formatted] };
         }
         else
         {
@@ -59,7 +81,7 @@ public static class FrontMatter
                 insertAt--;
             }
 
-            entries.Insert(insertAt, new Entry(key, [key + ": " + FormatValue(value)]));
+            entries.Insert(insertAt, new Entry(key, [FormatKey(key) + ": " + formatted]));
         }
 
         return Replace(markdown, start, end, entries);
@@ -76,7 +98,7 @@ public static class FrontMatter
 
         body = markdown[bodyStart..].TrimStart('\r', '\n');
         TryParse(markdown[start..end], out var parsed);
-        fields = new Dictionary<string, string>(parsed, StringComparer.OrdinalIgnoreCase);
+        fields = (FieldMap)parsed;
         return true;
     }
 
@@ -170,7 +192,17 @@ public static class FrontMatter
             return -1;
         }
 
-        for (var i = 1; i < line.Length; i++)
+        var from = 1;
+        if (line[0] is '"' or '\'')
+        {
+            from = ClosingQuote(line, 0) + 1;
+            if (from == 0)
+            {
+                return -1;
+            }
+        }
+
+        for (var i = from; i < line.Length; i++)
         {
             if (line[i] == ':' && (i + 1 == line.Length || line[i + 1] is ' ' or '\t'))
             {
@@ -181,31 +213,109 @@ public static class FrontMatter
         return -1;
     }
 
-    private static string EntryValue(Entry entry)
+    private static string EntryValue(Entry entry, out bool scalar)
     {
         var first = entry.Lines[0];
         var value = first[(KeyColon(first) + 1)..].Trim();
-        if (value.StartsWith('#')) value = string.Empty;
-        var rest = entry.Lines.Skip(1).Where(line => !line.TrimStart().StartsWith('#')).ToList();
+        var rest = entry.Lines.Skip(1).ToList();
+        scalar = true;
         if (value.Length > 0 && value[0] is '|' or '>')
         {
-            var parts = rest.Select(line => line.Trim());
+            // Every indented line of a block scalar is content, even one starting with '#'.
+            var parts = rest.Where(line => !line.StartsWith('#')).Select(line => line.Trim());
             return value[0] == '|' ? string.Join("\n", parts).Trim('\n') : string.Join(" ", parts.Where(p => p.Length > 0));
         }
 
-        var items = rest.Where(line => line.TrimStart().StartsWith("- ", StringComparison.Ordinal)).ToList();
+        if (value.Length > 0 && value[0] is '"' or '\'' && ClosingQuote(value, 0) < 0)
+        {
+            return Unquote(StripComment(string.Join(" ", new[] { value }.Concat(rest.Select(line => line.Trim())).Where(p => p.Length > 0))));
+        }
+
+        value = StripComment(value);
+        var lines = rest.Where(line => !line.TrimStart().StartsWith('#')).Select(line => StripComment(line.Trim())).ToList();
+        var items = lines.Where(line => line.StartsWith("- ", StringComparison.Ordinal)).ToList();
         if (value.Length == 0 && items.Count > 0)
         {
-            return "[" + string.Join(", ", items.Select(line => FormatListItem(Unquote(line.TrimStart()[2..].Trim())))) + "]";
+            scalar = false;
+            return "[" + string.Join(", ", items.Select(line => FormatListItem(Unquote(line[2..].Trim())))) + "]";
         }
 
-        if (value.Length > 0 && rest.Count > 0 && value[0] is not ('[' or '{'))
+        if (value.Length > 0 && lines.Count > 0)
         {
-            value = string.Join(" ", new[] { value }.Concat(rest.Select(line => line.Trim())).Where(p => p.Length > 0));
+            value = string.Join(" ", new[] { value }.Concat(lines).Where(p => p.Length > 0));
         }
 
+        scalar = value.Length >= 2 && value[0] is '"' or '\'' && value[^1] == value[0];
         return Unquote(value);
     }
+
+    /// <summary>Drops a trailing comment: a '#' that starts the value or follows whitespace, outside quotes.</summary>
+    private static string StripComment(string value)
+    {
+        var flow = value.Length > 0 && value[0] is '[' or '{';
+        var itemStart = true;
+        for (var i = 0; i < value.Length; i++)
+        {
+            var c = value[i];
+            if (c is '"' or '\'' && itemStart)
+            {
+                var end = ClosingQuote(value, i);
+                if (end < 0)
+                {
+                    return value;
+                }
+
+                i = end;
+                itemStart = false;
+                continue;
+            }
+
+            if (c == '#' && (i == 0 || value[i - 1] is ' ' or '\t'))
+            {
+                return value[..i].TrimEnd();
+            }
+
+            // Quotes open a scalar only at the start of the value or of a flow list item.
+            if (c is not (' ' or '\t'))
+            {
+                itemStart = flow && c is '[' or '{' or ',';
+            }
+        }
+
+        return value;
+    }
+
+    private static int ClosingQuote(string value, int start)
+    {
+        var quote = value[start];
+        for (var i = start + 1; i < value.Length; i++)
+        {
+            if (quote == '"' && value[i] == '\\')
+            {
+                i++;
+            }
+            else if (value[i] == quote)
+            {
+                if (quote == '\'' && i + 1 < value.Length && value[i + 1] == '\'')
+                {
+                    i++;
+                    continue;
+                }
+
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>Quotes a key that would otherwise read back as a comment, a list item or another key.</summary>
+    private static string FormatKey(string key)
+        => NeedsQuotes(key) || TopLevelKey(key + ": x") != key ? Quote(key) : key;
+
+    /// <summary>Front matter with no keys left stays while it still holds comments.</summary>
+    private static bool KeepsFrontMatter(List<Entry> entries)
+        => entries.Any(entry => entry.Key is not null || entry.Lines.Any(line => line.Trim().Length > 0));
 
     private static bool KeyEquals(string? a, string b) => a is not null && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
@@ -221,26 +331,64 @@ public static class FrontMatter
         return markdown[..start] + builder + markdown[end..];
     }
 
-    /// <summary>Quotes a scalar only when plain YAML would read it differently.</summary>
+    /// <summary>
+    /// Quotes a scalar only when plain YAML would read it as something else; a typed flow list such as
+    /// <c>[a, b]</c> stays a list, while <c>[WIP] Plan</c> or <c>[[Note]]</c> become strings.
+    /// </summary>
     internal static string FormatValue(string value)
     {
         value ??= string.Empty;
-        if (value.Length == 0 || (value.StartsWith('[') && value.EndsWith(']')))
+        if (value.Length == 0 || IsFlowList(value))
         {
             return value;
         }
 
-        var needsQuotes = value != value.Trim() || value.Contains(": ", StringComparison.Ordinal) || value.EndsWith(':') ||
-            value.Contains(" #", StringComparison.Ordinal) || value.Contains('\n') || value.Contains('\r') ||
-            value[0] is '#' or '&' or '*' or '!' or '|' or '>' or '\'' or '"' or '%' or '@' or '`' or '{' or '[' or ',' ||
-            value == "-" || value.StartsWith("- ", StringComparison.Ordinal) || value.StartsWith("? ", StringComparison.Ordinal);
-        return needsQuotes
-            ? "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", "\\n") + "\""
-            : value;
+        return NeedsQuotes(value) ? Quote(value) : value;
     }
 
+    private static bool NeedsQuotes(string value)
+        => value != value.Trim() || value.Contains(": ", StringComparison.Ordinal) || value.EndsWith(':') ||
+           value.Contains(" #", StringComparison.Ordinal) || value.Contains('\n') || value.Contains('\r') ||
+           value[0] is '#' or '&' or '*' or '!' or '|' or '>' or '\'' or '"' or '%' or '@' or '`' or '{' or '[' or ',' ||
+           value == "-" || value.StartsWith("- ", StringComparison.Ordinal) || value.StartsWith("? ", StringComparison.Ordinal);
+
+    private static string Quote(string value)
+        => "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", "\\n") + "\"";
+
+    /// <summary>A single flow list whose items hold no brackets or braces outside quotes.</summary>
+    private static bool IsFlowList(string value)
+    {
+        if (value.Length < 2 || value[0] != '[' || value[^1] != ']')
+        {
+            return false;
+        }
+
+        var quote = '\0';
+        foreach (var c in value.AsSpan(1, value.Length - 2))
+        {
+            if (quote != '\0')
+            {
+                quote = c == quote ? '\0' : quote;
+            }
+            else if (c is '"' or '\'')
+            {
+                quote = c;
+            }
+            else if (c is '[' or ']' or '{' or '}')
+            {
+                return false;
+            }
+        }
+
+        return quote == '\0';
+    }
+
+    // YAML reads these as numbers, for example 12345678, 1234e567 or 0.5.
+    [GeneratedRegex(@"^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$")]
+    private static partial Regex Numeric();
+
     private static string FormatListItem(string item)
-        => item.IndexOfAny([',', '[', ']', '{', '}', '"', '\'', '#']) >= 0 || item.Contains(": ", StringComparison.Ordinal) || item != item.Trim()
+        => item.IndexOfAny([',', ';', '|', '[', ']', '{', '}', '"', '\'', '#']) >= 0 || item.Contains(": ", StringComparison.Ordinal) || item != item.Trim()
             ? "\"" + item.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""
             : item;
 
@@ -300,6 +448,16 @@ public static class FrontMatter
             }
 
             raw = (raw ?? string.Empty).Trim();
+            if (fields is FieldMap map && map.Scalars.Contains(key))
+            {
+                if (raw.Length > 0)
+                {
+                    return [raw];
+                }
+
+                continue;
+            }
+
             if (raw.Trim('[', ']').Trim().Length == 0)
             {
                 continue;
@@ -347,7 +505,7 @@ public static class FrontMatter
         }
 
         var value = string.IsNullOrWhiteSpace(id) ? Guid.NewGuid().ToString("N")[..8] : id.Trim();
-        return Upsert(markdown, "id", value);
+        return UpsertFormatted(markdown, "id", Numeric().IsMatch(value) ? Quote(value) : FormatValue(value));
     }
 
     public static string StampUpdated(string markdown, DateTimeOffset now)
@@ -449,24 +607,7 @@ public static class FrontMatter
     }
 
     public static string EnsureCssclass(string markdown, string cssclass)
-    {
-        markdown ??= string.Empty;
-        cssclass = (cssclass ?? string.Empty).Trim();
-        if (cssclass.Length == 0)
-        {
-            return markdown;
-        }
-
-        TrySplit(markdown, out var fields, out _);
-        var values = List(fields, "cssclass", "cssclasses").ToList();
-        if (values.Any(item => string.Equals(item, cssclass, StringComparison.OrdinalIgnoreCase)))
-        {
-            return markdown;
-        }
-
-        values.Add(cssclass);
-        return Upsert(markdown, "cssclass", FormatList(values));
-    }
+        => EnsureListItem(markdown, cssclass, "cssclass", "cssclasses");
 
     public static string EnsureLang(string markdown, string? lang = "it")
     {
@@ -515,13 +656,13 @@ public static class FrontMatter
         }
 
         var entries = Entries(markdown[start..end]);
-        var removed = entries.RemoveAll(entry => entry.Key is not null && entry.Lines.Count == 1 && EntryValue(entry).Trim().Length == 0);
+        var removed = entries.RemoveAll(entry => entry.Key is not null && entry.Lines.Count == 1 && EntryValue(entry, out _).Trim().Length == 0);
         if (removed == 0)
         {
             return markdown;
         }
 
-        return entries.Any(entry => entry.Key is not null)
+        return KeepsFrontMatter(entries)
             ? Replace(markdown, start, end, entries)
             : markdown[bodyStart..].TrimStart('\r', '\n');
     }
@@ -561,23 +702,31 @@ public static class FrontMatter
     }
 
     public static string EnsureAlias(string markdown, string alias)
+        => EnsureListItem(markdown, alias, "aliases", "alias");
+
+    /// <summary>
+    /// Adds <paramref name="item"/> to the list under whichever of <paramref name="keys"/> the note already uses,
+    /// or under the first key when it uses none.
+    /// </summary>
+    private static string EnsureListItem(string markdown, string item, params string[] keys)
     {
         markdown ??= string.Empty;
-        alias = (alias ?? string.Empty).Trim();
-        if (alias.Length == 0)
+        item = (item ?? string.Empty).Trim();
+        if (item.Length == 0)
         {
             return markdown;
         }
 
         TrySplit(markdown, out var fields, out _);
-        var aliases = Aliases(fields).ToList();
-        if (aliases.Any(item => string.Equals(item, alias, StringComparison.OrdinalIgnoreCase)))
+        var key = keys.FirstOrDefault(name => List(fields, name).Count > 0) ?? keys.FirstOrDefault(fields.ContainsKey) ?? keys[0];
+        var values = List(fields, key).ToList();
+        if (values.Any(value => string.Equals(value, item, StringComparison.OrdinalIgnoreCase)))
         {
             return markdown;
         }
 
-        aliases.Add(alias);
-        return Upsert(markdown, "aliases", FormatList(aliases));
+        values.Add(item);
+        return UpsertFormatted(markdown, key, FormatList(values));
     }
 
     public static string RemoveKey(string markdown, string key)
@@ -595,7 +744,7 @@ public static class FrontMatter
             return markdown;
         }
 
-        return entries.Any(entry => entry.Key is not null)
+        return KeepsFrontMatter(entries)
             ? Replace(markdown, start, end, entries)
             : markdown[bodyStart..].TrimStart('\r', '\n');
     }
@@ -607,7 +756,7 @@ public static class FrontMatter
         newKey = (newKey ?? string.Empty).Trim();
         if (oldKey.Length == 0 ||
             newKey.Length == 0 ||
-            string.Equals(oldKey, newKey, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(oldKey, newKey, StringComparison.Ordinal) ||
             !TryLocate(markdown, out var start, out var end, out _))
         {
             return markdown;
@@ -615,13 +764,13 @@ public static class FrontMatter
 
         var entries = Entries(markdown[start..end]);
         var index = entries.FindIndex(entry => KeyEquals(entry.Key, oldKey));
-        if (index < 0 || entries.Any(entry => KeyEquals(entry.Key, newKey)))
+        if (index < 0 || entries.Where((_, i) => i != index).Any(entry => KeyEquals(entry.Key, newKey)))
         {
             return markdown;
         }
 
         var lines = entries[index].Lines.ToList();
-        lines[0] = newKey + lines[0][KeyColon(lines[0])..];
+        lines[0] = FormatKey(newKey) + lines[0][KeyColon(lines[0])..];
         entries[index] = new Entry(newKey, lines);
         return Replace(markdown, start, end, entries);
     }
@@ -672,7 +821,14 @@ public static class FrontMatter
                 continue;
             }
 
-            return collapsed.Length <= maxLength ? collapsed : collapsed[..maxLength].TrimEnd();
+            if (collapsed.Length <= maxLength)
+            {
+                return collapsed;
+            }
+
+            // Never cut an emoji or another surrogate pair in half.
+            var cut = char.IsHighSurrogate(collapsed[maxLength - 1]) ? maxLength - 1 : maxLength;
+            return collapsed[..cut].TrimEnd();
         }
 
         return null;

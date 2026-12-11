@@ -88,4 +88,117 @@ public class FrontMatterTests
         FrontMatter.TrySplit(next, out var fields, out _);
         Assert.Equal("Ratio: 3 #1", fields["title"]);
     }
+
+    [Fact]
+    public void Block_Scalars_Keep_Hash_Lines_And_Other_Values_Drop_Comments()
+    {
+        Assert.True(FrontMatter.TryParse(
+            "notes: |\n  # Heading\n  text\n# margin comment\ntitle: Hello # note\ntags: [a, b] # todo\nquoted: \"a # b\" # c\nitems:\n  - x # first\n  - y\nempty: # nothing\nlink: https://x.com/#top\n",
+            out var fields));
+        Assert.Equal("# Heading\ntext", fields["notes"]);
+        Assert.Equal("Hello", fields["title"]);
+        Assert.Equal(["a", "b"], FrontMatter.List(fields, "tags"));
+        Assert.Equal("a # b", fields["quoted"]);
+        Assert.Equal(["x", "y"], FrontMatter.List(fields, "items"));
+        Assert.Equal(string.Empty, fields["empty"]);
+        Assert.Equal("https://x.com/#top", fields["link"]);
+    }
+
+    [Fact]
+    public void Flow_Lists_And_Quoted_Values_May_Span_Lines()
+    {
+        Assert.True(FrontMatter.TryParse("tags: [a,\n  b]\ntitle: \"Hello\n  # world\"\nnext: x\n", out var fields));
+        Assert.Equal(["a", "b"], FrontMatter.List(fields, "tags"));
+        Assert.Equal("Hello # world", fields["title"]);
+        Assert.Equal("x", fields["next"]);
+    }
+
+    [Fact]
+    public void A_Quoted_Value_Is_One_List_Item_And_Separators_Are_Quoted_When_Written()
+    {
+        FrontMatter.TrySplit("---\naliases: \"Smith, John\"\n---\n", out var fields, out _);
+        Assert.Equal(["Smith, John"], FrontMatter.Aliases(fields));
+        Assert.Contains("aliases: [\"Smith, John\", New]", FrontMatter.EnsureAlias("---\naliases: \"Smith, John\"\n---\n", "New"));
+
+        var block = FrontMatter.EnsureAlias("---\naliases:\n  - \"Rock; live\"\n  - a|b\n---\n", "New");
+        Assert.Contains("aliases: [\"Rock; live\", \"a|b\", New]", block);
+        FrontMatter.TrySplit(block, out var reread, out _);
+        Assert.Equal(["Rock; live", "a|b", "New"], FrontMatter.Aliases(reread));
+
+        FrontMatter.TrySplit("---\nkanban: Inbox, Doing\n---\n", out var plain, out _);
+        Assert.Equal(["Inbox", "Doing"], FrontMatter.List(plain, "kanban"));
+    }
+
+    [Fact]
+    public void List_Helpers_Write_Back_To_The_Spelling_Already_There()
+    {
+        Assert.Equal("---\ncssclasses: [wide, dark]\n---\n", FrontMatter.EnsureCssclass("---\ncssclasses: [wide]\n---\n", "dark"));
+        Assert.Equal("---\nalias: [Old, New]\n---\n", FrontMatter.EnsureAlias("---\nalias: Old\n---\n", "New"));
+        Assert.Equal("---\ntitle: x\naliases: [New]\n---\n", FrontMatter.EnsureAlias("---\ntitle: x\n---\n", "New"));
+    }
+
+    [Fact]
+    public void Bracketed_Values_Are_Quoted_Unless_They_Are_A_Plain_List()
+    {
+        var title = FrontMatter.Upsert(string.Empty, "title", "[WIP] Plan [2]");
+        Assert.Equal("---\ntitle: \"[WIP] Plan [2]\"\n---\n", title);
+        FrontMatter.TrySplit(title, out var fields, out _);
+        Assert.Equal("[WIP] Plan [2]", fields["title"]);
+        Assert.Equal("---\nrelated: \"[[Other note]]\"\n---\n", FrontMatter.Upsert(string.Empty, "related", "[[Other note]]"));
+        Assert.Equal("---\ntags: [a, b]\n---\n", FrontMatter.Upsert(string.Empty, "tags", "[a, b]"));
+        Assert.Equal("---\ndraft: true\n---\n", FrontMatter.Upsert(string.Empty, "draft", "true"));
+        Assert.Equal("---\naliases: [\"a[1]\"]\n---\n", FrontMatter.EnsureAlias(string.Empty, "a[1]"));
+    }
+
+    [Fact]
+    public void Ids_That_Look_Like_Numbers_Stay_Strings()
+    {
+        Assert.Equal("---\nid: \"12345678\"\n---\n", FrontMatter.EnsureId(string.Empty, "12345678"));
+        Assert.Equal("---\nid: \"1234e567\"\n---\n", FrontMatter.EnsureId(string.Empty, "1234e567"));
+        Assert.Equal("---\nid: a1b2c3d4\n---\n", FrontMatter.EnsureId(string.Empty, "a1b2c3d4"));
+        FrontMatter.TrySplit(FrontMatter.EnsureId(string.Empty, "12345678"), out var fields, out _);
+        Assert.Equal("12345678", FrontMatter.Id(fields));
+    }
+
+    [Fact]
+    public void Keys_Yaml_Would_Misread_Are_Quoted_And_Found_Again()
+    {
+        var once = FrontMatter.Upsert("Body\n", "#status", "x");
+        Assert.Equal("---\n\"#status\": x\n---\nBody\n", once);
+        var twice = FrontMatter.Upsert(once, "#status", "y");
+        Assert.Equal("---\n\"#status\": y\n---\nBody\n", twice);
+        FrontMatter.TrySplit(twice, out var fields, out _);
+        Assert.Equal("y", fields["#status"]);
+
+        var keys = FrontMatter.Upsert(FrontMatter.Upsert(FrontMatter.Upsert(FrontMatter.Upsert(string.Empty, "- a", "1"), "[x]", "2"), "a: b", "3"), "plain", "4");
+        Assert.Equal("---\n\"- a\": 1\n\"[x]\": 2\n\"a: b\": 3\nplain: 4\n---\n", keys);
+        FrontMatter.TrySplit(keys, out var parsed, out _);
+        Assert.Equal(["- a", "[x]", "a: b", "plain"], parsed.Keys);
+
+        Assert.Equal("---\n\"#new\": x\n---\nBody", FrontMatter.RenameKey("---\nold: x\n---\nBody", "old", "#new"));
+        Assert.Equal("---\nb: 2\n---\n", FrontMatter.RemoveKey("---\n\"a: b\": 1\nb: 2\n---\n", "a: b"));
+    }
+
+    [Fact]
+    public void A_Generated_Description_Never_Ends_Inside_A_Surrogate_Pair()
+    {
+        var described = FrontMatter.EnsureDescription(new string('a', 159) + "\U0001F600 tail");
+        FrontMatter.TrySplit(described, out var fields, out _);
+        Assert.Equal(new string('a', 159), fields["description"]);
+    }
+
+    [Fact]
+    public void Removing_The_Last_Key_Keeps_Comments()
+    {
+        Assert.Equal("---\n# keep me\n---\nBody", FrontMatter.RemoveKey("---\n# keep me\ntitle: x\n---\nBody", "title"));
+        Assert.Equal("---\n# keep me\n---\nBody", FrontMatter.StripEmptyKeys("---\n# keep me\nempty:\n---\nBody"));
+        Assert.Equal("Body", FrontMatter.RemoveKey("---\ntitle: x\n\n---\nBody", "title"));
+    }
+
+    [Fact]
+    public void Rename_Can_Change_Only_The_Case_Of_A_Key()
+    {
+        Assert.Equal("---\ntitle: x\n---\nBody", FrontMatter.RenameKey("---\nTitle: x\n---\nBody", "Title", "title"));
+        Assert.Equal("---\na: 1\nb: 2\n---\n", FrontMatter.RenameKey("---\na: 1\nb: 2\n---\n", "a", "B"));
+    }
 }

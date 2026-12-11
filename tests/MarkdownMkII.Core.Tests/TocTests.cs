@@ -31,4 +31,30 @@ public class TocTests
         HeadingFold.Prune(folded, outline.Skip(1).ToList());
         Assert.DoesNotContain(outline[0].SourceLine, folded);
     }
+
+    [Fact]
+    public void Titles_Keep_Entities_Math_Autolinks_And_Line_Breaks()
+    {
+        var outline = TocExtractor.Extract("# Tom &amp; Jerry\n\n# Euler $e^{i\\pi}$\n\n# See <https://x.com>\n\nLine one\nLine two\n===\n");
+        Assert.Equal(["Tom & Jerry", "Euler e^{i\\pi}", "See https://x.com", "Line one Line two"], outline.Select(node => node.Title));
+    }
+
+    [Fact]
+    public void Headings_In_Quotes_Stay_Inside_Them_And_Do_Not_End_Outer_Sections()
+    {
+        var outline = TocExtractor.Extract("## A\ntext\n> ## Quoted\n\nmore\n## B\n");
+        Assert.Equal([("A", 0, 4), ("Quoted", 2, 2), ("B", 5, 6)], outline.Select(node => (node.Title, node.SourceLine, node.SourceEndLine)));
+        Assert.False(HeadingFold.HasBody(outline[1]));
+    }
+
+    [Fact]
+    public void Setext_Headings_Record_Their_Underline()
+    {
+        var outline = TocExtractor.Extract("Todo\n----\n- [ ] a\n\nDone\n====\n# Next\n");
+        Assert.Equal([(0, 1, 3), (4, 5, 5), (6, 6, 7)], outline.Select(node => (node.SourceLine, node.TitleEndLine, node.SourceEndLine)));
+        Assert.False(HeadingFold.HasBody(outline[1]));
+
+        var folded = new HashSet<int> { 0 };
+        Assert.Equal([false, false, true, true, false, false, false, false], HeadingFold.HiddenLines("Todo\n----\n- [ ] a\n\nDone\n====\n# Next\n", outline, folded));
+    }
 }
