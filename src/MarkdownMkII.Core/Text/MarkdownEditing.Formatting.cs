@@ -158,7 +158,7 @@ public static partial class MarkdownEditing
     /// <summary>
     /// Renumbers each ordered list from its first number, keeping its delimiter. Continuation lines,
     /// indented code and blank lines inside items keep the list open; a margin paragraph after a blank
-    /// line, a margin fence or a bullet at the same depth end it.
+    /// line, a margin heading, rule, quote or fence, or a bullet at the same depth end it.
     /// </summary>
     private static string RenumberOrderedLists(string text)
     {
@@ -192,7 +192,8 @@ public static partial class MarkdownEditing
             var isItem = TryListPrefix(line, out var indent, out var marker, out var rest, out var number);
             if (!isItem)
             {
-                if (!Indented(line) && previousBlank) counters.Clear();
+                // A heading, rule or quote at the margin ends the list; other text is a lazy continuation.
+                if (!Indented(line) && (previousBlank || HeadingLevel(line) > 0 || IsThematicBreak(line) || line.StartsWith('>'))) counters.Clear();
                 previousBlank = false;
                 continue;
             }
@@ -340,6 +341,24 @@ public static partial class MarkdownEditing
         }
 
         return lines;
+    }
+
+    private static bool IsThematicBreak(string line)
+    {
+        var trimmed = line.Trim();
+        if (trimmed.Length < 3 || trimmed[0] is not ('-' or '*' or '_'))
+        {
+            return false;
+        }
+
+        var marks = 0;
+        foreach (var c in trimmed)
+        {
+            if (c == trimmed[0]) marks++;
+            else if (c is not (' ' or '\t')) return false;
+        }
+
+        return marks >= 3;
     }
 
     private static bool StartsBlock(string word)
