@@ -13,6 +13,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
+using System.Runtime.InteropServices;
 using Windows.System;
 using Path = System.IO.Path;
 
@@ -40,6 +41,9 @@ public sealed class PreviewRenderer
     /// <summary>The note and text whose line numbers the rendered blocks carry.</summary>
     private NoteEditorViewModel? renderedNote;
     private string? renderedText;
+
+    /// <summary>Off for a protected note: text copied from the preview would skip the editor's plaintext confirmation.</summary>
+    private bool selectable = true;
 
     /// <summary>
     /// File-system checks of local links and images, run after the render: a refresh follows every typing pause, and
@@ -75,6 +79,7 @@ public sealed class PreviewRenderer
         localDocumentPath = editor?.CurrentNote?.FilePath;
         renderedNote = editor?.CurrentNote;
         renderedText = renderedNote?.Parsed?.Text;
+        selectable = renderedNote?.Metadata?.IsProtected != true;
         var panel = new StackPanel { Spacing = 12 * zoom };
         foreach (var block in document.Blocks)
         {
@@ -208,8 +213,8 @@ public sealed class PreviewRenderer
             },
             HtmlStubIr html => RenderStub(html.Kind, html.Preview),
             FigureBlockIr figure => RenderFigure(figure, editor),
-            MathBlockIr math => MathView.Block(math.Expression, math.Layout, BodySize, palette),
-            DiagramBlockIr diagram => DiagramView.Render(diagram, palette, BodySize * palette.TextScale),
+            MathBlockIr math => MathView.Block(math.Expression, math.Layout, BodySize, palette, selectable),
+            DiagramBlockIr diagram => DiagramView.Render(diagram, palette, BodySize * palette.TextScale, selectable),
             DefinitionListIr definitions => RenderDefinitions(definitions, editor),
             CustomContainerIr container => RenderContainer(container, editor),
             FootnoteBlockIr note => RenderFootnote(note, editor),
@@ -247,7 +252,7 @@ public sealed class PreviewRenderer
 
     private UIElement RenderHeading(HeadingBlockIr heading, EditorViewModel? editor)
     {
-        var block = new RichTextBlock { IsTextSelectionEnabled = true };
+        var block = new RichTextBlock { IsTextSelectionEnabled = selectable };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(block,
             (Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel)Math.Clamp(heading.Level, 1, 9));
         var paragraph = new Paragraph
@@ -265,7 +270,7 @@ public sealed class PreviewRenderer
 
     private UIElement RenderParagraph(ParagraphBlockIr paragraph, EditorViewModel? editor)
     {
-        var block = new RichTextBlock { IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap, FontSize = BodySize };
+        var block = new RichTextBlock { IsTextSelectionEnabled = selectable, TextWrapping = TextWrapping.Wrap, FontSize = BodySize };
         var p = new Paragraph();
         AddInlines(p.Inlines, paragraph.Inlines, editor);
         block.Blocks.Add(p);
@@ -363,10 +368,11 @@ public sealed class PreviewRenderer
                         return;
                     }
 
-                    // A preview older than the text (Live preview off, or a pending refresh) would toggle another line.
-                    if (!ReferenceEquals(editor.CurrentNote, note) || !PreviewSnapshot.SameLine(text, editor.CurrentNote?.Text, line))
+                    // SetTaskChecked maps the line from the note's last parse to the current text: right only for the parse drawn here.
+                    if (!ReferenceEquals(editor.CurrentNote, note) || !PreviewSnapshot.MatchesParse(text, note?.Parsed?.Text))
                     {
                         box.IsChecked = check;
+                        editor.RefreshPreviewNow();
                         return;
                     }
 
@@ -421,7 +427,7 @@ public sealed class PreviewRenderer
         {
             FontFamily = new FontFamily("Cascadia Code"),
             FontSize = BodySize,
-            IsTextSelectionEnabled = true,
+            IsTextSelectionEnabled = selectable,
             TextWrapping = TextWrapping.NoWrap
         };
         var paragraph = new Paragraph();
@@ -474,7 +480,7 @@ public sealed class PreviewRenderer
                         BorderThickness = new Thickness(0, 0, 1, 1),
                         Padding = new Thickness(8, 4, 8, 4)
                     };
-                    var text = new RichTextBlock { IsTextSelectionEnabled = true, FontSize = BodySize };
+                    var text = new RichTextBlock { IsTextSelectionEnabled = selectable, FontSize = BodySize };
                     var p = new Paragraph();
                     if (header)
                     {
@@ -556,7 +562,7 @@ public sealed class PreviewRenderer
 
         if (figure.Caption is { Count: > 0 } caption)
         {
-            var text = new RichTextBlock { Opacity = 0.75, FontSize = BodySize };
+            var text = new RichTextBlock { IsTextSelectionEnabled = selectable, Opacity = 0.75, FontSize = BodySize };
             var p = new Paragraph();
             AddInlines(p.Inlines, caption, editor);
             text.Blocks.Add(p);
@@ -571,7 +577,7 @@ public sealed class PreviewRenderer
         var stack = new StackPanel { Spacing = 8 };
         foreach (var item in list.Items)
         {
-            var term = new RichTextBlock { FontSize = BodySize };
+            var term = new RichTextBlock { IsTextSelectionEnabled = selectable, FontSize = BodySize };
             var p = new Paragraph { FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
             AddInlines(p.Inlines, item.Term, editor);
             term.Blocks.Add(p);
@@ -721,13 +727,6 @@ public sealed class PreviewRenderer
             case MathInline math:
                 yield return new InlineUIContainer { Child = MathView.Inline(math.Expression, math.Layout, inlineFontSize, palette) };
                 yield break;
-            case HtmlInlineStub stub:
-                yield return new Run
-                {
-                    Text = stub.Tag,
-                    Foreground = palette.Brush("TextFillColorSecondaryBrush")
-                };
-                yield break;
             case FootnoteRefInline note when inLink:
                 yield return new Run { Text = "[" + note.Label + "]", FontSize = inlineFontSize * 0.85 };
                 yield break;
@@ -818,7 +817,7 @@ public sealed class PreviewRenderer
         var children = link.Children.SelectMany(child => CreateInlines(child, editor, inLink: true)).ToList();
         if (children.Count == 0)
         {
-            children.Add(new Run { Text = url });
+            children.Add(new Run { Text = PreviewLinks.DisplayUrl(url) });
         }
 
         var local = target == PreviewTarget.Other && !string.IsNullOrEmpty(path) && DocumentStore.IsMarkdown(path);
@@ -840,7 +839,7 @@ public sealed class PreviewRenderer
             }
 
             button.Click += async (_, _) => await OpenLinkAsync(target, url, path, sourcePath, editor);
-            ToolTipService.SetToolTip(button, url);
+            ToolTipService.SetToolTip(button, PreviewLinks.DisplayUrl(url));
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, PreviewLinks.PlainText(link.Children));
             return new InlineUIContainer { Child = button };
         }
@@ -863,6 +862,12 @@ public sealed class PreviewRenderer
     /// <summary>A link to a Markdown file that does not exist is drawn in the critical color.</summary>
     private void MarkIfMissing(string path, Action<Brush> mark)
     {
+        // Even File.Exists on a network path opens a session with that host.
+        if (LocalPaths.IsNetworkPath(path))
+        {
+            return;
+        }
+
         var critical = palette.Brush("SystemFillColorCriticalBrush");
         probes.Add((() => File.Exists(path) ? path : null, found =>
         {
@@ -881,6 +886,37 @@ public sealed class PreviewRenderer
         }
         else
         {
+            failed();
+        }
+    }
+
+    private static async Task ShowDataImageAsync(Image preview, byte[] data, Action failed)
+    {
+        try
+        {
+            using var stream = new MemoryStream(data, writable: false);
+            using var random = stream.AsRandomAccessStream();
+            if (PreviewLinks.LooksLikeSvg(data))
+            {
+                var svg = new SvgImageSource();
+                if (await svg.SetSourceAsync(random) != SvgImageSourceLoadStatus.Success)
+                {
+                    failed();
+                    return;
+                }
+
+                preview.Source = svg;
+            }
+            else
+            {
+                var bitmap = new BitmapImage();
+                await bitmap.SetSourceAsync(random);
+                preview.Source = bitmap;
+            }
+        }
+        catch (Exception ex) when (ex is COMException or ArgumentException)
+        {
+            // Bytes that no image codec reads fall back like an image that failed to load.
             failed();
         }
     }
@@ -982,6 +1018,18 @@ public sealed class PreviewRenderer
             return container;
         }
 
+        // A failed image shows its alt text (or URL) instead of an empty box.
+        var alt = PreviewLinks.PlainText(image.Children);
+        var fallback = alt.Length > 0 ? alt : PreviewLinks.DisplayUrl(image.Url);
+        var data = target == ImageTarget.Data ? PreviewLinks.DataImageBytes(image.Url) : null;
+        if (target == ImageTarget.Data && data is null)
+        {
+            var unshown = new TextBlock { Text = fallback, TextWrapping = TextWrapping.Wrap, FontSize = inlineFontSize };
+            ToolTipService.SetToolTip(unshown, Strings.Format(Strings.DefaultMap, "PreviewDataImageNotShown", PreviewLinks.MaxDataImageBytes / (1024 * 1024)));
+            container.Child = unshown;
+            return container;
+        }
+
         try
         {
             var preview = new Image
@@ -990,19 +1038,21 @@ public sealed class PreviewRenderer
                 Stretch = Stretch.Uniform,
                 HorizontalAlignment = HorizontalAlignment.Left
             };
-            // A failed image shows its alt text (or URL) instead of an empty box.
-            var alt = PreviewLinks.PlainText(image.Children);
             if (alt.Length > 0)
             {
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(preview, alt);
             }
 
             var fontSize = inlineFontSize;
-            void Fail() => container.Child = new TextBlock { Text = alt.Length > 0 ? alt : image.Url, TextWrapping = TextWrapping.Wrap, FontSize = fontSize };
+            void Fail() => container.Child = new TextBlock { Text = fallback, TextWrapping = TextWrapping.Wrap, FontSize = fontSize };
             preview.ImageFailed += (_, _) => Fail();
             if (target == ImageTarget.Attachment)
             {
                 _ = ShowAttachmentAsync(preview, image.Url, Fail);
+            }
+            else if (data is not null)
+            {
+                _ = SafeTask.RunAsync("Preview", () => ShowDataImageAsync(preview, data, Fail));
             }
             else if (target == ImageTarget.Remote)
             {
@@ -1061,7 +1111,7 @@ public sealed class PreviewRenderer
         catch (Exception ex)
         {
             DiagnosticsService.LogError("Preview", "Image not loaded", ex);
-            container.Child = new TextBlock { Text = image.Url, FontSize = inlineFontSize };
+            container.Child = new TextBlock { Text = PreviewLinks.DisplayUrl(image.Url), FontSize = inlineFontSize };
         }
 
         return container;

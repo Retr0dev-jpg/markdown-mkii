@@ -149,7 +149,7 @@ public sealed class MarkdownHighlighter
         MarkdownSpanKind.Code or MarkdownSpanKind.CodeFence => dark ? Color.FromArgb(255, 152, 195, 121) : Code,
         MarkdownSpanKind.Link or MarkdownSpanKind.Image or MarkdownSpanKind.WikiLink => dark ? Color.FromArgb(255, 86, 156, 214) : Link,
         MarkdownSpanKind.Quote or MarkdownSpanKind.ListMarker or MarkdownSpanKind.TablePipe => dark ? Color.FromArgb(255, 153, 153, 153) : Quote,
-        MarkdownSpanKind.FrontMatter or MarkdownSpanKind.Html or MarkdownSpanKind.Math => dark ? Color.FromArgb(255, 209, 154, 102) : FrontMatter,
+        MarkdownSpanKind.FrontMatter or MarkdownSpanKind.Math => dark ? Color.FromArgb(255, 209, 154, 102) : FrontMatter,
         _ => dark ? Color.FromArgb(255, 153, 153, 153) : Quote
     };
 }

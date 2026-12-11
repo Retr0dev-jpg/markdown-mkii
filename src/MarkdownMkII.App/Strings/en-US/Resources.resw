@@ -108,6 +108,7 @@
   <data name="TableTruncated" xml:space="preserve"><value>Table truncated ({0}×{1}).</value></data>
   <data name="PreviewStub" xml:space="preserve"><value>{0} not rendered in preview</value></data>
   <data name="PreviewRemoteImageBlocked" xml:space="preserve"><value>Remote images are off (Settings, Load remote images). Click to open the image in the browser.</value></data>
+  <data name="PreviewDataImageNotShown" xml:space="preserve"><value>Images embedded in the note (data: URLs) are shown only when they are valid and at most {0} MB.</value></data>
   <data name="TocHeading" xml:space="preserve"><value>Contents</value></data>
   <data name="RenameTitle" xml:space="preserve"><value>Rename note</value></data>
   <data name="ShareEmpty" xml:space="preserve"><value>Nothing to share.</value></data>

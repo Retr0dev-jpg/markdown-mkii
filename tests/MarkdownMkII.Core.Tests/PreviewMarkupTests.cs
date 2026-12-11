@@ -15,7 +15,7 @@ public class PreviewMarkupTests
         var text = string.Concat(preview.Blocks.OfType<ParagraphBlockIr>().SelectMany(block => block.Inlines).OfType<TextInline>().Select(inline => inline.Text));
         Assert.Contains("<div>block</div>", text, StringComparison.Ordinal);
         Assert.Contains("<b>bold</b>", text, StringComparison.Ordinal);
-        Assert.DoesNotContain(MarkdownSpanClassifier.Classify(markdown), span => span.Kind == MarkdownSpanKind.Html);
+        Assert.Empty(MarkdownSpanClassifier.Classify(markdown));
     }
 
     [Fact]

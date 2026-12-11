@@ -38,11 +38,11 @@ internal static class MathView
     }
 
     /// <summary>Display formula centered in the column, with its \tag at the right margin.</summary>
-    public static FrameworkElement Block(string expression, MathLayout layout, double fontSize, PreviewPalette palette)
+    public static FrameworkElement Block(string expression, MathLayout layout, double fontSize, PreviewPalette palette, bool selectable)
     {
         if (layout.Error is { } error)
         {
-            return ErrorBox(Strings.T("MathErrorTitle"), Describe(error), expression, palette);
+            return ErrorBox(Strings.T("MathErrorTitle"), Describe(error), expression, palette, selectable);
         }
 
         var scale = fontSize * palette.TextScale / RenderCache.MathFontSize;
@@ -77,7 +77,8 @@ internal static class MathView
     public static string Describe(MathError error) =>
         Strings.Format(Strings.DefaultMap, "MathErrorAt", Strings.T("MathError_" + error.Code), error.Position + 1);
 
-    public static Border ErrorBox(string title, string detail, string source, PreviewPalette palette)
+    /// <param name="selectable">Whether the source can be selected and copied; off for protected notes.</param>
+    public static Border ErrorBox(string title, string detail, string source, PreviewPalette palette, bool selectable)
     {
         var stack = new StackPanel { Spacing = 4 };
         stack.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, Foreground = palette.Brush("SystemFillColorCriticalBrush") });
@@ -90,7 +91,7 @@ internal static class MathView
             TextWrapping = TextWrapping.Wrap,
             MaxLines = 6,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            IsTextSelectionEnabled = true
+            IsTextSelectionEnabled = selectable
         });
         return new Border
         {
