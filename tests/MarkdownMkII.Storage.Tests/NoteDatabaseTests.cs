@@ -85,6 +85,24 @@ public sealed class NoteDatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task ParsingALargeNoteDoesNotHoldTheArchiveDuringASave()
+    {
+        var db = Database;
+        var note = await db.CreateAsync("Large", "start");
+        var text = string.Concat(Enumerable.Range(0, 60000).Select(i => $"## Section {i}\n\nSee [[Note {i}]] and [link](note://n{i}) with **bold** text.\n\n"));
+
+        var save = db.SaveAsync(note.Summary.Id, text, note.Version);
+        var query = db.QueryAsync(new());
+        var first = await Task.WhenAny(save, query);
+
+        Assert.Same(query, first);
+        var saved = await save;
+        Assert.Equal(text, (await db.GetAsync(note.Summary.Id))!.Markdown);
+        Assert.Equal(saved.Version, (await db.GetAsync(note.Summary.Id))!.Version);
+        Assert.Contains(await db.BacklinksAsync("n59999", "x"), link => link.Id == note.Summary.Id);
+    }
+
+    [Fact]
     public async Task ResetErasesNotesProtectionAndAttachmentsAndLeavesAUsableArchive()
     {
         var db = Database;

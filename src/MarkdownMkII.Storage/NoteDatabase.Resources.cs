@@ -22,10 +22,18 @@ public sealed partial class NoteDatabase
         return target;
     }
 
-    private static void IndexLinks(SqliteConnection db, string id, string markdown)
+    private static void IndexLinks(SqliteConnection db, string id, string markdown) => IndexLinks(db, id, ExtractLinks(markdown));
+    private static void IndexLinks(SqliteConnection db, string id, IReadOnlyList<NoteLink> links)
     {
+        // Most saves leave the links as they are; rewriting them would only grow the WAL.
+        var stored = new List<NoteLink>();
+        using (var cmd = Command(db, "SELECT Target,Label,Line FROM NoteLinks WHERE NoteId=$id ORDER BY rowid", ("$id", id)))
+        using (var r = cmd.ExecuteReader())
+            while (r.Read()) stored.Add(new(r.GetString(0), r.GetString(1), r.GetInt32(2)));
+        if (stored.SequenceEqual(links))
+            return;
         Execute(db, "DELETE FROM NoteLinks WHERE NoteId=$id", ("$id", id));
-        foreach (var link in ExtractLinks(markdown))
+        foreach (var link in links)
             Execute(db, "INSERT INTO NoteLinks(NoteId,Target,Label,Line) VALUES($id,$target,$label,$line)", ("$id", id), ("$target", link.Target), ("$label", link.Label), ("$line", link.Line));
     }
 

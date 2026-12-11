@@ -241,53 +241,85 @@ public sealed partial class NoteDatabase : INoteRepository, INoteResources
         IndexLinks(db, id, markdown);
         return id;
     }
-    public Task<NoteDocument> SaveAsync(string id, string markdown, long expectedVersion, bool checkpoint = false, CancellationToken token = default)
-        => Write(db =>
-        {
-            var current = Get(db, id) ?? throw new KeyNotFoundException(id);
-            if (current.Version != expectedVersion)
-                throw new NoteConflictException();
-            if (current.Summary.IsProtected) markdown = CanonicalizeProtectedAttachments(db, id, markdown);
-            var result = current;
-            if (current.Markdown != markdown)
-            {
-                var now = Now();
-                var preview = current.Summary.Preview;
-                if (current.Summary.IsProtected)
-                {
-                    WithNoteKey(db, id, key => Execute(db, "UPDATE Notes SET Cipher=$cipher,Modified=$now,Version=Version+1 WHERE Id=$id",
-                        ("$cipher", NoteCipher.EncryptText(key, markdown, BodyContext(id, current.Version + 1))), ("$now", now), ("$id", id)));
-                    PutMetadata(db, id, ReadMetadata(db, id) with { Links = ExtractLinks(markdown).ToArray() });
-                }
-                else
-                {
-                    preview = Preview(markdown);
-                    Execute(db, "UPDATE Notes SET Markdown=$text,Preview=$preview,Modified=$now,Version=Version+1 WHERE Id=$id", ("$text", markdown), ("$preview", preview), ("$now", now), ("$id", id));
-                    IndexLinks(db, id, markdown);
-                }
-                result = current with
-                {
-                    Markdown = markdown,
-                    Version = current.Version + 1,
-                    Summary = current.Summary with { Preview = preview, Modified = DateTimeOffset.FromUnixTimeMilliseconds(now) }
-                };
-            }
+    public async Task<NoteDocument> SaveAsync(string id, string markdown, long expectedVersion, bool checkpoint = false, CancellationToken token = default)
+    {
+        // Parsing depends only on the text, so it runs before the archive lock is taken.
+        var (preview, links) = await Task.Run(() => (Preview(markdown), ExtractLinks(markdown)), token).ConfigureAwait(false);
+        return await Write(db => SavePublic(db, id, markdown, expectedVersion, checkpoint, preview, links) ?? SaveProtected(db, id, markdown, expectedVersion, checkpoint, links), token).ConfigureAwait(false);
+    }
 
-            Checkpoint(db, id, markdown, checkpoint);
-            return result;
-        }, token);
+    // Compares the text inside SQLite, so the stored body is not read back. Null for a protected note.
+    private NoteDocument? SavePublic(SqliteConnection db, string id, string markdown, long expectedVersion, bool checkpoint, string preview, IReadOnlyList<NoteLink> links)
+    {
+        NoteSummary summary;
+        long version, created;
+        bool unchanged;
+        using (var command = Command(db, $"SELECT {SummaryColumns},n.Version,n.Created,n.Markdown=$text,n.Cipher IS NOT NULL FROM Catalog n LEFT JOIN CatalogCategories c ON c.Id=n.CategoryId WHERE n.Id=$id", ("$id", id), ("$text", markdown)))
+        using (var r = command.ExecuteReader())
+        {
+            if (!r.Read())
+                throw new KeyNotFoundException(id);
+            summary = Summary(r);
+            if (summary.IsProtected)
+                return null;
+            // Same check as Get: ciphertext on an "unprotected" row means tampering.
+            if (r.GetBoolean(14))
+                throw new InvalidDataException("The note has encrypted content but is not marked as protected.");
+            (version, created, unchanged) = (r.GetInt64(11), r.GetInt64(12), r.GetBoolean(13));
+        }
+
+        if (version != expectedVersion)
+            throw new NoteConflictException();
+        if (!unchanged)
+        {
+            var now = Now();
+            Execute(db, "UPDATE Notes SET Markdown=$text,Preview=$preview,Modified=$now,Version=Version+1 WHERE Id=$id", ("$text", markdown), ("$preview", preview), ("$now", now), ("$id", id));
+            IndexLinks(db, id, links);
+            summary = summary with { Preview = preview, Modified = DateTimeOffset.FromUnixTimeMilliseconds(now) };
+            version++;
+        }
+
+        Checkpoint(db, id, markdown, checkpoint);
+        return new(summary with { Tags = Tags(db, id) }, markdown, version, DateTimeOffset.FromUnixTimeMilliseconds(created));
+    }
+
+    private NoteDocument SaveProtected(SqliteConnection db, string id, string markdown, long expectedVersion, bool checkpoint, IReadOnlyList<NoteLink> links)
+    {
+        var current = Get(db, id) ?? throw new KeyNotFoundException(id);
+        if (current.Version != expectedVersion)
+            throw new NoteConflictException();
+        var canonical = CanonicalizeProtectedAttachments(db, id, markdown);
+        var result = current;
+        if (current.Markdown != canonical)
+        {
+            var now = Now();
+            WithNoteKey(db, id, key => Execute(db, "UPDATE Notes SET Cipher=$cipher,Modified=$now,Version=Version+1 WHERE Id=$id",
+                ("$cipher", NoteCipher.EncryptText(key, canonical, BodyContext(id, current.Version + 1))), ("$now", now), ("$id", id)));
+            PutMetadata(db, id, ReadMetadata(db, id) with { Links = (canonical == markdown ? links : ExtractLinks(canonical)).ToArray() });
+            result = current with
+            {
+                Markdown = canonical,
+                Version = current.Version + 1,
+                Summary = current.Summary with { Modified = DateTimeOffset.FromUnixTimeMilliseconds(now) }
+            };
+        }
+
+        Checkpoint(db, id, canonical, checkpoint);
+        return result;
+    }
+
     private void Checkpoint(SqliteConnection db, string id, string markdown, bool force)
     {
         var protectedNote = Protected(db, id);
         // Recency follows the row id, not the wall clock, which can move back.
-        using (var command = Command(db, "SELECT Id,Markdown,Created,Cipher FROM Revisions WHERE NoteId=$id ORDER BY Id DESC LIMIT 1", ("$id", id)))
+        using (var command = Command(db, "SELECT Id,Created,Cipher,Markdown=$text FROM Revisions WHERE NoteId=$id ORDER BY Id DESC LIMIT 1", ("$id", id), ("$text", protectedNote ? "" : markdown)))
         using (var r = command.ExecuteReader())
         {
             if (r.Read())
             {
-                if (!force && Math.Abs(Now() - r.GetInt64(2)) < 60_000) return;
-                var previous = protectedNote ? WithNoteKey(db, id, key => NoteCipher.DecryptText(key, (byte[])r[3], Context(id, "revision:" + r.GetInt64(0)))) : r.GetString(1);
-                if (previous == markdown) return;
+                if (!force && Math.Abs(Now() - r.GetInt64(1)) < 60_000) return;
+                var unchanged = protectedNote ? WithNoteKey(db, id, key => NoteCipher.DecryptText(key, (byte[])r[2], Context(id, "revision:" + r.GetInt64(0)))) == markdown : r.GetBoolean(3);
+                if (unchanged) return;
             }
         }
         Execute(db, "INSERT INTO Revisions(NoteId,Markdown,Created) VALUES($id,$text,$now)", ("$id", id), ("$text", protectedNote ? "" : markdown), ("$now", Now()));
