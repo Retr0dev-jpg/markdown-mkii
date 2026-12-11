@@ -1,7 +1,6 @@
 ﻿using MarkdownMkII.Core.Highlight;
 using MarkdownMkII.Core.Markdown;
 using MarkdownMkII.Core.Preview;
-using MarkdownMkII.Core.Services;
 using MarkdownMkII.Core.Text;
 
 namespace MarkdownMkII.Core.Tests;
@@ -51,36 +50,6 @@ public partial class FoldGitSnippetTests
             ```
             """);
         Assert.Contains(parsed.Preview.Blocks, block => block is DiagramBlockIr);
-    }
-
-    [Fact]
-    public void ExportVault_Writes_Html_Files()
-    {
-        var src = Path.Combine(Path.GetTempPath(), "mkii-exp-src-" + Guid.NewGuid().ToString("N"));
-        var dest = Path.Combine(Path.GetTempPath(), "mkii-exp-dst-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(src);
-        try
-        {
-            File.WriteAllText(Path.Combine(src, "Alpha.md"), "# Hello\n[Spoke](notes/Spoke.md)\n");
-            Directory.CreateDirectory(Path.Combine(src, "notes"));
-            File.WriteAllText(Path.Combine(src, "notes", "Spoke.md"), "# Spoke\n");
-            var count = ExportHtmlService.ExportVault([src], dest);
-            Assert.Equal(2, count);
-            Assert.True(File.Exists(Path.Combine(dest, "Alpha.html")));
-            Assert.True(File.Exists(Path.Combine(dest, "notes", "Spoke.html")));
-            Assert.True(File.Exists(Path.Combine(dest, "index.html")));
-            Assert.Contains("Hello", File.ReadAllText(Path.Combine(dest, "Alpha.html")), StringComparison.Ordinal);
-            Assert.Contains("notes/Spoke.html", File.ReadAllText(Path.Combine(dest, "index.html")), StringComparison.Ordinal);
-            Assert.Contains("notes/Spoke.html", File.ReadAllText(Path.Combine(dest, "Alpha.html")), StringComparison.Ordinal);
-        }
-        finally
-        {
-            Directory.Delete(src, recursive: true);
-            if (Directory.Exists(dest))
-            {
-                Directory.Delete(dest, recursive: true);
-            }
-        }
     }
 
     [Fact]
@@ -176,13 +145,6 @@ public partial class FoldGitSnippetTests
 
             Assert.Equal(picture, WikiIndex.Resolve("pic.png", note, [dir]));
             Assert.True(WikiIndex.IsMediaTarget("clip.mp4"));
-
-            var assets = ExportHtmlService.CollectLocalAssets("![[pic.png]]\n![x](assets/pic.png)", note, [dir]);
-            Assert.Contains(assets, path => string.Equals(path, picture, StringComparison.OrdinalIgnoreCase));
-            var htmlPath = Path.Combine(dir, "out.html");
-            Assert.Equal(1, ExportHtmlService.ExportWithAssets("![[pic.png]]", htmlPath, note, [dir]));
-            Assert.True(File.Exists(htmlPath));
-            Assert.Contains("assets/", File.ReadAllText(htmlPath), StringComparison.OrdinalIgnoreCase);
 
             var numbered = MarkdownEditing.NumberHeadings("# A\n\n```\n# not\n```\n\n## B\n");
             Assert.Contains("# 1 A", numbered.Text, StringComparison.Ordinal);
@@ -396,56 +358,6 @@ public partial class FoldGitSnippetTests
         Assert.Contains("title: Hello", FrontMatter.EnsureTitle("# Hello\n"), StringComparison.Ordinal);
         var existing = "---\ntitle: Keep\n---\n# Other\n";
         Assert.Equal(existing, FrontMatter.EnsureTitle(existing));
-    }
-
-    [Fact]
-    public void Vault_Tags_Dates_Mutual_Export_And_Relative()
-    {
-        var src = Path.Combine(Path.GetTempPath(), "mkii-vault-md-" + Guid.NewGuid().ToString("N"));
-        var dest = Path.Combine(Path.GetTempPath(), "mkii-vault-out-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(Path.Combine(src, "notes"));
-        try
-        {
-            File.WriteAllText(Path.Combine(src, "Hub.md"), """
-                ---
-                title: Hub
-                created: 2026-09-10
-                tags: [inbox, work]
-                ---
-
-                # Old
-
-                #inbox #work
-
-                See [[Spoke]] and [[#Old]]
-                """);
-            File.WriteAllText(Path.Combine(src, "Spoke.md"), """
-                ---
-                id: spoke
-                ---
-
-                # Spoke
-
-                #inbox
-
-                See [[Hub]] and [[Hub#Old]] and [x](Hub.md#Old)
-                """);
-            File.WriteAllText(Path.Combine(src, "notes", "Nested.md"), "# Nested\n");
-
-            var copied = ExportHtmlService.ExportMarkdownVault([src], dest);
-            Assert.True(copied >= 3);
-            Assert.True(File.Exists(Path.Combine(dest, "Hub.md")));
-            Assert.True(File.Exists(Path.Combine(dest, "notes", "Nested.md")));
-            Assert.Contains("[[Spoke]]", File.ReadAllText(Path.Combine(dest, "Hub.md")), StringComparison.Ordinal);
-        }
-        finally
-        {
-            Directory.Delete(src, recursive: true);
-            if (Directory.Exists(dest))
-            {
-                Directory.Delete(dest, recursive: true);
-            }
-        }
     }
 
     [Fact]

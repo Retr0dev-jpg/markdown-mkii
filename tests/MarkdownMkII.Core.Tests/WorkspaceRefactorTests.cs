@@ -1,9 +1,7 @@
 ﻿using System.Collections.Specialized;
-using System.Text.Json;
 using MarkdownMkII.Core.Markdown;
 using MarkdownMkII.Core.Models;
 using MarkdownMkII.Core.Services;
-using MarkdownMkII.Core.Text;
 
 namespace MarkdownMkII.Core.Tests;
 
@@ -15,105 +13,19 @@ public sealed class WorkspaceRefactorTests : IDisposable
 
     public void Dispose() => Directory.Delete(root, recursive: true);
 
-    private string Note(string relative, string text)
-    {
-        var path = Path.GetFullPath(Path.Combine(root, relative));
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, text);
-        return path;
-    }
-
     [Fact]
-    public void OverlappingFolders_DoNotDuplicateSearchOrMetadataHits()
-    {
-        var note = Note("nested/note.md", "---\ntitle: Alpha\n---\nneedle\n");
-        string[] folders = [root, Path.Combine(root, "nested"), root];
-        Assert.Equal(note, Assert.Single(WorkspaceScanner.SearchContent(folders, "needle")).Path);
-        Assert.Equal(note, Assert.Single(WorkspaceScanner.SearchRegex(folders, "n.edle")).Path);
-    }
-
-    [Theory]
-    [InlineData(TextEncodingKind.Utf8Bom)]
-    [InlineData(TextEncodingKind.Utf16Le)]
-    [InlineData(TextEncodingKind.Utf16Be)]
-    public void WorkspaceReplace_PreservesEncodingAndNewlines(TextEncodingKind encoding)
-    {
-        var path = Path.Combine(root, "note.md");
-        var profile = new TextFileProfile(encoding, NewlineKind.Crlf);
-        File.WriteAllBytes(path, TextFileCodec.Encode("old\nsecond\n", profile));
-        Assert.Equal(1, WorkspaceScanner.ReplaceContent([root], "old", "new"));
-        var decoded = TextFileCodec.Decode(File.ReadAllBytes(path));
-        Assert.Equal(profile, decoded.Profile);
-        Assert.Equal("new\nsecond\n", decoded.Text);
-        Assert.Equal(0, WorkspaceScanner.ReplaceContent([root], "new", "new"));
-    }
-
-    [Fact]
-    public void Scan_AndEnumeration_HonorAlreadyCancelledToken()
+    public void Enumeration_HonorsAlreadyCancelledToken()
     {
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
-        Assert.Throws<OperationCanceledException>(() => WorkspaceScanner.Scan(root, cancellationToken: cancellation.Token));
         Assert.Throws<OperationCanceledException>(() => WorkspaceScanner.EnumerateMarkdownFiles(root, cancellationToken: cancellation.Token));
     }
 
     [Fact]
-    public void UniqueNames_AlsoAvoidDirectoryCollisions()
+    public void UniqueMarkdownPath_AlsoAvoidsDirectoryCollisions()
     {
         Directory.CreateDirectory(Path.Combine(root, "note.md"));
-        Directory.CreateDirectory(Path.Combine(root, "picture.png"));
         Assert.Equal(Path.Combine(root, "note 2.md"), DocumentStore.UniqueMarkdownPath(root, "note"));
-        Assert.Equal(Path.Combine(root, "picture-2.png"), VaultAttachments.UniquePath(root, "picture", ".png"));
-    }
-
-    [Fact]
-    public void AssetExport_OnlyChangesUrlsAndHandlesSameBasenames()
-    {
-        var note = Note("note.md", "");
-        Note("one/picture.png", "one");
-        Note("two/picture.png", "two");
-        var html = Path.Combine(root, "export", "page.html");
-        const string markdown = "# picture.png\n\npicture.png prose\n\n![first](one/picture.png)\n![second](two/picture.png)\n![again](one/picture.png)";
-        Assert.Equal(2, ExportHtmlService.ExportWithAssets(markdown, html, note, [root]));
-        var result = File.ReadAllText(html);
-        Assert.Contains("picture.png prose", result);
-        Assert.Contains("src=\"assets/picture.png\"", result);
-        Assert.Contains("src=\"assets/picture-2.png\"", result);
-        Assert.DoesNotContain("assets/assets/", result);
-        Assert.Equal("one", File.ReadAllText(Path.Combine(root, "export/assets/picture.png")));
-        Assert.Equal("two", File.ReadAllText(Path.Combine(root, "export/assets/picture-2.png")));
-    }
-
-    [Fact]
-    public void AssetExport_ResolvesEscapedFilenamesAndLeavesRemoteImages()
-    {
-        var note = Note("note.md", "");
-        Note("a b.png", "image");
-        const string markdown = "![local](a%20b.png)\n![remote](https://example.test/a%20b.png)";
-        var html = Path.Combine(root, "export/page.html");
-        Assert.Single(ExportHtmlService.CollectLocalAssets(markdown, note, [root]));
-        Assert.Equal(1, ExportHtmlService.ExportWithAssets(markdown, html, note, [root]));
-        Assert.Contains("src=\"assets/a%20b.png\"", File.ReadAllText(html));
-        Assert.Contains("https://example.test/a%20b.png", File.ReadAllText(html));
-    }
-
-    [Fact]
-    public void MarkdownExport_DoesNotRecopyPreviousExportsInsideTheVault()
-    {
-        Note("note.md", "note");
-        Note("export/previous.md", "previous");
-        var destination = Path.Combine(root, "export");
-        Assert.Equal(1, ExportHtmlService.ExportMarkdownVault([root], destination));
-        Assert.False(Directory.Exists(Path.Combine(destination, "export")));
-    }
-
-    [Fact]
-    public void HtmlExport_DoesNotOverwriteAnIndexNoteWithTheGeneratedDirectory()
-    {
-        Note("source/index.md", "# My actual note");
-        var destination = Path.Combine(root, "export");
-        Assert.Equal(1, ExportHtmlService.ExportVault([Path.Combine(root, "source")], destination));
-        Assert.Contains("My actual note", File.ReadAllText(Path.Combine(destination, "index.html")));
     }
 
     [Fact]

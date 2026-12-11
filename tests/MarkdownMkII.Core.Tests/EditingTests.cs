@@ -1,5 +1,4 @@
-﻿using MarkdownMkII.Core.Markdown;
-using MarkdownMkII.Core.Text;
+﻿using MarkdownMkII.Core.Text;
 
 namespace MarkdownMkII.Core.Tests;
 

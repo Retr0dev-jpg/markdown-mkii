@@ -16,6 +16,18 @@ public class TextFileCodecTests
         Assert.Equal(NewlineKind.Crlf, profile.Newline);
     }
 
+    [Theory]
+    [InlineData(TextEncodingKind.Utf8Bom)]
+    [InlineData(TextEncodingKind.Utf16Le)]
+    [InlineData(TextEncodingKind.Utf16Be)]
+    public void Roundtrips_Encoding_With_Crlf_Newlines(TextEncodingKind encoding)
+    {
+        var profile = new TextFileProfile(encoding, NewlineKind.Crlf);
+        var decoded = TextFileCodec.Decode(TextFileCodec.Encode("old\nsecond\n", profile));
+        Assert.Equal(profile, decoded.Profile);
+        Assert.Equal("old\nsecond\n", decoded.Text);
+    }
+
     [Fact]
     public void Detects_Utf16Le_Bom()
     {

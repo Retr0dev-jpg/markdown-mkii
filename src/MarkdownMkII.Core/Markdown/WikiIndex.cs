@@ -3,10 +3,10 @@ using MarkdownMkII.Core.Text;
 
 namespace MarkdownMkII.Core.Markdown;
 
-public sealed record WikiBacklink(string Path, string Name, int Line, string Preview);
-
 public static class WikiIndex
 {
+    private const string AttachmentFolderName = "assets";
+
     public static string StemFromPath(string path)
         => Path.GetFileNameWithoutExtension(path ?? string.Empty);
 
@@ -148,7 +148,7 @@ public static class WikiIndex
                 if (!string.IsNullOrEmpty(root))
                 {
                     candidates.Add(Path.Combine(root, target.Replace('/', Path.DirectorySeparatorChar)));
-                    candidates.Add(Path.Combine(root, VaultAttachments.FolderName, name));
+                    candidates.Add(Path.Combine(root, AttachmentFolderName, name));
                 }
             }
             catch (Exception)
@@ -164,7 +164,7 @@ public static class WikiIndex
             }
 
             candidates.Add(Path.Combine(folder, target.Replace('/', Path.DirectorySeparatorChar)));
-            candidates.Add(Path.Combine(folder, VaultAttachments.FolderName, name));
+            candidates.Add(Path.Combine(folder, AttachmentFolderName, name));
         }
 
         foreach (var candidate in candidates)
