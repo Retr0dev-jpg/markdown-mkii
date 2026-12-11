@@ -77,7 +77,7 @@ public sealed class MarkdownTransfer(NoteDatabase database)
             }
         }
 
-        var paths = notes.ToDictionary(n => Path.GetFullPath(n.Path), n => n.Id, StringComparer.OrdinalIgnoreCase);
+        var imported = new ImportedNotes(notes.Select(n => (n.Path, n.Id)));
         foreach (var(path, noteId, root)in notes)
         {
             token.ThrowIfCancellationRequested();
@@ -95,7 +95,7 @@ public sealed class MarkdownTransfer(NoteDatabase database)
                 var fragment = parts.Length > 1 ? "#" + parts[1] : "";
                 var full = ResolvePath(Path.GetDirectoryName(path)!, parts[0]);
                 string? target = null;
-                if (full is not null && !link.Image && paths.TryGetValue(link.Wiki && !DocumentStore.IsMarkdown(full) ? full + ".md" : full, out var targetId))
+                if (!link.Image && imported.Find(full, link.Wiki ? ResolvePath(root, parts[0]) : null, link.Wiki ? parts[0] : null) is { } targetId)
                     target = "note://" + targetId + fragment;
                 else if (link.Wiki && !link.Image)
                 {
@@ -134,6 +134,49 @@ public sealed class MarkdownTransfer(NoteDatabase database)
         }
 
         return new(notes.Select(n => n.Id).ToArray(), warnings.Distinct().ToArray());
+    }
+
+    /// <summary>
+    /// Notes of one import, found like Obsidian finds them: by path from the linking file, then from the
+    /// import folder, then by a file name that is unique among the imported files (any Markdown extension).
+    /// </summary>
+    private sealed class ImportedNotes
+    {
+        private readonly Dictionary<string, string> paths = new(StringComparer.OrdinalIgnoreCase);
+        // A null value marks a key shared by different notes.
+        private readonly Dictionary<string, string?> stems = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string?> names = new(StringComparer.OrdinalIgnoreCase);
+
+        public ImportedNotes(IEnumerable<(string Path, string Id)> notes)
+        {
+            foreach (var (path, id) in notes)
+            {
+                var full = Path.GetFullPath(path);
+                paths[full] = id;
+                Add(stems, Path.ChangeExtension(full, null), id);
+                Add(names, Path.GetFileNameWithoutExtension(full), id);
+            }
+        }
+
+        private static void Add(Dictionary<string, string?> map, string key, string id)
+            => map[key] = map.TryGetValue(key, out var existing) && existing != id ? null : id;
+
+        /// <param name="fromRoot">The wiki target resolved from the import folder; null for ordinary links.</param>
+        /// <param name="wikiTarget">The raw wiki target; null for ordinary links, which need an exact path.</param>
+        public string? Find(string? full, string? fromRoot, string? wikiTarget)
+        {
+            if (full is not null && paths.TryGetValue(full, out var exact))
+                return exact;
+            if (wikiTarget is null)
+                return null;
+            foreach (var candidate in new[] { full, fromRoot })
+                if (candidate is not null && stems.TryGetValue(candidate, out var id) && id is not null)
+                    return id;
+            var name = Path.GetFileName(wikiTarget.Replace('\\', '/').TrimEnd('/'));
+            if (DocumentStore.IsMarkdown(name))
+                name = Path.GetFileNameWithoutExtension(name);
+            return names.TryGetValue(name, out var unique) ? unique : null;
+        }
     }
 
     private static bool IsExternal(string url) => !LocalPaths.IsNetworkPath(url) && !Path.IsPathRooted(url)

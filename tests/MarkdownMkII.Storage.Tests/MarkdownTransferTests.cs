@@ -69,6 +69,31 @@ public sealed class MarkdownTransferTests : IDisposable
     }
 
     [Fact]
+    public async Task WikiLinksResolveByFileNameAnywhereInTheImportedFolder()
+    {
+        var vault = Path.Combine(root, "vault");
+        Directory.CreateDirectory(Path.Combine(vault, "daily"));
+        Directory.CreateDirectory(Path.Combine(vault, "projects"));
+        Directory.CreateDirectory(Path.Combine(vault, "archive"));
+        await File.WriteAllTextAsync(Path.Combine(vault, "projects", "Project X.md"), "## Overview\n");
+        await File.WriteAllTextAsync(Path.Combine(vault, "projects", "Plan.markdown"), "# Something else\n");
+        await File.WriteAllTextAsync(Path.Combine(vault, "projects", "Notes.md"), "# First notes\n");
+        await File.WriteAllTextAsync(Path.Combine(vault, "archive", "Notes.md"), "# Second notes\n");
+        await File.WriteAllTextAsync(Path.Combine(vault, "daily", "2024-05-01.md"), "[[Project X]] [[projects/Plan]] [[plan|the plan]] [[Notes]]\n");
+        var db = new NoteDatabase(Path.Combine(root, "notes.db"));
+
+        var result = await new MarkdownTransfer(db).ImportAsync(await MarkdownTransfer.InspectAsync([vault]));
+
+        var project = Assert.Single(await db.ResolveAsync("Overview")).Id;
+        var plan = Assert.Single(await db.ResolveAsync("Something else")).Id;
+        var daily = (await db.GetAsync(Assert.Single(await db.ResolveAsync("2024-05-01")).Id))!;
+        Assert.Equal(["note://" + project, "note://" + plan, "note://" + plan], NoteDatabase.ExtractLinks(daily.Markdown).Select(l => l.Target).Take(3));
+        Assert.Contains("[[Notes]]", daily.Markdown);
+        Assert.Contains("2024-05-01.md: Notes", result.Warnings);
+        Assert.DoesNotContain(result.Warnings, w => w.Contains("Project X") || w.Contains("Plan", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void ReferencesExcludeCodeAndNormalizeWikiWithoutDuplicates()
     {
         var references = NoteDatabase.ExtractLinks("[[Target#Heading|label]] `[[fake]]`\n\n```md\n[[fake]]\n```\n");
