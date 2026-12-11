@@ -283,6 +283,8 @@ public sealed partial class EditorPage : Page, IEditorHost
             window.SetImmersive(value);
         }
 
+        // Matches the workspace's corners (32, square in full screen), so its background never shows behind the minimap.
+        MinimapPanel.CornerRadius = value ? new CornerRadius(0) : new CornerRadius(0, 30, 30, 0);
         chromeHideTimer.Stop();
         SetEditorChromeVisible(true);
         if (value)
