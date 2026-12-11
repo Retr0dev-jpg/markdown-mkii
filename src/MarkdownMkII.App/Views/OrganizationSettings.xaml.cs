@@ -7,6 +7,8 @@ using Microsoft.UI.Xaml.Controls;
 namespace MarkdownMkII.Views;
 public sealed partial class OrganizationSettings : UserControl
 {
+    private const string Stage = "Organization";
+    private int generation;
     private bool Categories => KindBox.SelectedIndex == 0;
 
     public OrganizationSettings()
@@ -15,32 +17,62 @@ public sealed partial class OrganizationSettings : UserControl
         KindBox.Items.Add(Strings.T("ArchiveCategories"));
         KindBox.Items.Add(Strings.T("ArchiveTags"));
         KindBox.SelectedIndex = 0;
-        Loaded += async (_, _) => { NoteSecurity.Clearing += OnSecurityClearing; NoteSecurity.Changed += OnSecurityChanged; await RefreshAsync(); };
-        Unloaded += (_, _) => { NoteSecurity.Clearing -= OnSecurityClearing; NoteSecurity.Changed -= OnSecurityChanged; };
+        Loaded += OnLoaded;
+        Unloaded += OnUnloaded;
     }
 
-    private void OnSecurityClearing(object? sender, EventArgs e) { LabelsList.ItemsSource = null; NameBox.Text = ""; }
-    private async void OnSecurityChanged(object? sender, EventArgs e) => await RefreshAsync();
+    private async void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        NoteSecurity.Clearing += OnSecurityClearing;
+        NoteSecurity.Changed += OnSecurityChanged;
+        NoteArchive.Changed += OnArchiveChanged;
+        await SafeTask.RunAsync(Stage, RefreshAsync);
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
+    {
+        generation++;
+        NoteSecurity.Clearing -= OnSecurityClearing;
+        NoteSecurity.Changed -= OnSecurityChanged;
+        NoteArchive.Changed -= OnArchiveChanged;
+    }
+
+    private void OnSecurityClearing(object? sender, EventArgs e) { generation++; LabelsList.ItemsSource = null; NameBox.Text = ""; }
+    private async void OnSecurityChanged(object? sender, EventArgs e) => await SafeTask.RunAsync(Stage, RefreshAsync);
+
+    // Labels also change from the note menu while this page is open.
+    private void OnArchiveChanged(object? sender, ArchiveChangedEventArgs e)
+    {
+        if (e.LabelsChanged) DispatcherQueue.TryEnqueue(() => _ = SafeTask.RunAsync(Stage, RefreshAsync));
+    }
+
     private async Task RefreshAsync()
     {
+        if (LabelsList is null)
+            return;
+        var version = ++generation;
         var session = NoteArchive.Database.SessionVersion;
         var labels = await NoteArchive.Database.LabelsAsync(Categories);
-        if (LabelsList is not null && session == NoteArchive.Database.SessionVersion && !NoteSecurity.Blocking) LabelsList.ItemsSource = labels;
+        // A later refresh, for example after switching kind, wins over a slower earlier one.
+        if (version == generation && session == NoteArchive.Database.SessionVersion && !NoteSecurity.Blocking) LabelsList.ItemsSource = labels;
     }
 
-    private async void OnKindChanged(object sender, SelectionChangedEventArgs e) => await RefreshAsync();
-    private async Task ChangeAsync(Func<Task> change, string? labelId = null)
+    private async void OnKindChanged(object sender, SelectionChangedEventArgs e) => await SafeTask.RunAsync(Stage, RefreshAsync);
+    private async Task ChangeAsync(bool categories, Func<Task> change, string? labelId = null)
     {
         try
         {
-            var ids = labelId is null ? Array.Empty<string>() : await NoteArchive.Database.LabelNoteIdsAsync(Categories, labelId);
+            var ids = labelId is null ? Array.Empty<string>() : await NoteArchive.Database.LabelNoteIdsAsync(categories, labelId);
             await change();
             NoteArchive.NotifyChanged(ArchiveChangeKind.Organization, ids);
             await RefreshAsync();
         }
+        catch (OperationCanceledException)
+        {
+        }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Archive", "Label change failed", ex);
+            DiagnosticsService.LogError(Stage, "Label change failed", ex);
             await ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"),
                 ErrorMessages.IsNameConflict(ex) ? Strings.T("OrganizationNameConflict") : ErrorMessages.Text(ex));
         }
@@ -48,30 +80,36 @@ public sealed partial class OrganizationSettings : UserControl
 
     private async void OnAdd(object sender, RoutedEventArgs e)
     {
+        var categories = Categories;
+        var name = NameBox.Text;
         // A tag name is stored without its leading '#'.
-        if (string.IsNullOrWhiteSpace(Categories ? NameBox.Text : NameBox.Text.Trim().TrimStart('#')))
+        if (string.IsNullOrWhiteSpace(categories ? name : name.Trim().TrimStart('#')))
             return;
-        await ChangeAsync(async () =>
+        await ArchiveDialogs.RunAsync(() => ChangeAsync(categories, async () =>
         {
-            if (Categories)
-                await NoteArchive.Database.AddCategoryAsync(NameBox.Text);
+            if (categories)
+                await NoteArchive.Database.AddCategoryAsync(name);
             else
-                await NoteArchive.Database.AddTagAsync(NameBox.Text);
+                await NoteArchive.Database.AddTagAsync(name);
             NameBox.Text = "";
-        });
+        }));
     }
 
     private async void OnRename(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { Tag: string id })
             return;
-        if ((await NoteArchive.Database.ProtectionSettingsAsync()).Configured && !await NoteSecurity.EnsureUnlockedAsync()) return;
-        var label = (await NoteArchive.Database.LabelsAsync(Categories)).FirstOrDefault(l => l.Id == id);
-        if (label is null)
-            return;
-        var name = await ArchiveDialogs.PromptAsync(Strings.T("RenameTitle"), label.Name);
-        if (!string.IsNullOrWhiteSpace(name))
-            await ChangeAsync(() => NoteArchive.Database.RenameLabelAsync(Categories, id, name), id);
+        var categories = Categories;
+        await ArchiveDialogs.RunAsync(async () =>
+        {
+            if ((await NoteArchive.Database.ProtectionSettingsAsync()).Configured && !await NoteSecurity.EnsureUnlockedAsync()) return;
+            var label = (await NoteArchive.Database.LabelsAsync(categories)).FirstOrDefault(l => l.Id == id);
+            if (label is null)
+                return;
+            var name = await ArchiveDialogs.PromptAsync(Strings.T("RenameTitle"), label.Name);
+            if (!string.IsNullOrWhiteSpace(name))
+                await ChangeAsync(categories, () => NoteArchive.Database.RenameLabelAsync(categories, id, name), id);
+        });
     }
 
     private async void OnDelete(object sender, RoutedEventArgs e)
@@ -79,11 +117,14 @@ public sealed partial class OrganizationSettings : UserControl
         if (sender is not FrameworkElement { Tag: string id })
             return;
         var categories = Categories;
-        if ((await NoteArchive.Database.ProtectionSettingsAsync()).Configured && !await NoteSecurity.EnsureUnlockedAsync()) return;
-        var label = (await NoteArchive.Database.LabelsAsync(categories)).FirstOrDefault(l => l.Id == id);
-        if (label is null || !await ArchiveDialogs.ConfirmAsync(Strings.T("OrganizationDeleteTitle"),
-                Strings.Format(Strings.DefaultMap, "OrganizationDeleteConfirm", label.Name, label.Count), Strings.T("OrganizationDeleteTitle")))
-            return;
-        await ChangeAsync(() => NoteArchive.Database.DeleteLabelAsync(categories, id), id);
+        await ArchiveDialogs.RunAsync(async () =>
+        {
+            if ((await NoteArchive.Database.ProtectionSettingsAsync()).Configured && !await NoteSecurity.EnsureUnlockedAsync()) return;
+            var label = (await NoteArchive.Database.LabelsAsync(categories)).FirstOrDefault(l => l.Id == id);
+            if (label is null || !await ArchiveDialogs.ConfirmAsync(Strings.T("OrganizationDeleteTitle"),
+                    Strings.Format(Strings.DefaultMap, "OrganizationDeleteConfirm", label.Name, label.Count), Strings.T("OrganizationDeleteTitle")))
+                return;
+            await ChangeAsync(categories, () => NoteArchive.Database.DeleteLabelAsync(categories, id), id);
+        });
     }
 }
