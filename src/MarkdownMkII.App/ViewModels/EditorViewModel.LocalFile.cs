@@ -8,7 +8,7 @@ namespace MarkdownMkII.ViewModels;
 public partial class EditorViewModel
 {
     private readonly DocumentStore localFiles = new();
-    private string? localOverwritePath;
+    private LocalOverwriteConsent? localOverwrite;
     private bool localConflictOpen;
     private bool localConflictDismissed;
 
@@ -42,7 +42,7 @@ public partial class EditorViewModel
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            DiagnosticsService.LogError("LocalFile", "Apertura file locale non riuscita", ex);
+            DiagnosticsService.LogError("LocalFile", "Opening the local file failed", ex);
             failure = ex.Message;
         }
         finally
@@ -58,11 +58,12 @@ public partial class EditorViewModel
     {
         var tab = pending.Tab;
         var path = tab.FilePath!;
-        var overwrite = string.Equals(localOverwritePath, path, StringComparison.OrdinalIgnoreCase);
+        // A failed overwrite is retried only while the disk still holds the version the user chose to replace.
+        var overwrite = localOverwrite?.Allows(path, File.GetLastWriteTimeUtc(path)) == true;
         if (!overwrite && DocumentStore.IsNewerOnDisk(path, tab.FileWriteTimeUtc))
             throw new LocalFileConflictException();
         await localFiles.SaveAsync(path, pending.Snapshot.Text, tab.FileProfile);
-        localOverwritePath = null;
+        localOverwrite = null;
         tab.CompleteLocalSave(pending.Snapshot, File.GetLastWriteTimeUtc(path));
     }
 
@@ -79,7 +80,7 @@ public partial class EditorViewModel
             {
                 case LocalFileChoice.Overwrite:
                     localConflictDismissed = false;
-                    localOverwritePath = path;
+                    localOverwrite = new(path, File.GetLastWriteTimeUtc(path));
                     return true;
                 case LocalFileChoice.Reload:
                     var file = await localFiles.LoadAsync(path);
@@ -96,7 +97,7 @@ public partial class EditorViewModel
         // COMException: another ContentDialog is already open.
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Runtime.InteropServices.COMException)
         {
-            DiagnosticsService.LogError("LocalFile", "Conflitto sul file locale non risolto", ex);
+            DiagnosticsService.LogError("LocalFile", "The local file conflict was not resolved", ex);
             return false;
         }
         finally

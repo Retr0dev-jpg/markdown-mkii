@@ -105,3 +105,10 @@ internal sealed class SaveRetryPolicy
         lastFailure = null;
     }
 }
+
+/// <summary>The choice to overwrite a file changed on disk: valid only while the disk still holds the version the user saw.</summary>
+internal sealed record LocalOverwriteConsent(string Path, DateTime DiskWriteTimeUtc)
+{
+    public bool Allows(string path, DateTime diskWriteTimeUtc)
+        => string.Equals(Path, path, StringComparison.OrdinalIgnoreCase) && DiskWriteTimeUtc == diskWriteTimeUtc;
+}
