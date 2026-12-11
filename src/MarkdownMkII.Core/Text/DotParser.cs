@@ -179,6 +179,9 @@ public static class DotParser
 
     private sealed class Reader(List<Token> tokens)
     {
+        // Each nested subgraph recurses; without a cap a crafted fence overflows the stack, which cannot be caught.
+        private const int MaxSubgraphDepth = 32;
+
         private readonly List<List<string>> subgraphs = [];
         private int position;
 
@@ -311,6 +314,11 @@ public static class DotParser
             ids = [];
             if (IsKeyword("subgraph") || Is("{"))
             {
+                if (subgraphs.Count >= MaxSubgraphDepth)
+                {
+                    return false;
+                }
+
                 if (IsKeyword("subgraph"))
                 {
                     position++;

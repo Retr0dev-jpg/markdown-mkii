@@ -95,6 +95,24 @@ public class DotParserTests
         Assert.False(DotParser.TryParse(source, out _));
     }
 
+    private static string Nested(int depth) => "digraph {" + new string('{', depth) + " A -> B " + new string('}', depth) + "}";
+
+    [Fact]
+    public void Subgraphs_Nest_Up_To_32_Levels()
+    {
+        Assert.Equal("A>B", Edges(Parse(Nested(32))));
+        Assert.False(DotParser.TryParse(Nested(33), out _));
+    }
+
+    [Fact]
+    public void Deep_Subgraph_Nesting_Stays_Code_Without_Exhausting_The_Stack()
+    {
+        var source = Nested(20_000);
+        Assert.True(source.Length < MermaidEngine.MaxSourceLength);
+        Assert.False(DotParser.TryParse(source, out _));
+        Assert.False(PlantUmlParser.TryParse("@startdot\n" + source + "\n@enddot", out _));
+    }
+
     [Fact]
     public void Graphs_Too_Large_For_MkMermaid_Stay_Code()
     {
