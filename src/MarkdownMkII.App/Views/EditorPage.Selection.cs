@@ -81,6 +81,7 @@ public sealed partial class EditorPage
             ShowStatistics(tab, stats, selected.Length > 0);
         }
         catch (OperationCanceledException) { }
+        catch (Exception ex) { DiagnosticsService.LogError("Editor", "Selection statistics failed", ex); }
     }
 
     private void ClearSelectionWork()

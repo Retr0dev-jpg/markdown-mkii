@@ -134,10 +134,10 @@ public sealed partial class EditorPage
 
         yield return ActionItem("EditorMenuCut", () => CopySelection(cut: true), context.HasSelection, "Ctrl+X", Symbol.Cut);
         yield return ActionItem("EditorMenuCopy", () => CopySelection(cut: false), context.HasSelection, "Ctrl+C", Symbol.Copy);
-        yield return ActionItem("EditorMenuPaste", async () =>
+        yield return ActionItem("EditorMenuPaste", () => _ = SafeTask.RunAsync("Editor", async () =>
         {
             if (ReferenceEquals(tab, ViewModel.CurrentNote)) await PasteIntoEditorAsync(tab, Clipboard.GetContent());
-        }, CanPasteIntoEditor(), "Ctrl+V", Symbol.Paste);
+        }), CanPasteIntoEditor(), "Ctrl+V", Symbol.Paste);
         yield return ActionItem("EditorMenuSelectAll", () => { SetSelection(0, tab.Text.Length); FocusEditor(); }, tab.Text.Length > 0, "Ctrl+A");
         yield return new MenuFlyoutSeparator();
         yield return CommandItem("undo", Symbol.Undo);
@@ -218,8 +218,8 @@ public sealed partial class EditorPage
         CommandItem("new", Symbol.Add), CommandItem("open", Symbol.OpenFile), CommandItem("quickOpen", Symbol.Find),
         new MenuFlyoutSeparator(),
         CommandItem("rename"), CommandItem("duplicateNote"), FavoriteItem(),
-        ActionItem("ArchiveCategory", async () => { if (ViewModel.CurrentNote?.NoteId is { } id) await ArchiveDialogs.CategoryAsync(id); }, ViewModel.CurrentNote?.NoteId is not null),
-        ActionItem("ArchiveTags", async () => { if (ViewModel.CurrentNote?.NoteId is { } id) await ArchiveDialogs.TagsAsync(id); }, ViewModel.CurrentNote?.NoteId is not null),
+        ActionItem("ArchiveCategory", () => _ = ArchiveDialogs.RunAsync(async () => { if (ViewModel.CurrentNote?.NoteId is { } id) await ArchiveDialogs.CategoryAsync(id); }), ViewModel.CurrentNote?.NoteId is not null),
+        ActionItem("ArchiveTags", () => _ = ArchiveDialogs.RunAsync(async () => { if (ViewModel.CurrentNote?.NoteId is { } id) await ArchiveDialogs.TagsAsync(id); }), ViewModel.CurrentNote?.NoteId is not null),
         new MenuFlyoutSeparator(),
         CommandsGroup("EditorMenuExportShare", "exportMd", "export", "print", "share", "copyMd", "copyHtml"),
         CommandItem(ViewModel.CurrentNote?.Metadata?.IsProtected == true ? "unprotectNote" : "protectNote"),

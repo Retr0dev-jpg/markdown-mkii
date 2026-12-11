@@ -361,7 +361,8 @@ public sealed partial class EditorPage : Page, IEditorHost
 
     public void ShowReplace() { ShowFind(); ReplaceBox.Focus(FocusState.Programmatic); }
     public void RefreshPreviewNow() => RefreshPreview(force: true);
-    public void ToggleInspector() => OnToggleInspector(this, new RoutedEventArgs());
+    public void ToggleInspector()
+        => _ = SafeTask.RunAsync("Editor", () => SettingsService.Instance.UpdateAsync(SettingsArea.Editor, s => s.Editor.ShowOutline = !s.Editor.ShowOutline));
 
     public void ShowFind()
     {
@@ -392,8 +393,6 @@ public sealed partial class EditorPage : Page, IEditorHost
 
     private async void OnOpenLibrary(object sender, RoutedEventArgs e) => await ViewModel.CloseEditorAsync();
 
-    private async void OnToggleInspector(object sender, RoutedEventArgs e)
-        => await SettingsService.Instance.UpdateAsync(SettingsArea.Editor, s => s.Editor.ShowOutline = !s.Editor.ShowOutline);
 
 
 }

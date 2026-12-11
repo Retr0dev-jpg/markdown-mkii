@@ -19,9 +19,9 @@ public sealed partial class EditorPage
     private long printSession;
     public async void Share()
     {
-        if (ViewModel.CurrentNote?.NoteId is not { } id || !await NoteSecurity.AuthorizeExportAsync([id])) return;
         try
         {
+            if (ViewModel.CurrentNote?.NoteId is not { } id || !await NoteSecurity.AuthorizeExportAsync([id])) return;
             if (App.MainWindow is null || ViewModel.CurrentNote is null)
             {
                 return;
@@ -73,9 +73,9 @@ public sealed partial class EditorPage
 
     public async void Print()
     {
-        if (ViewModel.CurrentNote?.NoteId is not { } id || !await NoteSecurity.AuthorizeExportAsync([id])) return;
         try
         {
+            if (ViewModel.CurrentNote?.NoteId is not { } id || !await NoteSecurity.AuthorizeExportAsync([id])) return;
             if (App.MainWindow is null || ViewModel.CurrentNote?.Preview is null)
             {
                 return;

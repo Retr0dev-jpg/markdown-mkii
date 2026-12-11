@@ -78,7 +78,7 @@ public sealed partial class EditorPage
             return;
         }
 
-        await ViewModel.OpenTargetAsync(row.Path);
+        await SafeTask.RunAsync("Editor", () => ViewModel.OpenTargetAsync(row.Path));
     }
 
     private void BindOutline()
