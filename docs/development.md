@@ -153,7 +153,7 @@ Without the variable the submission steps are skipped. A failed submission, for 
 `scripts/generate-icons.ps1` draws the icon in code (the Markdown mark on a rounded light-to-medium blue square) and writes everything into `src/MarkdownMkII.App/Assets`:
 
 - `AppIcon.ico`, with sizes from 16 to 256 pixels: the executable icon (`ApplicationIcon`), the window icon of the unpackaged build, and the setup icon (`vpk pack --icon`).
-- The MSIX images (`Square44x44Logo`, `Square150x150Logo`, `Wide310x150Logo`, `StoreLogo`, `SplashScreen`, `LockScreenLogo`) at every scale, plus the `targetsize` variants used by the taskbar, Start, and Explorer.
+- The MSIX images (`Square44x44Logo`, `Square150x150Logo`, `Wide310x150Logo`, `StoreLogo`, `SplashScreen`) at every scale, plus the `targetsize` variants used by the taskbar, Start, and Explorer.
 
 To change the icon, edit the colors or the shapes in the script and run it again (`powershell -File scripts/generate-icons.ps1`); it replaces all images in the folder. Do not edit the generated images by hand.
 

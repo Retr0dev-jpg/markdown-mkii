@@ -155,8 +155,7 @@ jobs:
           foreach ($required in "MarkdownMkII-$version-Setup.exe", "MarkdownMkII-$version-full.nupkg", "releases.win.json") {
             if (-not (Test-Path -LiteralPath (Join-Path $releases $required))) { throw "Missing artifact $required" }
           }
-          # The unversioned release used before versioning, and a previous attempt of this same run.
-          gh release delete latest --yes --cleanup-tag 2>$null
+          # A previous attempt of this same run.
           gh release delete $tag --yes --cleanup-tag 2>$null
           $global:LASTEXITCODE = 0
           gh release create $tag @files `
