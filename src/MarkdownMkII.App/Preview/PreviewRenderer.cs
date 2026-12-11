@@ -694,14 +694,14 @@ public sealed class PreviewRenderer
 
                 yield break;
             case SuperscriptInline sup:
-                foreach (var child in WrapSpan(sup.Children, span => span.FontSize = 12, editor, inLink))
+                foreach (var child in WrapSpan(sup.Children, span => Script(span, FontVariants.Superscript), editor, inLink))
                 {
                     yield return child;
                 }
 
                 yield break;
             case SubscriptInline sub:
-                foreach (var child in WrapSpan(sub.Children, span => span.FontSize = 12, editor, inLink))
+                foreach (var child in WrapSpan(sub.Children, span => Script(span, FontVariants.Subscript), editor, inLink))
                 {
                     yield return child;
                 }
@@ -720,6 +720,16 @@ public sealed class PreviewRenderer
             default:
                 yield break;
         }
+    }
+
+    /// <summary>
+    /// Raises or lowers text with the font's OpenType variants; RichTextBlock has no baseline shift. The smaller size
+    /// keeps letters the font has no variant glyph for distinct from the text around them.
+    /// </summary>
+    private void Script(Span span, FontVariants variant)
+    {
+        Typography.SetVariants(span, variant);
+        span.FontSize = inlineFontSize * 0.85;
     }
 
     private Microsoft.UI.Xaml.Documents.Inline CreateLink(LinkInline link, EditorViewModel? editor)
