@@ -33,8 +33,9 @@ public sealed record MarkdownReference(string Target, string Label, int Start, i
                 if (start < 0 || link.Span.End >= markdown.Length)
                     continue;
                 var source = markdown.AsSpan(start, link.Span.Length);
-                var embed = source.StartsWith("![[");
-                var wiki = embed || source.StartsWith("[[");
+                // An ordinary link whose label starts with '[' also starts with "[[" but ends with ')'.
+                var wiki = (source.StartsWith("[[") || source.StartsWith("![[")) && source.EndsWith("]]");
+                var embed = wiki && source[0] == '!';
                 var target = link.Url;
                 var span = link.UrlSpan;
                 if (wiki)
