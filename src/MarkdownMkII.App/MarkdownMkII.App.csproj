@@ -17,8 +17,6 @@
     <LangVersion>preview</LangVersion>
     <WinUISDKReferences>false</WinUISDKReferences>
     <EnableMsixTooling>true</EnableMsixTooling>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
     <DefaultLanguage>it</DefaultLanguage>
     <ApplicationTitle>Markdown MkII</ApplicationTitle>
     <!-- Program.cs runs the Velopack installer hooks before WinUI starts. -->
@@ -43,12 +41,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
-    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.2.251219" />
-    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2705" />
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.4.0" />
-    <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinApp" Version="0.6.1" />
-    <PackageReference Include="Velopack" Version="1.2.158" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinApp" />
+    <PackageReference Include="Velopack" />
   </ItemGroup>
 
   <!-- Microsoft.Windows.SDK.BuildTools.WinApp only adds 'dotnet run' for the MSIX app: keep it out of Release, Store and Velopack builds. -->
@@ -56,10 +54,10 @@
     <EnableWinAppRunSupport>false</EnableWinAppRunSupport>
   </PropertyGroup>
 
-    <ItemGroup>
-        <ProjectReference Include="..\MarkdownMkII.Core\MarkdownMkII.Core.csproj" />
-        <ProjectReference Include="..\MarkdownMkII.Storage\MarkdownMkII.Storage.csproj" />
-    </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MarkdownMkII.Core\MarkdownMkII.Core.csproj" />
+    <ProjectReference Include="..\MarkdownMkII.Storage\MarkdownMkII.Storage.csproj" />
+  </ItemGroup>
 
   <PropertyGroup Condition="'$(DisableHasPackageAndPublishMenuAddedByProject)'!='true' and '$(EnableMsixTooling)'=='true'">
     <HasPackageAndPublishMenu>true</HasPackageAndPublishMenu>

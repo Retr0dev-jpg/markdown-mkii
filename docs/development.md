@@ -34,12 +34,12 @@ The `Microsoft.Windows.SDK.BuildTools.WinApp` package lets `dotnet run` (and edi
 
 Formulas and diagrams come from two separate LGPL v3 libraries, each with its own repository, tests, and NuGet releases: [MkTeX](https://github.com/Retr0dev-jpg/mktex) and [MkMermaid](https://github.com/Retr0dev-jpg/mkmermaid). Changes to formula or diagram syntax, layout, or SVG belong there; the app only adapts the scene to XAML (see [architecture](architecture.md#formulas-and-diagrams)).
 
-`MarkdownMkII.Core.csproj` references exact versions. `nuget.config` maps the `MkTeX` and `MkMermaid` packages to the local `.packages` folder (not versioned) and everything else to nuget.org, so restore never depends on a feed that might change. `scripts/fetch-libraries.ps1` reads the versions from the project and downloads the matching `.nupkg` from the library's GitHub release `v<version>`. A release asset can be replaced without any commit in this repository, so the script accepts a package only if its SHA-256 matches `scripts/libraries.sha256`. A package already in the feed is checked the same way and downloaded again if it differs, and a different copy of the same version in the NuGet cache is removed, because restore would keep using it. `verify.ps1`, `build-store.ps1`, and the workflows run the script before restoring.
+`Directory.Packages.props` pins exact versions of both. `nuget.config` maps the `MkTeX` and `MkMermaid` packages to the local `.packages` folder (not versioned) and everything else to nuget.org, so restore never depends on a feed that might change. `scripts/fetch-libraries.ps1` reads these versions and downloads the matching `.nupkg` from the library's GitHub release `v<version>`. A release asset can be replaced without any commit in this repository, so the script accepts a package only if its SHA-256 matches `scripts/libraries.sha256`. A package already in the feed is checked the same way and downloaded again if it differs, and a different copy of the same version in the NuGet cache is removed, because restore would keep using it. `verify.ps1`, `build-store.ps1`, and the workflows run the script before restoring.
 
 To update a library:
 
 1. Release it from its repository: raise `VersionPrefix`, update `CHANGELOG.md`, and push the `v<version>` tag. The release workflow attaches the package to the GitHub release and, when the `NUGET_API_KEY` secret is set, publishes it to nuget.org.
-2. Change the version in `MarkdownMkII.Core.csproj`, add the SHA-256 of the released package to `scripts/libraries.sha256` (the digest GitHub shows for the release asset, or `Get-FileHash` on the file you released), run `fetch-libraries.ps1`, and run the tests.
+2. Change the version in `Directory.Packages.props`, add the SHA-256 of the released package to `scripts/libraries.sha256` (the digest GitHub shows for the release asset, or `Get-FileHash` on the file you released), run `fetch-libraries.ps1`, and run the tests.
 
 To try a library change before releasing it, pack it (`dotnet pack -c Release -o <folder>` in the library repository, both libraries in the same folder) and copy the packages into the feed:
 
@@ -90,7 +90,7 @@ Each release is tagged `v<version>` (for example `v1.0.42`), is marked **Latest*
 
 ## Installer and updates
 
-Releases are packaged with [Velopack](https://velopack.io). The `vpk` tool runs in the release workflow, with the same version as the `Velopack` package in `MarkdownMkII.App.csproj`, and produces:
+Releases are packaged with [Velopack](https://velopack.io). The `vpk` tool runs in the release workflow, with the same version as the `Velopack` package in `Directory.Packages.props`, and produces:
 
 | File | Purpose |
 | --- | --- |
@@ -163,6 +163,7 @@ To change the icon, edit the colors or the shapes in the script and run it again
 
 - **Encoding:** C#, XAML, RESW, project files, the solution, the manifest, and PowerShell scripts are UTF-8 **with BOM** (see `.editorconfig`); without a BOM, Visual Studio reads files that contain only ASCII as Windows-1252. Documentation, JSON, and YAML are UTF-8 without a BOM.
 - **Warnings:** every build treats warnings as errors (`TreatWarningsAsErrors` in `Directory.Build.props`, plus `-warnaserror` in CI), so new warnings must not appear. NuGet vulnerability advisories (NU1900–NU1904) stay warnings, so a newly published advisory does not block unrelated work; the weekly `.github/workflows/package-advisories.yml` restores every project with them as errors and fails until the package is updated.
+- **Package versions:** only in `Directory.Packages.props` (Central Package Management); a `PackageReference` has no `Version`. The app and `App.Logic.Tests`, which compiles `NoteEditorViewModel.cs` too, therefore always use the same toolkit.
 - **Interface text:** every string exists in `src/MarkdownMkII.App/Strings/it/Resources.resw` and `src/MarkdownMkII.App/Strings/en-US/Resources.resw`, with the same keys and the same placeholders. A parity test checks this.
 - **Commands:** every editor command is registered once in `EditorPalette`. Menus, shortcuts, and command search read from there.
 - **Code comments:** in English and brief, only to explain constraints the code alone does not show.

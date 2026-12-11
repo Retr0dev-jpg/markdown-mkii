@@ -91,8 +91,9 @@ jobs:
           $repo = "${{ github.server_url }}/${{ github.repository }}"
           $publish = Join-Path $env:GITHUB_WORKSPACE "artifacts/publish"
           $releases = Join-Path $env:GITHUB_WORKSPACE "artifacts/releases"
-          $project = [xml](Get-Content src/MarkdownMkII.App/MarkdownMkII.App.csproj -Raw)
-          $velopack = ($project.Project.ItemGroup.PackageReference | Where-Object Include -eq 'Velopack').Version
+          $packages = [xml](Get-Content Directory.Packages.props -Raw)
+          $velopack = ($packages.Project.ItemGroup.PackageVersion | Where-Object Include -eq 'Velopack').Version
+          if (-not $velopack) { throw "Directory.Packages.props has no Velopack version" }
           dotnet tool install -g vpk --version $velopack
           if ($LASTEXITCODE -ne 0) { throw "vpk $velopack could not be installed" }
           $env:PATH += ";$env:USERPROFILE\.dotnet\tools"

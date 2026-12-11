@@ -3,14 +3,14 @@
     [string]$Source
 )
 
-# Fills the local NuGet feed (.packages, see nuget.config) with the MkTeX and MkMermaid versions referenced by
-# MarkdownMkII.Core. Restore fails while the feed folder is missing, so run this before the first build.
+# Fills the local NuGet feed (.packages, see nuget.config) with the MkTeX and MkMermaid versions listed in
+# Directory.Packages.props. Restore fails while the feed folder is missing, so run this before the first build.
 # A release asset can be replaced without any commit here, so release packages must match libraries.sha256.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $feed = Join-Path $root '.packages'
 $repositories = @{ MkTeX = 'Retr0dev-jpg/mktex'; MkMermaid = 'Retr0dev-jpg/mkmermaid' }
-$project = [xml](Get-Content (Join-Path $root 'src\MarkdownMkII.Core\MarkdownMkII.Core.csproj') -Raw)
+$packages = [xml](Get-Content (Join-Path $root 'Directory.Packages.props') -Raw)
 $expected = @{}
 foreach ($line in Get-Content (Join-Path $PSScriptRoot 'libraries.sha256')) {
     if ($line -match '^([0-9a-f]{64}) [ *](\S+)$') { $expected[$Matches[2]] = $Matches[1] }
@@ -22,8 +22,8 @@ New-Item -ItemType Directory -Force -Path $feed | Out-Null
 function Get-Sha256([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
 
 foreach ($id in $repositories.Keys) {
-    $version = ($project.Project.ItemGroup.PackageReference | Where-Object Include -eq $id).Version
-    if (-not $version) { throw "MarkdownMkII.Core does not reference $id." }
+    $version = ($packages.Project.ItemGroup.PackageVersion | Where-Object Include -eq $id).Version
+    if (-not $version) { throw "Directory.Packages.props has no version for $id." }
     $file = "$id.$version.nupkg"
     $target = Join-Path $feed $file
     if ($Source) {
