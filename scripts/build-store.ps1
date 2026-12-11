@@ -40,5 +40,27 @@ if ($LASTEXITCODE -ne 0) { throw 'The Store package build failed.' }
 
 $upload = Get-ChildItem $OutputDir -Filter '*.msixupload' | Select-Object -First 1
 if (-not $upload) { throw 'No .msixupload was produced.' }
+
+# The identity version is stamped by targets hooked to internal MSIX targets (MarkdownMkII.App.csproj). If a tooling
+# update renamed them, the packages would keep 1.0.0.0 from Package.appxmanifest and the Store would reject them.
+$expected = (dotnet msbuild (Join-Path $root 'src\MarkdownMkII.App') -nologo -getProperty:VersionPrefix `
+    -p:Platform=x64 -p:VersionPatch=$VersionPatch | Out-String).Trim() + '.0'
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$zip = [IO.Compression.ZipFile]::OpenRead($upload.FullName)
+try {
+    $entry = $zip.Entries | Where-Object Name -like '*.msixbundle' | Select-Object -First 1
+    if (-not $entry) { throw "$($upload.Name) contains no .msixbundle." }
+    $bundle = [IO.Compression.ZipArchive]::new($entry.Open(), [IO.Compression.ZipArchiveMode]::Read)
+    try {
+        $reader = [IO.StreamReader]::new($bundle.GetEntry('AppxMetadata/AppxBundleManifest.xml').Open())
+        try { $manifest = [xml]$reader.ReadToEnd() } finally { $reader.Dispose() }
+    }
+    finally { $bundle.Dispose() }
+}
+finally { $zip.Dispose() }
+$versions = @($manifest.Bundle.Packages.Package | Where-Object Type -eq 'application' | ForEach-Object Version)
+if ($versions.Count -eq 0 -or @($versions | Where-Object { $_ -ne $expected }).Count -gt 0) {
+    throw "The Store bundle has package versions '$($versions -join ', ')', expected $expected."
+}
 Write-Host "Upload this file to Partner Center: $($upload.FullName)"
 $upload.FullName

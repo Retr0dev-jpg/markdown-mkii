@@ -82,7 +82,7 @@ The version has a single source, `Directory.Build.props`:
 - The patch number is `VersionPatch`. The release workflow sets it to the GitHub Actions run number, so every release gets a new version (`1.0.42`). Local builds use `0` and add the `-dev` suffix (`1.0.0-dev`).
 - The run number counts per workflow file: renaming or recreating `release.yml` restarts it at 1. The workflow then stops before building rather than publish a version lower than the newest release; raise `AppVersionBase` to continue.
 - The .NET SDK appends the commit to the informational version (`1.0.42+<commit>`). The **About** page and the diagnostic report show both.
-- The MSIX package identity gets the same version with a fourth part set to zero (`1.0.42.0`): the `StampAppxManifestVersion` target in `MarkdownMkII.App.csproj` writes it into the generated `AppxManifest.xml`. The `Version` in `Package.appxmanifest` is not used.
+- The MSIX package identity gets the same version with a fourth part set to zero (`1.0.42.0`): the `StampAppxManifestVersion` target in `MarkdownMkII.App.csproj` writes it into the generated `AppxManifest.xml`. The `Version` in `Package.appxmanifest` is not used. These targets hook internal MSIX targets that a tooling update could rename, so `build-store.ps1` reads the version of every package in the Store bundle and fails if one differs.
 
 Each release is tagged `v<version>` (for example `v1.0.42`), is marked **Latest**, and has notes that GitHub generates from the commits since the previous release. The workflow fails if the published executable does not carry the expected version.
 
