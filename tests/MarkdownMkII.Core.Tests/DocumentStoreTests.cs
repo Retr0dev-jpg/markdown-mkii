@@ -187,13 +187,9 @@ public class DocumentStoreTests
             var target = Path.Combine(dir, "target.md");
             var link = Path.Combine(dir, "link.md");
             await File.WriteAllTextAsync(target, "old");
-            try
+            if (!TryCreateSymbolicLink(link, target))
             {
-                File.CreateSymbolicLink(link, target);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                return; // Creating links needs Developer Mode on Windows.
+                return;
             }
 
             var store = new DocumentStore();
@@ -203,6 +199,38 @@ public class DocumentStoreTests
             Assert.NotNull(new FileInfo(link).LinkTarget);
             Assert.Equal("new", await File.ReadAllTextAsync(target));
             Assert.False(DocumentStore.IsNewerOnDisk(link, saved.LastWriteTimeUtc));
+        });
+    }
+
+    [Fact]
+    public async Task ChangesToTheFileASymbolicLinkPointsToAreDetected()
+    {
+        await WithDirectory(async dir =>
+        {
+            var target = Path.Combine(dir, "target.md");
+            var link = Path.Combine(dir, "link.md");
+            await File.WriteAllTextAsync(target, "old");
+            if (!TryCreateSymbolicLink(link, target))
+            {
+                return;
+            }
+
+            var store = new DocumentStore();
+            var loaded = await store.LoadAsync(link);
+            Assert.Equal(File.GetLastWriteTimeUtc(target), loaded.LastWriteTimeUtc.UtcDateTime);
+
+            // Another program (a git pull) rewrites the linked file; the link's own write time does not change.
+            await File.WriteAllTextAsync(target, "pulled");
+            File.SetLastWriteTimeUtc(target, loaded.LastWriteTimeUtc.UtcDateTime.AddMinutes(1));
+            Assert.True(DocumentStore.IsNewerOnDisk(link, loaded.LastWriteTimeUtc));
+
+            var saved = await store.SaveAsync(link, "mine", loaded.Profile);
+            Assert.Equal(File.GetLastWriteTimeUtc(target), saved.LastWriteTimeUtc.UtcDateTime);
+            Assert.False(DocumentStore.IsNewerOnDisk(link, saved.LastWriteTimeUtc));
+
+            File.SetLastWriteTimeUtc(target, saved.LastWriteTimeUtc.UtcDateTime.AddMinutes(1));
+            Assert.True(DocumentStore.IsNewerOnDisk(link, saved.LastWriteTimeUtc));
+            Assert.Equal(File.GetLastWriteTimeUtc(target), DocumentStore.GetLastWriteTimeUtc(link));
         });
     }
 
@@ -266,6 +294,19 @@ public class DocumentStoreTests
     [Fact]
     public void MarkdownExtensionsCannotBeChanged()
         => Assert.IsNotType<HashSet<string>>(DocumentStore.MarkdownExtensions);
+
+    private static bool TryCreateSymbolicLink(string link, string target)
+    {
+        try
+        {
+            File.CreateSymbolicLink(link, target);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false; // Creating links needs Developer Mode on Windows.
+        }
+    }
 
     private static async Task WithDirectory(Func<string, Task> body)
     {

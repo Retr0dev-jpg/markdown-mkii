@@ -50,9 +50,9 @@ public sealed class DocumentStore
             for (var attempt = 1; ; attempt++)
             {
                 // The stamp comes first, so a write during or after the read shows up as a change before saving.
-                var stamp = File.GetLastWriteTimeUtc(path);
+                var stamp = GetLastWriteTimeUtc(path);
                 var bytes = await ReadAsync(path, cancellationToken).ConfigureAwait(false);
-                if (attempt < 3 && File.GetLastWriteTimeUtc(path) != stamp)
+                if (attempt < 3 && GetLastWriteTimeUtc(path) != stamp)
                 {
                     continue;
                 }
@@ -148,25 +148,33 @@ public sealed class DocumentStore
 
     /// <summary>
     /// True when the file on disk is no longer the version last read or written: its write time differs from
-    /// <paramref name="knownUtc"/>, which must be a stamp read from the file system. A restored or copied version
-    /// keeps an older stamp, so any difference counts, not only a later one.
+    /// <paramref name="knownUtc"/>, which must come from <see cref="LoadAsync"/>, <see cref="SaveAsync"/> or
+    /// <see cref="GetLastWriteTimeUtc"/>. A restored or copied version keeps an older stamp, so any difference
+    /// counts, not only a later one.
     /// </summary>
     public static bool IsNewerOnDisk(string path, DateTimeOffset knownUtc)
     {
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        if (string.IsNullOrWhiteSpace(path))
         {
             return false;
         }
 
         try
         {
-            return File.GetLastWriteTimeUtc(path) != knownUtc.UtcDateTime;
+            var file = FinalTarget(path);
+            return File.Exists(file) && File.GetLastWriteTimeUtc(file) != knownUtc.UtcDateTime;
         }
         catch
         {
             return false;
         }
     }
+
+    /// <summary>
+    /// Write time of the file, through a symbolic link of the file it points to: saving replaces that file, and
+    /// Windows reports the link's own time, which does not change when the linked file does.
+    /// </summary>
+    public static DateTime GetLastWriteTimeUtc(string path) => File.GetLastWriteTimeUtc(FinalTarget(path));
 
     public static string NormalizeNewlines(string text) => TextFileCodec.NormalizeNewlines(text);
 
@@ -242,7 +250,7 @@ public sealed class DocumentStore
 
             // Not the temporary file's stamp: File.Replace copies the original's alternate streams (a download's
             // Zone.Identifier) into the new file, which changes its write time.
-            return (written, File.GetLastWriteTimeUtc(path));
+            return (written, File.GetLastWriteTimeUtc(target));
         }
         catch
         {

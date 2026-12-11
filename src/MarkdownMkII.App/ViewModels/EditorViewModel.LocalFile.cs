@@ -67,7 +67,7 @@ public partial class EditorViewModel
         var tab = pending.Tab;
         var path = tab.FilePath!;
         // A failed overwrite is retried only while the disk still holds the version the user chose to replace.
-        var overwrite = localOverwrite?.Allows(path, File.GetLastWriteTimeUtc(path)) == true;
+        var overwrite = localOverwrite?.Allows(path, DocumentStore.GetLastWriteTimeUtc(path)) == true;
         if (!overwrite && DocumentStore.IsNewerOnDisk(path, tab.FileWriteTimeUtc))
             throw new LocalFileConflictException();
         // The stamp read right after the write: reading it here, after the await, could take another program's write for ours.
@@ -89,7 +89,7 @@ public partial class EditorViewModel
             {
                 case LocalFileChoice.Overwrite:
                     localConflictDismissed = false;
-                    localOverwrite = new(path, File.GetLastWriteTimeUtc(path));
+                    localOverwrite = new(path, DocumentStore.GetLastWriteTimeUtc(path));
                     return true;
                 case LocalFileChoice.Reload:
                     var file = await localFiles.LoadAsync(path);
