@@ -183,6 +183,27 @@ public sealed class NoteProtectionTests : IDisposable
     }
 
     [Fact]
+    public async Task RetitlingANoteWithDamagedMetadataRepairsIt()
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Visible title", "body");
+        await db.LockAsync();
+        Execute(db, $"UPDATE Notes SET Metadata=zeroblob(64) WHERE Id='{note.Summary.Id}'");
+        await db.UnlockAsync(Password);
+        await db.AcceptIntegrityAsync();
+
+        await db.UpdateMetadataAsync(note.Summary.Id, "New title", true, NoteColor.Teal, null, ["Tag"]);
+
+        await db.LockAsync();
+        await db.UnlockAsync(Password);
+        Assert.DoesNotContain(note.Summary.Id, db.DamagedNoteIds);
+        var summary = (await db.SummaryAsync(note.Summary.Id))!;
+        Assert.Equal(("New title", true, NoteColor.Teal, "Tag"), (summary.Title, summary.Favorite, summary.Color, Assert.Single(summary.Tags)));
+        Assert.Equal("body", (await db.GetAsync(note.Summary.Id))!.Markdown);
+    }
+
+    [Fact]
     public async Task TamperedFlagsAndRolledBackBodiesAreRejected()
     {
         var db = Database;
