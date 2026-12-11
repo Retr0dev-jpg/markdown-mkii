@@ -88,6 +88,24 @@ public class EmbedLimitTests
     }
 
     [Fact]
+    public void Embeds_Stop_After_Four_Levels()
+    {
+        var chain = "BCDEF".Select((name, index) => new EmbeddedNote(name.ToString(), name.ToString(), index < 4 ? $"![[{"BCDEF"[index + 1]}]]" : "Leaf")).ToArray();
+        const string markdown = "![[B]]";
+
+        var level = Embeds(PreviewBuilder.Build(markdown, notes: Archive(markdown, chain)).Blocks).Single();
+        var expanded = new List<string>();
+        while (!level.Missing)
+        {
+            expanded.Add(level.Target);
+            level = Embeds(level.Children).Single();
+        }
+
+        Assert.Equal(["B", "C", "D", "E"], expanded);
+        Assert.Equal("F", level.Target);
+    }
+
+    [Fact]
     public void At_Most_32_Embeds_Are_Expanded_In_A_Local_File()
     {
         var markdown = "# S\nSection text\n\n# Hub\n" + string.Concat(Enumerable.Repeat("![[#S]] ", 40)) + "\n";
