@@ -206,7 +206,7 @@ public static partial class PlantUmlParser
     private static bool TryParseTiming(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(true, [], [], GraphKind.Sequence);
-        var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var nodes = new Dictionary<string, string>(StringComparer.Ordinal);
         var edges = new List<GraphEdge>();
         string? previous = null;
         foreach (var raw in Split(code))
@@ -272,7 +272,7 @@ public static partial class PlantUmlParser
     private static bool TryParseNwdiag(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
-        var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var nodes = new Dictionary<string, string>(StringComparer.Ordinal);
         var edges = new List<GraphEdge>();
         string? previousInNetwork = null;
         foreach (var raw in Split(code))
@@ -334,7 +334,7 @@ public static partial class PlantUmlParser
     private static bool TryParseSalt(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
-        var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var nodes = new Dictionary<string, string>(StringComparer.Ordinal);
         var edges = new List<GraphEdge>();
         string? previous = null;
         var index = 0;
@@ -448,7 +448,7 @@ public static partial class PlantUmlParser
     private static bool TryParseGantt(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
-        var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var nodes = new Dictionary<string, string>(StringComparer.Ordinal);
         var edges = new List<GraphEdge>();
         string? previous = null;
         var index = 0;

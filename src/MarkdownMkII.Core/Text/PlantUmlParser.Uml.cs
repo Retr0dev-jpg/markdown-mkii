@@ -34,7 +34,7 @@ public static partial class PlantUmlParser
     private static bool TryParseSequence(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Sequence);
-        var actors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var actors = new Dictionary<string, string>(StringComparer.Ordinal);
         var messages = new List<GraphMessage>();
         foreach (var raw in Split(code))
         {
@@ -98,7 +98,7 @@ public static partial class PlantUmlParser
     private static bool TryParseClass(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Class);
-        var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var nodes = new Dictionary<string, string>(StringComparer.Ordinal);
         var edges = new List<GraphEdge>();
         foreach (var raw in Split(code))
         {
@@ -226,7 +226,7 @@ public static partial class PlantUmlParser
     private static bool TryParseComponent(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Class);
-        var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var nodes = new Dictionary<string, string>(StringComparer.Ordinal);
         var edges = new List<GraphEdge>();
         foreach (var raw in Split(code))
         {
@@ -311,7 +311,7 @@ public static partial class PlantUmlParser
     private static bool TryParseDeployment(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
-        var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var nodes = new Dictionary<string, string>(StringComparer.Ordinal);
         var edges = new List<GraphEdge>();
         foreach (var raw in Split(code))
         {
@@ -398,7 +398,7 @@ public static partial class PlantUmlParser
     private static bool TryParseState(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
-        var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var nodes = new Dictionary<string, string>(StringComparer.Ordinal);
         var edges = new List<GraphEdge>();
         foreach (var raw in Split(code))
         {
@@ -477,7 +477,7 @@ public static partial class PlantUmlParser
     private static bool TryParseUsecase(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Class);
-        var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var nodes = new Dictionary<string, string>(StringComparer.Ordinal);
         var edges = new List<GraphEdge>();
         foreach (var raw in Split(code))
         {

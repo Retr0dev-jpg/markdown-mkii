@@ -22,7 +22,7 @@ public static class DotParser
         code ??= string.Empty;
         var lines = code.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         var started = false;
-        var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var nodes = new Dictionary<string, string>(StringComparer.Ordinal);
         var edges = new List<GraphEdge>();
 
         foreach (var raw in lines)

@@ -26,7 +26,7 @@ public sealed record GraphDiagram(
 {
     public string ToMermaid()
     {
-        var ids = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var ids = new Dictionary<string, string>(StringComparer.Ordinal);
         var labels = new List<(string Id, string Label)>();
         string Id(string name, string? label = null)
         {
