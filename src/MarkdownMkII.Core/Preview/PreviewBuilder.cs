@@ -28,6 +28,12 @@ public static class PreviewBuilder
     public const int MaxTableRows = 50;
     public const int MaxTableColumns = 20;
 
+    // Typing rebuilds the preview several times a second and each local link probes the disk, a network round trip for a
+    // document on a share. Results are reused for a few seconds, which is also how long a new or deleted file can go
+    // unnoticed. Archive notes never use it: their targets come from possibly protected text.
+    private static readonly ExpiringCache<(string Kind, string? Document, string Folders, string Target), string?> LocalLinks =
+        new(TimeSpan.FromSeconds(3), 4096);
+
     public static PreviewDocument Build(string markdown, string? documentPath = null, IEnumerable<string>? vaultFolders = null, NotePreviewContext? notes = null)
     {
         markdown ??= string.Empty;
@@ -474,7 +480,7 @@ public static class PreviewBuilder
             var noteBlocks = ast.Where(b => b is not YamlFrontMatterBlock).Select(b => ConvertBlock(b, noteContext)).OfType<PreviewBlock>().ToArray();
             return new WikiEmbedInline(note.Title, heading, "note://" + note.Id, noteBlocks, false);
         }
-        var resolved = path.Length == 0 ? ctx.DocumentPath : ResolveLocalDocument(path, ctx);
+        var resolved = path.Length == 0 ? ctx.DocumentPath : CachedLocal("embed", path, ctx, () => ResolveLocalDocument(path, ctx));
         if (string.IsNullOrEmpty(resolved))
         {
             return new WikiEmbedInline(target, heading, url, [], true);
@@ -555,7 +561,13 @@ public static class PreviewBuilder
 
     // A media embed resolves against the document and vault folders; a network target is never probed.
     private static string ResolveMediaEmbed(string target, string? url, BuildContext ctx)
-        => (LocalPaths.IsNetworkPath(target) ? null : WikiIndex.Resolve(target, ctx.DocumentPath, ctx.Folders)) ?? ResolveMediaUrl(url, ctx);
+    {
+        string? Resolve() => LocalPaths.IsNetworkPath(target) ? null : WikiIndex.Resolve(target, ctx.DocumentPath, ctx.Folders);
+        return (ctx.Notes is null ? CachedLocal("media", target, ctx, Resolve) : Resolve()) ?? ResolveMediaUrl(url, ctx);
+    }
+
+    private static string? CachedLocal(string kind, string target, BuildContext ctx, Func<string?> resolve)
+        => LocalLinks.GetOrAdd((kind, ctx.DocumentPath, ctx.Folders is { Count: > 0 } folders ? string.Join('|', folders) : string.Empty, target), _ => resolve());
 
     // Archive notes have no folder: a relative image can only name an attachment, never another note.
     private static string ResolveMediaUrl(string? url, BuildContext ctx)
@@ -586,6 +598,11 @@ public static class PreviewBuilder
             return url;
         }
 
+        return CachedLocal("url", url, ctx, () => ResolveLocalUrl(url, ctx))!;
+    }
+
+    private static string ResolveLocalUrl(string url, BuildContext ctx)
+    {
         var (path, heading) = LinkResolver.SplitFragment(url);
         var query = path.IndexOf('?');
         path = Uri.UnescapeDataString(query < 0 ? path : path[..query]);

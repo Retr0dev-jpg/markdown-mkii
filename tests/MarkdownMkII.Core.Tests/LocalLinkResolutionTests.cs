@@ -137,6 +137,29 @@ public sealed class LocalLinkResolutionTests : IDisposable
         Assert.Equal(Path.Combine(root, "notes.txt"), embed.Url);
     }
 
+    [Fact]
+    public void Local_Link_Resolution_Is_Reused_Across_Rebuilds()
+    {
+        File.WriteAllText(Path.Combine(root, "other.md"), "# Other");
+        const string markdown = "[a](other) [b](other) [c](missing) ![d](pic.png) ![[other]]";
+
+        var first = PreviewBuilder.Build(markdown, Document);
+        var second = PreviewBuilder.Build(markdown, Document);
+
+        var firstLinks = Assert.IsType<ParagraphBlockIr>(Assert.Single(first.Blocks)).Inlines.OfType<LinkInline>().ToList();
+        var secondLinks = Assert.IsType<ParagraphBlockIr>(Assert.Single(second.Blocks)).Inlines.OfType<LinkInline>().ToList();
+        Assert.Same(firstLinks[0].Url, firstLinks[1].Url);
+        for (var i = 0; i < firstLinks.Count; i++)
+        {
+            Assert.Same(firstLinks[i].Url, secondLinks[i].Url);
+        }
+
+        var firstEmbed = Assert.IsType<ParagraphBlockIr>(first.Blocks[0]).Inlines.OfType<WikiEmbedInline>().Single();
+        var secondEmbed = Assert.IsType<ParagraphBlockIr>(second.Blocks[0]).Inlines.OfType<WikiEmbedInline>().Single();
+        Assert.False(secondEmbed.Missing);
+        Assert.Equal(firstEmbed.Url, secondEmbed.Url);
+    }
+
     private static LinkInline SingleLink(PreviewDocument preview)
         => Assert.IsType<LinkInline>(Assert.Single(Assert.IsType<ParagraphBlockIr>(Assert.Single(preview.Blocks)).Inlines));
 }
