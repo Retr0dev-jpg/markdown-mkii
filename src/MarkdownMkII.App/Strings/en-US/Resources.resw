@@ -180,6 +180,16 @@
   <data name="CmdAlignCenter.Label" xml:space="preserve"><value>Align column center</value></data>
   <data name="CmdAlignRight.Label" xml:space="preserve"><value>Align column right</value></data>
   <data name="IssueCount" xml:space="preserve"><value>Warnings: {0}</value></data>
+  <data name="DiagFence" xml:space="preserve"><value>Code block not closed</value></data>
+  <data name="DiagLink" xml:space="preserve"><value>Empty link or image</value></data>
+  <data name="DiagCode" xml:space="preserve"><value>Unpaired backtick</value></data>
+  <data name="DiagWhitespace" xml:space="preserve"><value>Trailing space</value></data>
+  <data name="DiagWiki" xml:space="preserve"><value>Wikilink not found: {0}</value></data>
+  <data name="DiagWikiHeading" xml:space="preserve"><value>Wikilink heading not found: {0}</value></data>
+  <data name="DiagImage" xml:space="preserve"><value>Local image not found: {0}</value></data>
+  <data name="DiagAlt" xml:space="preserve"><value>Image without alternative text</value></data>
+  <data name="DiagHeading" xml:space="preserve"><value>Duplicate heading: {0}</value></data>
+  <data name="DiagHeadingSkip" xml:space="preserve"><value>Skipped heading level: {0}</value></data>
   <data name="CmdNewDaily.Label" xml:space="preserve"><value>Daily note</value></data>
   <data name="CmdNewFromTemplate.Label" xml:space="preserve"><value>New from template</value></data>
   <data name="WikiEmbedMissing" xml:space="preserve"><value>Missing note: {0}</value></data>
@@ -486,6 +496,7 @@
   <data name="EditorMenuSections" xml:space="preserve"><value>Collapsible sections</value></data>
   <data name="EditorMenuSelectAll" xml:space="preserve"><value>Select all</value></data>
   <data name="ArchiveActionFailed" xml:space="preserve"><value>Operation failed</value></data>
+  <data name="ArchiveAttachmentTooLarge" xml:space="preserve"><value>The file is larger than {0} MB, the limit for attachments.</value></data>
   <data name="ErrorAccessDenied" xml:space="preserve"><value>Windows denied access to the file or folder.</value></data>
   <data name="ErrorNotFound" xml:space="preserve"><value>The file or folder no longer exists.</value></data>
   <data name="ErrorInvalidFile" xml:space="preserve"><value>The file is damaged or is not in the expected format.</value></data>
@@ -737,10 +748,10 @@ Failed: {2}
 Not executed: {3}</value></data>
   <data name="LocalFileBadge" xml:space="preserve"><value>Local file, not in the archive</value></data>
   <data name="LocalFileOpenFailed" xml:space="preserve"><value>Could not open the file</value></data>
+  <data name="LocalFileTooLarge" xml:space="preserve"><value>The file is larger than {0} MB and cannot be opened.</value></data>
   <data name="LocalFileLaunchTitle" xml:space="preserve"><value>Open this file?</value></data>
   <data name="LocalFileLaunchBody" xml:space="preserve"><value>“{0}” will open in the app associated with its type. Open only files from sources you trust.</value></data>
   <data name="LocalFileLaunchOpen" xml:space="preserve"><value>Open</value></data>
-  <data name="LocalFileNetworkLink" xml:space="preserve"><value>Links to files on other computers are not opened.</value></data>
   <data name="LocalFileNetworkBlocked" xml:space="preserve"><value>“{0}” is on another computer or network share. The app does not open or load network locations from notes.</value></data>
   <data name="LocalFileLaunchFailed" xml:space="preserve"><value>Windows did not open “{0}”. Its file type may be blocked for safety, or no installed app can open it.</value></data>
   <data name="LocalFileSaveFailed" xml:space="preserve"><value>Could not save the file</value></data>

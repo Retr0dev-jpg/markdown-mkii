@@ -42,7 +42,7 @@ public partial class NoteEditorViewModel : ObservableObject
         metrics = null;
         Text = ""; Parsed = null; DiffAgainstText = null; NoteResources = null;
         savedSnapshot = null; undoHistory.Clear(); historyInitialized = false;
-        FindQuery = null; FoldedHeadings.Clear(); Metadata = null; Title = ""; NoteId = null;
+        FindQuery = null; IssueStatus = null; FoldedHeadings.Clear(); Metadata = null; Title = ""; NoteId = null;
         FilePath = null; FileWriteTimeUtc = default;
         IsDirty = false;
     }
@@ -59,26 +59,25 @@ public partial class NoteEditorViewModel : ObservableObject
     }
     /// <summary>Accepts the disk version after a reload, once the editor already shows its text.</summary>
     internal void MarkLocalFileLoaded(DocumentSnapshot file)
-    {
-        FileProfile = file.Profile;
-        CompleteLocalSave(new EditorSaveSnapshot(file.Text), file.LastWriteTimeUtc);
-    }
+        => CompleteLocalSave(new EditorSaveSnapshot(file.Text), file.LastWriteTimeUtc, file.Profile);
     /// <summary>The text last loaded or saved, which discarding the changes returns to.</summary>
     internal string? SavedText => savedSnapshot?.Text;
 
     /// <summary>Continues editing the copy just written at <paramref name="path"/>, after the original could not be saved.</summary>
-    internal void MoveLocalFile(string path, DateTimeOffset writeTimeUtc, EditorSaveSnapshot snapshot)
+    internal void MoveLocalFile(string path, DateTimeOffset writeTimeUtc, EditorSaveSnapshot snapshot, TextFileProfile? profile = null)
     {
         FilePath = Path.GetFullPath(path);
         Title = Path.GetFileNameWithoutExtension(FilePath);
-        CompleteLocalSave(snapshot, writeTimeUtc);
+        CompleteLocalSave(snapshot, writeTimeUtc, profile);
         // Relative links and images now resolve against the new folder.
         ForgetParseInputs();
         Reparse();
     }
 
-    internal void CompleteLocalSave(EditorSaveSnapshot snapshot, DateTimeOffset writeTimeUtc)
+    /// <param name="profile">The encoding the file was written with, which differs from the requested one when the text needed UTF-8.</param>
+    internal void CompleteLocalSave(EditorSaveSnapshot snapshot, DateTimeOffset writeTimeUtc, TextFileProfile? profile = null)
     {
+        if (profile is not null) FileProfile = profile;
         FileWriteTimeUtc = writeTimeUtc;
         savedSnapshot = snapshot;
         UpdateDirtyState();
@@ -89,7 +88,8 @@ public partial class NoteEditorViewModel : ObservableObject
         NoteResources = new(NoteId, new Dictionary<string, EmbeddedNote>());
         Version = note.Version;
         UpdateArchiveMetadata(note.Summary);
-        Text = note.Markdown;
+        // Older Windows builds stored templated notes with CRLF; the editor works with LF, like files and paste.
+        Text = DocumentStore.NormalizeNewlines(note.Markdown);
         IsDirty = false;
         ResetUndoHistory();
         Reparse();
@@ -142,6 +142,10 @@ public partial class NoteEditorViewModel : ObservableObject
     [ObservableProperty]
     public partial string? FindQuery { get; set; }
 
+    /// <summary>The issue the last jump went to, worded for the status bar; any edit clears it.</summary>
+    [ObservableProperty]
+    public partial string? IssueStatus { get; set; }
+
     [ObservableProperty]
     public partial bool FindBarOpen { get; set; }
 
@@ -191,7 +195,8 @@ public partial class NoteEditorViewModel : ObservableObject
     /// <summary>Steps to the next or previous slide; outside slide mode either direction opens the first one.</summary>
     public void ShiftSlide(int delta)
     {
-        EnsureParsed();
+        // Slides are cut from the preview blocks, which an Editor-mode parse leaves out.
+        EnsurePreview();
         var count = Preview is null ? 0 : ScrollMapper.Slides(Preview.Blocks).Count;
         if (count == 0) return;
         SlideIndex = SlideIndex < 0 ? 0 : ((SlideIndex + delta) % count + count) % count;
@@ -276,6 +281,9 @@ public partial class NoteEditorViewModel : ObservableObject
 
     partial void OnTextChanged(string oldValue, string newValue)
     {
+        // Folds are stored by line: typing, commands, undo and redo all move them with their lines.
+        HeadingFold.Remap(FoldedHeadings, oldValue, newValue);
+        IssueStatus = null;
         if (!historyInitialized || restoringHistory) return;
         var selection = pendingSelection ?? (Math.Clamp(CaretStart + newValue.Length - oldValue.Length, 0, newValue.Length), 0);
         undoHistory.Record(oldValue, newValue, CaretStart, caretSelectionLength, selection.Item1, selection.Item2, coalesce: typing);
@@ -313,16 +321,22 @@ public partial class NoteEditorViewModel : ObservableObject
     private NotePreviewContext? parsedResources;
     private (int Start, int Length) parsedSelection;
     private bool parseAhead;
+    private bool parsedWithPreview;
+
+    /// <summary>False when the last parse skipped the preview IR (Editor mode): <see cref="Preview"/> then has no blocks.</summary>
+    public bool HasPreview => Parsed is not null && parsedWithPreview;
 
     /// <summary>
     /// Parses the text for the preview. A parse made by an edit is reused once by the preview refresh that follows
     /// it; any later refresh parses again, so linked files or embedded notes that changed meanwhile are picked up.
     /// </summary>
-    public void Reparse(int selectionStart = 0, int selectionLength = 0)
+    /// <param name="includePreview">False skips the preview IR (embeds, formulas, diagrams), for Editor mode.</param>
+    public void Reparse(int selectionStart = 0, int selectionLength = 0, bool includePreview = true)
     {
         EnsureUndoHistory();
         var resources = CurrentResources();
-        if (parseAhead && Parsed is { } parsed && string.Equals(parsed.Text, Text, StringComparison.Ordinal) && SameResources(parsedResources, resources))
+        if (parseAhead && Parsed is { } parsed && (parsedWithPreview || !includePreview) &&
+            string.Equals(parsed.Text, Text, StringComparison.Ordinal) && SameResources(parsedResources, resources))
         {
             parseAhead = false;
             parsedResources = resources;
@@ -334,7 +348,7 @@ public partial class NoteEditorViewModel : ObservableObject
             return;
         }
 
-        Parse(selectionStart, selectionLength, resources);
+        Parse(selectionStart, selectionLength, resources, includePreview);
     }
 
     private void ParseAhead(int selectionStart = 0, int selectionLength = 0)
@@ -344,15 +358,19 @@ public partial class NoteEditorViewModel : ObservableObject
         parseAhead = true;
     }
 
-    private void Parse(int selectionStart, int selectionLength, NotePreviewContext? resources)
+    private void Parse(int selectionStart, int selectionLength, NotePreviewContext? resources, bool includePreview = true)
     {
         IsLargeFile = DocumentParser.IsLarge(Text);
-        Parsed = DocumentParser.Parse(
+        var parsed = DocumentParser.Parse(
             Text,
             FilePath,
             selectionStart,
             selectionLength,
-            notes: resources);
+            notes: resources,
+            includePreview: includePreview);
+        // Set before Parsed, whose change notification can make the view read HasPreview.
+        parsedWithPreview = includePreview;
+        Parsed = parsed;
         parseAhead = false;
         parsedResources = resources;
         parsedSelection = (selectionStart, selectionLength);
@@ -398,10 +416,28 @@ public partial class NoteEditorViewModel : ObservableObject
 
     public void NotifyOutline() => OnPropertyChanged(nameof(Outline));
 
+    /// <summary>
+    /// Folds or unfolds the heading that starts on <paramref name="line"/>, else the innermost code fence or list item
+    /// around it, else the section around it; false when there is nothing to fold.
+    /// </summary>
+    public bool ToggleFold(int line)
+    {
+        EnsureParsed();
+        if (!HeadingFold.ToggleAt(FoldedHeadings, Outline, Text, line)) return false;
+        NotifyOutline();
+        return true;
+    }
+
     /// <summary>Parses first when typing made the parse stale, so commands that read the outline or diagnostics see the current text.</summary>
     public void EnsureParsed()
     {
         if (Parsed is null || !string.Equals(Parsed.Text, Text, StringComparison.Ordinal)) ParseAhead();
+    }
+
+    /// <summary>Like <see cref="EnsureParsed"/>, and also parses again when the last parse skipped the preview.</summary>
+    public void EnsurePreview()
+    {
+        if (!HasPreview || !string.Equals(Parsed!.Text, Text, StringComparison.Ordinal)) ParseAhead();
     }
 
     /// <summary>Maps a line of the parsed text, which the preview and the outline show, to the current text; null when that line is gone.</summary>

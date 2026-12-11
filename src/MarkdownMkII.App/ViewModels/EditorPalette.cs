@@ -9,6 +9,9 @@ public sealed record PaletteCommand(string Id, string Label, IRelayCommand Comma
     public string Category => CommandPresentation.Category(Id);
     public string Keywords => CommandPresentation.Keywords(Id);
     public bool IsGlobal => Id is "open" or "quickOpen" or "searchNotes" or "palette" or "lockNotes" or "unlockNotes" || Id.StartsWith("new", StringComparison.Ordinal);
+
+    // A ListViewItem takes its automation name from ToString(); the record's own would read out every member.
+    public override string ToString() => string.Join(", ", new[] { Label, Category, Shortcut }.Where(s => !string.IsNullOrEmpty(s)));
 }
 
 public static class EditorPalette

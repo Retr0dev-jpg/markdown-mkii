@@ -40,6 +40,8 @@ public sealed class ArchiveNoteCard(NoteSummary note) : System.ComponentModel.IN
         Title,
         note.Favorite ? Strings.T("NoteStateFavorite") : null,
         note.IsProtected ? Strings.T("NoteStateProtected") : null,
+        // The color stripe has no automation peer, so the list item's name carries the color.
+        note.Color != NoteColor.None ? ColorLabel : null,
         Description
     }.Where(s => !string.IsNullOrWhiteSpace(s)));
     public string ColorLabel => Strings.T("NoteColor" + note.Color);

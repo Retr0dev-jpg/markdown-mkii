@@ -373,7 +373,7 @@ public partial class EditorViewModel
             if (tab.FilePath is { } documentPath)
             {
                 ApplyEdit(tab, (t, s, l) => MarkdownEditing.InsertImage(t, s, l,
-                    MarkdownMkII.Core.Preview.LinkResolver.ToMarkdownRelativePath(documentPath, path).Replace(" ", "%20"),
+                    MarkdownMkII.Core.Preview.LinkResolver.ToMarkdownRelativePath(documentPath, path),
                     Path.GetFileNameWithoutExtension(path)));
                 return;
             }
@@ -387,7 +387,10 @@ public partial class EditorViewModel
         catch (Exception ex)
         {
             DiagnosticsService.LogError("Editor", "Image not attached", ex);
-            await ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"), ex.Message);
+            var reason = ex is AttachmentTooLargeException
+                ? Strings.Format(Strings.DefaultMap, "ArchiveAttachmentTooLarge", NoteDatabase.MaxAttachmentBytes / (1024 * 1024))
+                : ErrorMessages.Text(ex);
+            await ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"), reason);
         }
     }
 
@@ -423,7 +426,7 @@ public partial class EditorViewModel
         // Even checking that such a file exists would send the user's credentials to that machine.
         if (LocalPaths.IsNetworkPath(path))
         {
-            await ArchiveDialogs.MessageAsync(Strings.T("LocalFileOpenFailed"), Strings.T("LocalFileNetworkLink"));
+            await LocalFileLauncher.ExplainNetworkPathAsync(path);
             return;
         }
 
@@ -582,10 +585,10 @@ public partial class EditorViewModel
         if (matches.FirstOrDefault()?.Id is { } id)
             await OpenNoteAsync(id);
         else
-            await CreateAndOpenAsync(title, MarkdownTemplates.Render(template, title));
+            await CreateAndOpenAsync(title, MarkdownTemplates.Render(template, title, TemplateText.FromResources(Strings.T)));
     }
 
     [RelayCommand]
     public Task NewFromTemplateAsync()
-        => CreateAndOpenAsync(Strings.T("Untitled"), MarkdownTemplates.Render(SettingsService.Instance.Library.DefaultTemplate, Strings.T("Untitled")));
+        => CreateAndOpenAsync(Strings.T("Untitled"), MarkdownTemplates.Render(SettingsService.Instance.Library.DefaultTemplate, Strings.T("Untitled"), TemplateText.FromResources(Strings.T)));
 }

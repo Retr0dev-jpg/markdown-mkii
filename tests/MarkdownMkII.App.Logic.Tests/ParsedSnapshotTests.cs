@@ -113,6 +113,47 @@ public sealed class ParsedSnapshotTests
     }
 
     [Fact]
+    public void EditorModeParseKeepsOutlineAndWarningsWithoutBuildingThePreview()
+    {
+        var tab = Note("# A\n\ntext \n");
+
+        tab.Reparse(includePreview: false);
+
+        Assert.False(tab.HasPreview);
+        Assert.Empty(tab.Preview!.Blocks);
+        Assert.Equal("A", Assert.Single(tab.Outline).Title);
+        Assert.NotEmpty(tab.Parsed!.Diagnostics);
+        tab.Reparse();
+        Assert.True(tab.HasPreview);
+        Assert.NotEmpty(tab.Preview!.Blocks);
+    }
+
+    [Fact]
+    public void EditorModeRefreshReusesTheParseOfTheEditBeforeIt()
+    {
+        var tab = Note("# A\n");
+        tab.ApplyEdit(new EditResult("# B\n", 4, 0));
+        var parsed = tab.Parsed;
+
+        tab.Reparse(includePreview: false);
+
+        Assert.Same(parsed, tab.Parsed);
+        Assert.True(tab.HasPreview);
+    }
+
+    [Fact]
+    public void EnsurePreviewParsesAgainAfterAnEditorModeParse()
+    {
+        var tab = Note("# A\n\ntext\n");
+        tab.Reparse(includePreview: false);
+
+        tab.EnsurePreview();
+
+        Assert.True(tab.HasPreview);
+        Assert.NotEmpty(tab.Preview!.Blocks);
+    }
+
+    [Fact]
     public void EnsureParsedRefreshesTheOutlineAfterTyping()
     {
         var tab = Note("# A\n");
