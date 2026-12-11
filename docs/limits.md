@@ -24,7 +24,7 @@ What the app deliberately does not do, or does only in part. Extending any of th
 
 ## Security
 
-The limits of protection (memory, the paging file, and restoring the whole archive by someone who controls the Windows account) are described in [protected notes](protected-notes.md).
+The limits of protection (memory, the paging file, and restoring the whole archive by someone who controls the Windows account) are described in [protected notes](protected-notes.md). Changing the password does not revoke older copies of the archive, for example in a sync service's version history: they keep opening with the earlier credentials and, until the recovery code is renewed or used, lead to the current master key ([rotation is not revocation](protected-notes.md#use)).
 
 ## Platform
 
