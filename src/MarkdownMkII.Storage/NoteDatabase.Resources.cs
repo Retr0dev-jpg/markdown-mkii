@@ -152,8 +152,9 @@ public sealed partial class NoteDatabase
         foreach (var id in candidates.Distinct(StringComparer.Ordinal))
         {
             var used = false;
-            // Only a text that contains the id can link it, so the others are never parsed.
-            using (var cmd = Command(db, "SELECT Markdown FROM Notes WHERE Protected=0 AND instr(Markdown,$id)>0 UNION ALL SELECT r.Markdown FROM Revisions r JOIN Notes n ON n.Id=r.NoteId WHERE n.Protected=0 AND instr(r.Markdown,$id)>0", ("$id", id)))
+            // Only a text that contains the id, or a numeric character reference that can spell it in a link
+            // destination, can link it, so the others are never parsed.
+            using (var cmd = Command(db, "SELECT Markdown FROM Notes WHERE Protected=0 AND (instr(Markdown,$id)>0 OR instr(Markdown,'&#')>0) UNION ALL SELECT r.Markdown FROM Revisions r JOIN Notes n ON n.Id=r.NoteId WHERE n.Protected=0 AND (instr(r.Markdown,$id)>0 OR instr(r.Markdown,'&#')>0)", ("$id", id)))
             using (var r = cmd.ExecuteReader())
                 while (!used && r.Read()) used = AttachmentIds(r.GetString(0)).Contains(id);
             if (!used) Execute(db, "DELETE FROM Attachments WHERE Id=$id AND OwnerId IS NULL", ("$id", id));

@@ -134,6 +134,20 @@ public sealed class AttachmentTests : IDisposable
     }
 
     [Fact]
+    public async Task DeletingANoteForeverKeepsAnAttachmentLinkedThroughACharacterReference()
+    {
+        var db = Database;
+        var spelled = await AddAsync(db, 12);
+        var doomed = await db.CreateAsync("Doomed", Image(spelled));
+        await db.CreateAsync("Escaped", Image("&#x" + ((int)spelled[0]).ToString("x") + ";" + spelled[1..]));
+        await db.SetStateAsync(doomed.Summary.Id, false, true);
+
+        await db.DeletePermanentlyAsync(doomed.Summary.Id);
+
+        Assert.True(await Exists(db, spelled));
+    }
+
+    [Fact]
     public async Task BulkDeleteRemovesAttachmentsNoLongerUsed()
     {
         var db = Database;
