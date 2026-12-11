@@ -115,20 +115,17 @@ public static class WikiIndex
                ext.Equals(".svg", StringComparison.OrdinalIgnoreCase);
     }
 
-    public static bool IsMediaTarget(string target)
+    // Files a wikilink opens as they are; images the preview cannot draw (IsSafeLocalImage) are here, not in IsImageTarget.
+    private static readonly HashSet<string> MediaExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        if (IsImageTarget(target))
-        {
-            return true;
-        }
+        ".pdf",
+        ".mp3", ".wav", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".flac",
+        ".mp4", ".webm", ".m4v", ".mov", ".mkv", ".ogv", ".avi", ".3gp",
+        ".avif", ".heic", ".tif", ".tiff", ".ico"
+    };
 
-        var ext = Path.GetExtension(target ?? string.Empty);
-        return ext.Equals(".pdf", StringComparison.OrdinalIgnoreCase) ||
-               ext.Equals(".mp3", StringComparison.OrdinalIgnoreCase) ||
-               ext.Equals(".mp4", StringComparison.OrdinalIgnoreCase) ||
-               ext.Equals(".webm", StringComparison.OrdinalIgnoreCase) ||
-               ext.Equals(".wav", StringComparison.OrdinalIgnoreCase);
-    }
+    public static bool IsMediaTarget(string target)
+        => IsImageTarget(target) || MediaExtensions.Contains(Path.GetExtension(target ?? string.Empty));
 
     public static string? ResolveMedia(string target, string? documentPath, IEnumerable<string>? folders = null)
     {
