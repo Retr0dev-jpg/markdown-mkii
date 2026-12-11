@@ -69,6 +69,10 @@ public static class WikiIndex
     public static bool IsMediaTarget(string target)
         => IsImageTarget(target) || MediaExtensions.Contains(Path.GetExtension(target ?? string.Empty));
 
+    /// <summary>Whether an embed can show a file as text: Markdown and .txt files, and files without an extension (LICENSE).</summary>
+    internal static bool IsEmbeddable(string path)
+        => DocumentStore.IsMarkdown(path) || !Path.HasExtension(path);
+
     public static string? ResolveMedia(string target, string? documentPath)
     {
         target = (target ?? string.Empty).Trim().Replace('\\', '/');

@@ -524,7 +524,10 @@ public static class PreviewBuilder
         }
         else
         {
-            var resolved = path.Length == 0 ? ctx.DocumentPath : CachedLocal("embed", path, ctx, () => ResolveLocalDocument(path, ctx));
+            // A link may open report.docx; an embed would show its bytes as text.
+            var resolved = path.Length == 0
+                ? ctx.DocumentPath
+                : CachedLocal("embed", path, ctx, () => ResolveLocalDocument(path, ctx) is { } file && WikiIndex.IsEmbeddable(file) ? file : null);
             if (string.IsNullOrEmpty(resolved))
             {
                 return new WikiEmbedInline(target, heading, url, [], true);

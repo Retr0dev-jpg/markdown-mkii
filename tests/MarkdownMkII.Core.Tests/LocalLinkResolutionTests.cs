@@ -178,6 +178,22 @@ public sealed class LocalLinkResolutionTests : IDisposable
         Assert.Equal(Path.Combine(root, "notes.txt"), embed.Url);
     }
 
+    [Theory]
+    [InlineData("report.docx", "report.docx", true)]
+    [InlineData("pic.png.md", "pic.png", true)]
+    [InlineData("LICENSE", "LICENSE", false)]
+    [InlineData("README.markdown", "README.markdown", false)]
+    public void Only_Text_Files_Can_Be_Embedded_While_Links_Open_Any_File(string target, string file, bool missing)
+    {
+        File.WriteAllBytes(Path.Combine(root, file), [0x50, 0x4B, 0x03, 0x04, 0x00, 0xFF]);
+
+        var embed = Assert.IsType<WikiEmbedInline>(Assert.Single(Assert.IsType<ParagraphBlockIr>(Assert.Single(PreviewBuilder.Build("![[" + target + "]]", Document).Blocks)).Inlines));
+
+        Assert.Equal(missing, embed.Missing);
+        Assert.Equal(missing, embed.Children.Count == 0);
+        Assert.Equal(Path.Combine(root, file), SingleLink(PreviewBuilder.Build("[[" + target + "]]", Document)).Url);
+    }
+
     [Fact]
     public void Local_Link_Resolution_Is_Reused_Across_Rebuilds()
     {
