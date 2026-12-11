@@ -333,6 +333,7 @@ public static class NoteSecurity
             await window.Editor.CloseEditorAsync();
             if (window.Editor.CurrentNote is not null) return;
         }
+        var generation = epoch;
         Blocking = true;
         try
         {
@@ -341,8 +342,13 @@ public static class NoteSecurity
             else await NoteArchive.Database.ProtectAsync(id);
         }
         catch { await FailureAsync(); return; }
-        finally { Blocking = false; NoteArchive.NotifyChanged(); }
-        await window.Editor.OpenNoteAsync(id);
+        finally
+        {
+            // A lock that started during the conversion owns Blocking until it completes.
+            if (generation == epoch) Blocking = false;
+            NoteArchive.NotifyChanged();
+        }
+        if (generation == epoch) await window.Editor.OpenNoteAsync(id);
     }
 
     public static Task LockAsync()
