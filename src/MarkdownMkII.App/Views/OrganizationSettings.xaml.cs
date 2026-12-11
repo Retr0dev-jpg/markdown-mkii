@@ -2,6 +2,7 @@
 using MarkdownMkII.Services.Localization;
 using MarkdownMkII.Storage;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 
 namespace MarkdownMkII.Views;
@@ -14,6 +15,12 @@ public sealed partial class OrganizationSettings : UserControl
     public OrganizationSettings()
     {
         InitializeComponent();
+        // A row is read by the item's ToString, and NamedLabel is a Storage record that cannot localize its count.
+        LabelsList.ContainerContentChanging += (_, args) =>
+        {
+            if (args.Item is NamedLabel label)
+                AutomationProperties.SetName(args.ItemContainer, label.Name + ", " + Strings.Format(Strings.DefaultMap, "OrganizationNoteCount", label.Count));
+        };
         KindBox.Items.Add(Strings.T("ArchiveCategories"));
         KindBox.Items.Add(Strings.T("ArchiveTags"));
         KindBox.SelectedIndex = 0;
