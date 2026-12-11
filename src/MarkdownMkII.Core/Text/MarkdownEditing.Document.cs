@@ -2,6 +2,10 @@
 
 public static partial class MarkdownEditing
 {
+    /// <summary>A trailing <c> ^id</c> block ID; it accepts every letter and digit that <see cref="HeadingAnchor"/> keeps.</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"\s\^([\p{L}\p{N}_-]+)\s*$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex BlockIdSuffix();
+
     public static string AsQuote(string text)
     {
         text ??= string.Empty;
@@ -61,14 +65,9 @@ public static partial class MarkdownEditing
         }
 
         var map = new LineMap(text);
-        if (map.LineCount == 0)
-        {
-            return Replace(text, 0, 0, " ^" + id, 1, id.Length + 1);
-        }
-
         var line = map.LineOfOffset(Math.Clamp(start, 0, Math.Max(0, text.Length)));
         var lineText = map.LineText(line);
-        if (System.Text.RegularExpressions.Regex.IsMatch(lineText, @"\s\^[A-Za-z0-9_-]+\s*$"))
+        if (BlockIdSuffix().IsMatch(lineText) || ProtectedLines(text, map)[line])
         {
             return new EditResult(text, start, 0);
         }
@@ -83,44 +82,25 @@ public static partial class MarkdownEditing
     {
         text ??= string.Empty;
         var map = new LineMap(text);
-        var lines = Lines(map);
-        var fences = FenceFold.Ranges(text);
+        var protectedLines = ProtectedLines(text, map);
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        for (var i = 0; i < lines.Count; i++)
+        for (var i = 0; i < map.LineCount; i++)
         {
-            if (FenceFold.At(fences, i) is { } fence && i > fence.StartLine && i < fence.EndLine)
-            {
-                continue;
-            }
-
-            var match = System.Text.RegularExpressions.Regex.Match(lines[i], @"\s\^([A-Za-z0-9_-]+)\s*$");
-            if (match.Success)
+            if (!protectedLines[i] && BlockIdSuffix().Match(map.LineText(i)) is { Success: true } match)
             {
                 used.Add(match.Groups[1].Value);
             }
         }
 
         var changed = false;
-        for (var i = 0; i < lines.Count; i++)
+        var result = TransformLines(text, 0, map.LineCount - 1, (i, line) =>
         {
-            if (FenceFold.At(fences, i) is { } fence && i > fence.StartLine && i < fence.EndLine)
+            if (protectedLines[i] || HeadingLevel(line) == 0 || BlockIdSuffix().IsMatch(line))
             {
-                continue;
+                return line;
             }
 
-            var level = HeadingLevel(lines[i]);
-            if (level == 0)
-            {
-                continue;
-            }
-
-            if (System.Text.RegularExpressions.Regex.IsMatch(lines[i], @"\s\^[A-Za-z0-9_-]+\s*$"))
-            {
-                continue;
-            }
-
-            var title = StripHeading(lines[i]);
-            var slug = HeadingAnchor(title);
+            var slug = HeadingAnchor(StripHeading(line));
             if (slug.Length == 0)
             {
                 slug = "h" + (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -134,49 +114,20 @@ public static partial class MarkdownEditing
                 n++;
             }
 
-            lines[i] = lines[i].TrimEnd() + " ^" + unique;
             changed = true;
-        }
-
-        if (!changed)
-        {
-            return null;
-        }
-
-        return RebuildLines(lines, text, 0, 0);
+            return line.TrimEnd() + " ^" + unique;
+        }, 0, 0);
+        return changed ? result : null;
     }
 
     public static EditResult? StripBlockIds(string text)
     {
         text ??= string.Empty;
         var map = new LineMap(text);
-        var lines = Lines(map);
-        var fences = FenceFold.Ranges(text);
-        var changed = false;
-        for (var i = 0; i < lines.Count; i++)
-        {
-            if (FenceFold.At(fences, i) is { } fence && i > fence.StartLine && i < fence.EndLine)
-            {
-                continue;
-            }
-
-            var next = System.Text.RegularExpressions.Regex.Replace(
-                lines[i],
-                @"\s\^[A-Za-z0-9_-]+\s*$",
-                string.Empty);
-            if (!string.Equals(next, lines[i], StringComparison.Ordinal))
-            {
-                changed = true;
-                lines[i] = next;
-            }
-        }
-
-        if (!changed)
-        {
-            return null;
-        }
-
-        return RebuildLines(lines, text, 0, 0);
+        var protectedLines = ProtectedLines(text, map);
+        var result = TransformLines(text, 0, map.LineCount - 1,
+            (i, line) => protectedLines[i] ? line : BlockIdSuffix().Replace(line, string.Empty), 0, 0);
+        return string.Equals(result.Text, text, StringComparison.Ordinal) ? null : result;
     }
 
     public static EditResult? UnwrapFence(string text, int start, int length)
@@ -184,21 +135,20 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         var map = new LineMap(text);
         var line = map.LineOfOffset(Math.Clamp(start, 0, text.Length));
-        var fence = FenceFold.At(FenceFold.Ranges(text), line);
-        if (fence is null || fence.Value.EndLine <= fence.Value.StartLine)
+        if (FenceFold.At(FenceFold.Ranges(text), line) is not { } fence)
         {
             return null;
         }
 
-        var lines = Lines(map);
-        if (fence.Value.EndLine >= lines.Count)
+        var body = Lines(map).Skip(fence.StartLine + 1).Take(fence.EndLine - fence.StartLine - 1).ToList();
+        if (body.Count == 0)
         {
-            return null;
+            var fenceStart = map.OffsetOfLine(fence.StartLine);
+            return Replace(text, fenceStart, map.OffsetOfLine(fence.EndLine + 1) - fenceStart, string.Empty, fenceStart, 0);
         }
 
-        lines.RemoveAt(fence.Value.EndLine);
-        lines.RemoveAt(fence.Value.StartLine);
-        return RebuildLines(lines, text, map.OffsetOfLine(fence.Value.StartLine), 0);
+        var (rebuilt, bodyStart, _) = SpliceLines(text, map, fence.StartLine, fence.EndLine, body);
+        return new EditResult(rebuilt, bodyStart, 0);
     }
 
     public static EditResult? SetFenceLanguage(string text, int start, string? language)
@@ -212,8 +162,7 @@ public static partial class MarkdownEditing
             return null;
         }
 
-        var lines = Lines(map);
-        var open = lines[fence.Value.StartLine];
+        var open = map.LineText(fence.Value.StartLine);
         var indentLength = 0;
         while (indentLength < open.Length && (open[indentLength] == ' ' || open[indentLength] == '\t'))
         {
@@ -239,50 +188,58 @@ public static partial class MarkdownEditing
             return null;
         }
 
-        lines[fence.Value.StartLine] = next;
-        return RebuildLines(lines, text, map.OffsetOfLine(fence.Value.StartLine), next.Length);
+        var openStart = map.OffsetOfLine(fence.Value.StartLine);
+        return Replace(text, openStart, open.Length, next, openStart, next.Length);
     }
 
     public static EditResult? StripHtmlComments(string text)
     {
         text ??= string.Empty;
-        var fences = FenceFold.Ranges(text);
         var map = new LineMap(text);
-        var changed = false;
-        string rebuilt;
-        try
+        var code = ProtectedLines(text, map, html: false);
+        var rebuilt = new System.Text.StringBuilder(text.Length);
+        var copied = 0;
+        var index = 0;
+        while ((index = text.IndexOf("<!--", index, StringComparison.Ordinal)) >= 0)
         {
-            rebuilt = System.Text.RegularExpressions.Regex.Replace(
-                text,
-                @"<!--[\s\S]*?-->",
-                match =>
-                {
-                    var line = map.LineOfOffset(Math.Clamp(match.Index, 0, Math.Max(0, text.Length - 1)));
-                    if (FenceFold.At(fences, line) is { } fence &&
-                        line > fence.StartLine &&
-                        line < fence.EndLine)
-                    {
-                        return match.Value;
-                    }
+            // A comment written in code, inline code or the front matter is shown text, not a comment.
+            var line = map.LineOfOffset(index);
+            if (code[line] || InCodeSpan(map.LineText(line), index - map.OffsetOfLine(line)))
+            {
+                index += 4;
+                continue;
+            }
 
-                    changed = true;
-                    return string.Empty;
-                },
-                System.Text.RegularExpressions.RegexOptions.CultureInvariant,
-                TimeSpan.FromMilliseconds(80));
+            var close = text.IndexOf("-->", index + 4, StringComparison.Ordinal);
+            if (close < 0)
+            {
+                break;
+            }
+
+            if (Enumerable.Range(line, map.LineOfOffset(close) - line + 1).Any(item => code[item]))
+            {
+                index += 4;
+                continue;
+            }
+
+            rebuilt.Append(text, copied, index - copied);
+            copied = index = close + 3;
         }
-        catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
+
+        if (copied == 0)
         {
             return null;
         }
 
-        if (!changed)
-        {
-            return null;
-        }
-
-        return new EditResult(rebuilt, 0, 0);
+        rebuilt.Append(text, copied, text.Length - copied);
+        return new EditResult(rebuilt.ToString(), 0, 0);
     }
+
+    private static bool InCodeSpan(string line, int column)
+        => CodeSpan().Matches(line).Any(span => column >= span.Index && column < span.Index + span.Length);
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(`+).*?\1", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex CodeSpan();
 
     public static EditResult StripFrontMatter(string text)
     {

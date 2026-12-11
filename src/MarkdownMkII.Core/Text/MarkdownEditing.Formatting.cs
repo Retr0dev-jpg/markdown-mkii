@@ -1,32 +1,29 @@
-﻿namespace MarkdownMkII.Core.Text;
+﻿using Markdig.Syntax;
+using MarkdownMkII.Core.Markdown;
+
+namespace MarkdownMkII.Core.Text;
 
 public static partial class MarkdownEditing
 {
     public static EditResult FormatDocument(string text)
     {
         text ??= string.Empty;
-        var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
-        var fence = new MarkdownFence();
+        var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        var lines = normalized.Split('\n');
+        var code = MarkdownFence.CodeLines(new LineMap(normalized));
         var formatted = new List<string>(lines.Length);
         var blank = 0;
         for (var index = 0; index < lines.Length; index++)
         {
             var raw = lines[index];
-            var inside = fence.IsOpen;
-            if (fence.Advance(raw) || inside)
+            if (code[index])
             {
                 formatted.Add(raw);
                 blank = 0;
                 continue;
             }
 
-            var line = raw.TrimEnd();
-            // Two trailing spaces before another line of the same paragraph are a hard line break.
-            if (line.Length > 0 && raw.EndsWith("  ", StringComparison.Ordinal) &&
-                index + 1 < lines.Length && lines[index + 1].Trim().Length > 0)
-            {
-                line += "  ";
-            }
+            var line = TrimTrailingWhitespace(raw, index + 1 < lines.Length && !code[index + 1] ? lines[index + 1] : null);
             blank = line.Length == 0 ? blank + 1 : 0;
             if (blank <= 2)
             {
@@ -34,10 +31,12 @@ public static partial class MarkdownEditing
             }
         }
 
-        var result = string.Join('\n', formatted);
-        if (result.Length > 0 && !result.EndsWith('\n'))
+        // Mixed line endings become the document's first one.
+        var newline = PreferredNewline(text);
+        var result = string.Join(newline, formatted);
+        if (result.Length > 0 && !result.EndsWith(newline, StringComparison.Ordinal))
         {
-            result += "\n";
+            result += newline;
         }
 
         return new EditResult(RenumberOrderedLists(result), 0, 0);
@@ -47,14 +46,13 @@ public static partial class MarkdownEditing
     {
         markdown ??= string.Empty;
         var map = new LineMap(markdown);
-        var fence = new MarkdownFence();
+        var code = MarkdownFence.CodeLines(map);
         var rebuilt = new System.Text.StringBuilder(markdown.Length);
         for (var line = 0; line < map.LineCount; line++)
         {
             var raw = map.LineText(line);
-            var inside = fence.IsOpen;
-            var boundary = fence.Advance(raw);
-            rebuilt.Append(inside || boundary ? raw : raw.TrimEnd());
+            var next = line + 1 < map.LineCount && !code[line + 1] ? map.LineText(line + 1) : null;
+            rebuilt.Append(code[line] ? raw : TrimTrailingWhitespace(raw, next));
             var span = map.LineSpan(line);
             rebuilt.Append(markdown, span.Start + raw.Length, span.Length - raw.Length);
         }
@@ -62,94 +60,112 @@ public static partial class MarkdownEditing
         return rebuilt.ToString();
     }
 
+    /// <summary>
+    /// Trims the end of a line but keeps two trailing spaces before <paramref name="next"/> paragraph text: they are a
+    /// hard line break. <paramref name="next"/> is null when no line follows or it is code.
+    /// </summary>
+    private static string TrimTrailingWhitespace(string raw, string? next)
+    {
+        var line = raw.TrimEnd();
+        return line.Length > 0 && raw.EndsWith("  ", StringComparison.Ordinal) && next is not null && next.Trim().Length > 0
+            ? line + "  "
+            : line;
+    }
+
     public static EditResult NumberHeadings(string text)
     {
         text ??= string.Empty;
         var map = new LineMap(text);
-        var fences = FenceFold.Ranges(text);
         var protectedLines = ProtectedLines(text, map);
-        var counters = new int[7];
-        var rebuilt = new System.Text.StringBuilder(text.Length);
+        var levels = new int[map.LineCount];
         for (var line = 0; line < map.LineCount; line++)
         {
-            if (line > 0)
-            {
-                rebuilt.Append('\n');
-            }
-
-            var raw = map.LineText(line);
-            if (protectedLines[line] || FenceFold.At(fences, line) is { } fence && line > fence.StartLine && line < fence.EndLine)
-            {
-                rebuilt.Append(raw);
-                continue;
-            }
-
-            var level = HeadingLevel(raw);
-            if (level is < 1 or > 6)
-            {
-                rebuilt.Append(raw);
-                continue;
-            }
-
-            var hashes = new string('#', level);
-            var title = raw.TrimStart();
-            title = title[level..].TrimStart();
-            title = StripHeadingNumber(title);
-            for (var i = level + 1; i < counters.Length; i++)
-            {
-                counters[i] = 0;
-            }
-
-            counters[level]++;
-            var parts = new List<string>(level);
-            for (var i = 1; i <= level; i++)
-            {
-                parts.Add(counters[i].ToString());
-            }
-
-            rebuilt.Append(hashes).Append(' ').Append(string.Join('.', parts)).Append(' ').Append(title);
+            levels[line] = protectedLines[line] ? 0 : HeadingLevel(map.LineText(line));
         }
 
-        if (text.EndsWith('\n') && rebuilt.Length > 0 && rebuilt[^1] != '\n')
+        // Numbers count from the shallowest level present, so sections that start at ## get 1, 2 and not 0.1, 0.2.
+        var baseLevel = levels.Where(level => level > 0).DefaultIfEmpty(1).Min();
+        var counters = new int[7];
+        var rebuilt = new System.Text.StringBuilder(text.Length + 64);
+        for (var line = 0; line < map.LineCount; line++)
         {
-            rebuilt.Append('\n');
+            var raw = map.LineText(line);
+            var level = levels[line];
+            if (level == 0)
+            {
+                rebuilt.Append(raw);
+            }
+            else
+            {
+                Array.Clear(counters, level + 1, counters.Length - level - 1);
+                for (var parent = baseLevel; parent < level; parent++)
+                {
+                    // A skipped level counts as present instead of producing a 0 component.
+                    counters[parent] = Math.Max(counters[parent], 1);
+                }
+
+                counters[level]++;
+                var number = counters[baseLevel..(level + 1)];
+                var title = raw.TrimStart()[level..].TrimStart();
+                title = title[GeneratedNumberLength(title, number)..].TrimStart();
+                rebuilt.Append('#', level).Append(' ').AppendJoin('.', number);
+                if (title.Length > 0)
+                {
+                    rebuilt.Append(' ').Append(title);
+                }
+            }
+
+            var span = map.LineSpan(line);
+            rebuilt.Append(text, span.Start + raw.Length, span.Length - raw.Length);
         }
 
         return new EditResult(rebuilt.ToString(), 0, 0);
     }
 
-    private static string StripHeadingNumber(string title)
+    /// <summary>
+    /// Length of a number this command could have written before <paramref name="title"/>, or 0. It needs one component
+    /// per level and values at most one above <paramref name="number"/>, so titles like "2024 review" or "3 reasons" keep
+    /// their own numbers.
+    /// </summary>
+    private static int GeneratedNumberLength(string title, int[] number)
     {
-        title ??= string.Empty;
         var i = 0;
-        while (i < title.Length && char.IsDigit(title[i]))
+        for (var part = 0; part < number.Length; part++)
         {
-            while (i < title.Length && char.IsDigit(title[i]))
+            if (part > 0)
+            {
+                if (i >= title.Length || title[i] != '.')
+                {
+                    return 0;
+                }
+
+                i++;
+            }
+
+            var digits = i;
+            while (i < title.Length && char.IsAsciiDigit(title[i]) && i - digits < 9)
             {
                 i++;
             }
 
-            if (i < title.Length && title[i] == '.')
+            if (i == digits || title[digits] == '0' || int.Parse(title.AsSpan(digits, i - digits), System.Globalization.CultureInfo.InvariantCulture) > number[part] + 1)
             {
-                i++;
-                continue;
+                return 0;
             }
-
-            if (i < title.Length && title[i] == ' ')
-            {
-                return title[(i + 1)..].TrimStart();
-            }
-
-            break;
         }
 
-        return title;
+        if (i < title.Length && title[i] == '.')
+        {
+            i++;
+        }
+
+        return i == title.Length || title[i] == ' ' ? i : 0;
     }
 
     /// <summary>
     /// Renumbers each ordered list from its first number, keeping its delimiter. Continuation lines,
     /// indented code and blank lines inside items keep the list open; a margin paragraph after a blank
-    /// line, a margin fence or a bullet at the same depth end it.
+    /// line, a margin heading, rule, quote or fence, or a bullet at the same depth end it.
     /// </summary>
     private static string RenumberOrderedLists(string text)
     {
@@ -183,7 +199,8 @@ public static partial class MarkdownEditing
             var isItem = TryListPrefix(line, out var indent, out var marker, out var rest, out var number);
             if (!isItem)
             {
-                if (!Indented(line) && previousBlank) counters.Clear();
+                // A heading, rule or quote at the margin ends the list; other text is a lazy continuation.
+                if (!Indented(line) && (previousBlank || HeadingLevel(line) > 0 || IsThematicBreak(line) || line.StartsWith('>'))) counters.Clear();
                 previousBlank = false;
                 continue;
             }
@@ -208,17 +225,32 @@ public static partial class MarkdownEditing
             previousBlank = false;
         }
 
-        return string.Join('\n', lines);
+        return string.Join(PreferredNewline(text), lines);
     }
 
-    /// <summary>Lines that text commands must not rewrite: fenced code and the front matter block.</summary>
-    private static bool[] ProtectedLines(string text, LineMap map)
+    /// <summary>
+    /// Lines that text commands must not rewrite: code (fenced, also unclosed, and indented), the front matter
+    /// and, when <paramref name="html"/> is set, raw HTML blocks.
+    /// </summary>
+    private static bool[] ProtectedLines(string text, LineMap map, bool html = true)
     {
         var result = MarkdownFence.CodeLines(map);
         if (FrontMatter.TryLocate(text, out _, out _, out var bodyStart))
         {
             var last = map.LineOfOffset(Math.Max(0, bodyStart - 1));
             for (var i = 0; i <= last && i < result.Length; i++) result[i] = true;
+        }
+
+        // The parser also finds indented code, code nested in lists and quotes, and HTML blocks.
+        foreach (var block in Markdig.Markdown.Parse(text, PipelineFactory.Export).Descendants<LeafBlock>())
+        {
+            if (block is not CodeBlock && !(html && block is HtmlBlock))
+            {
+                continue;
+            }
+
+            var last = map.LineOfOffset(Math.Max(block.Span.Start, block.Span.End));
+            for (var i = map.LineOfOffset(block.Span.Start); i <= last && i < result.Length; i++) result[i] = true;
         }
 
         return result;
@@ -240,10 +272,12 @@ public static partial class MarkdownEditing
             return new EditResult(text, start, length);
         }
 
-        var lines = Lines(map);
-        var joined = string.Join(' ', lines.Skip(first).Take(last - first + 1).Select(l => l.Trim()).Where(l => l.Length > 0));
-        var rebuilt = lines.Take(first).Append(joined).Concat(lines.Skip(last + 1)).ToList();
-        return RebuildLines(rebuilt, text, map.OffsetOfLine(first), joined.Length);
+        // The joined line keeps the first line's indentation, so a nested item stays nested.
+        var parts = Lines(map).Skip(first).Take(last - first + 1).Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+        var firstText = map.LineText(first);
+        var indent = firstText.Trim().Length > 0 ? firstText[..(firstText.Length - firstText.TrimStart().Length)] : string.Empty;
+        var (rebuilt, blockStart, blockLength) = SpliceLines(text, map, first, last, [indent + string.Join(' ', parts)]);
+        return new EditResult(rebuilt, blockStart, blockLength);
     }
 
     public static EditResult ReflowParagraph(string text, int start, int length)
@@ -254,54 +288,35 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         width = width <= 0 ? 80 : width;
         (start, length) = Clamp(text, start, length);
+        if (text.Length == 0)
+        {
+            return new EditResult(text, start, length);
+        }
+
+        // Only a top-level paragraph is rewrapped: the parser keeps lists, quotes, headings, tables, code,
+        // HTML and front matter out of it, also when they follow a paragraph line without a blank line.
         var map = new LineMap(text);
-        if (map.LineCount == 0 || text.Length == 0)
+        var line = map.LineOfOffset(start);
+        var paragraph = Markdig.Markdown.Parse(text, PipelineFactory.Export).OfType<ParagraphBlock>()
+            .FirstOrDefault(block => map.LineOfOffset(block.Span.Start) <= line && line <= map.LineOfOffset(block.Span.End));
+        if (paragraph is null)
         {
             return new EditResult(text, start, length);
         }
 
-        var line = map.LineOfOffset(Math.Clamp(start, 0, text.Length));
-        var protectedLines = ProtectedLines(text, map);
-        if (protectedLines[line])
-        {
-            return new EditResult(text, start, length);
-        }
-
-        var first = line;
-        while (first > 0 && !protectedLines[first - 1] && map.LineText(first - 1).Trim().Length > 0)
-        {
-            first--;
-        }
-
-        var last = line;
-        while (last + 1 < map.LineCount && !protectedLines[last + 1] && map.LineText(last + 1).Trim().Length > 0)
-        {
-            last++;
-        }
-
+        var first = map.LineOfOffset(paragraph.Span.Start);
+        var last = map.LineOfOffset(paragraph.Span.End);
         var firstText = map.LineText(first);
-        var trimmed = firstText.TrimStart();
-        if (trimmed.StartsWith('#') ||
-            trimmed.StartsWith("```", StringComparison.Ordinal) ||
-            trimmed.StartsWith("~~~", StringComparison.Ordinal) ||
-            trimmed.StartsWith('|') ||
-            IsListLine(firstText, ordered: false) ||
-            IsListLine(firstText, ordered: true))
+        var indent = firstText[..(firstText.Length - firstText.TrimStart().Length)];
+        var words = string.Join(' ', Lines(map).Skip(first).Take(last - first + 1).Select(item => item.Trim()));
+        var wrapped = WrapWords(words, Math.Max(1, width - indent.Length)).Select(item => indent + item).ToList();
+        if (wrapped.Count == 0)
         {
             return new EditResult(text, start, length);
         }
 
-        var lines = Lines(map);
-        var paragraph = string.Join(' ', lines.Skip(first).Take(last - first + 1).Select(item => item.Trim()).Where(item => item.Length > 0));
-        if (paragraph.Length == 0)
-        {
-            return new EditResult(text, start, length);
-        }
-
-        var wrapped = WrapWords(paragraph, width);
-        var rebuilt = lines.Take(first).Concat(wrapped).Concat(lines.Skip(last + 1)).ToList();
-        var selectionLength = wrapped.Sum(item => item.Length) + Math.Max(0, wrapped.Count - 1);
-        return RebuildLines(rebuilt, text, map.OffsetOfLine(first), selectionLength);
+        var (rebuilt, blockStart, blockLength) = SpliceLines(text, map, first, last, wrapped);
+        return new EditResult(rebuilt, blockStart, blockLength);
     }
 
     private static IReadOnlyList<string> WrapWords(string paragraph, int width)
@@ -317,7 +332,8 @@ public static partial class MarkdownEditing
                 continue;
             }
 
-            if (current.Length + 1 + word.Length <= width)
+            // At the start of a line these words would begin a list, quote, heading, fence or setext underline.
+            if (current.Length + 1 + word.Length <= width || StartsBlock(word))
             {
                 current.Append(' ').Append(word);
                 continue;
@@ -334,6 +350,45 @@ public static partial class MarkdownEditing
         }
 
         return lines;
+    }
+
+    private static bool IsThematicBreak(string line)
+    {
+        var trimmed = line.Trim();
+        if (trimmed.Length < 3 || trimmed[0] is not ('-' or '*' or '_'))
+        {
+            return false;
+        }
+
+        var marks = 0;
+        foreach (var c in trimmed)
+        {
+            if (c == trimmed[0]) marks++;
+            else if (c is not (' ' or '\t')) return false;
+        }
+
+        return marks >= 3;
+    }
+
+    private static bool StartsBlock(string word)
+    {
+        if (word is "+" || word[0] is '>' || word.StartsWith("```", StringComparison.Ordinal) || word.StartsWith("~~~", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (word.All(static c => c is '#') && word.Length <= 6 || word.All(static c => c is '=') || word.All(static c => c is '-') ||
+            word.All(static c => c is '*') || word.All(static c => c is '_'))
+        {
+            return true;
+        }
+
+        if (word.Length is >= 2 and <= 10 && word[^1] is '.' or ')' && word[..^1].All(char.IsAsciiDigit))
+        {
+            return true;
+        }
+
+        return word.Length > 1 && word[0] == '<' && (char.IsAsciiLetter(word[1]) || word[1] is '/' or '!' or '?');
     }
 
     public static EditResult ChangeCase(string text, int start, int length, bool upper)
@@ -363,66 +418,117 @@ public static partial class MarkdownEditing
         var map = new LineMap(text);
         var builder = new System.Text.StringBuilder(text.Length);
         var protectedLines = ProtectedLines(text, map);
+        var comments = HtmlComments(text);
+        var comment = 0;
         for (var i = 0; i < map.LineCount; i++)
         {
             var line = map.LineText(i);
-            var trimmed = line.Trim();
-            var rule = trimmed.Length >= 3 && trimmed.All(c => c is '-' or '=' or '*' or '_' or ' ');
-            if (!protectedLines[i] && !rule)
+            var (lineStart, spanLength) = map.LineSpan(i);
+            var ending = text.Substring(lineStart + line.Length, spanLength - line.Length);
+            // Rules, setext underlines and table delimiter rows: their dashes are syntax, not prose.
+            var structural = line.Trim().All(c => c is '-' or '=' or '*' or '_' or '|' or ':' or ' ' or '\t');
+            if (!protectedLines[i] && !structural)
             {
-                line = ApplyTypographerLine(line);
+                while (comment < comments.Count && comments[comment].End <= lineStart)
+                {
+                    comment++;
+                }
+
+                var masks = new List<(int Start, int End)>();
+                for (var c = comment; c < comments.Count && comments[c].Start < lineStart + line.Length; c++)
+                {
+                    masks.Add((Math.Max(0, comments[c].Start - lineStart), Math.Min(line.Length, comments[c].End - lineStart)));
+                }
+
+                line = ApplyTypographerLine(line, masks);
             }
 
-            if (i > 0)
-            {
-                builder.Append('\n');
-            }
-
-            builder.Append(line);
+            builder.Append(line).Append(ending);
         }
 
         return new EditResult(builder.ToString(), 0, 0);
     }
 
-    private static string ApplyTypographerLine(string line)
+    /// <summary>Closed HTML comments, which may span lines inside a paragraph.</summary>
+    private static List<(int Start, int End)> HtmlComments(string text)
     {
-        var urls = new List<string>();
-        string protectedLine;
+        var comments = new List<(int Start, int End)>();
+        var index = 0;
+        while ((index = text.IndexOf("<!--", index, StringComparison.Ordinal)) >= 0)
+        {
+            var close = text.IndexOf("-->", index + 4, StringComparison.Ordinal);
+            if (close < 0)
+            {
+                break;
+            }
+
+            comments.Add((index, close + 3));
+            index = close + 3;
+        }
+
+        return comments;
+    }
+
+    /// <summary>
+    /// Markup whose quotes and dashes are syntax: code spans, comments, tags, autolinks, URLs, link destinations and
+    /// titles, wikilinks, inline math and link reference definitions.
+    /// </summary>
+    [System.Text.RegularExpressions.GeneratedRegex(
+        @"(`+).*?\1|<!--.*?-->|</?[A-Za-z][^<>]*>|<[^<>\s]+>|https?://\S+|\]\([^)]*\)|\[\[[^\]]*\]\]|\$[^$]+\$|^ {0,3}\[[^\]]+\]:.*",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant, 50)]
+    private static partial System.Text.RegularExpressions.Regex TypographerMarkup();
+
+    private static string ApplyTypographerLine(string line, List<(int Start, int End)> masks)
+    {
+        var masked = new bool[line.Length];
+        foreach (var (from, to) in masks)
+        {
+            Array.Fill(masked, true, from, Math.Max(0, to - from));
+        }
+
         try
         {
-            protectedLine = System.Text.RegularExpressions.Regex.Replace(
-                line,
-                @"(`+).*?\1|https?://\S+|<[^<>\s]+>",
-                match =>
-                {
-                    urls.Add(match.Value);
-                    return "\u0001" + (urls.Count - 1) + "\u0001";
-                },
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase,
-                TimeSpan.FromMilliseconds(50));
+            foreach (System.Text.RegularExpressions.Match match in TypographerMarkup().Matches(line))
+            {
+                Array.Fill(masked, true, match.Index, match.Length);
+            }
         }
         catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
         {
-            protectedLine = line;
+            return line;
         }
 
-        protectedLine = protectedLine.Replace("---", "—", StringComparison.Ordinal)
-            .Replace("...", "…", StringComparison.Ordinal)
-            .Replace("--", "–", StringComparison.Ordinal);
-        protectedLine = ApplySmartQuotes(protectedLine);
-        for (var i = 0; i < urls.Count; i++)
-        {
-            protectedLine = protectedLine.Replace("\u0001" + i + "\u0001", urls[i], StringComparison.Ordinal);
-        }
-
-        return protectedLine;
-    }
-
-    private static string ApplySmartQuotes(string line)
-    {
         var builder = new System.Text.StringBuilder(line.Length);
         var opening = true;
-        foreach (var ch in line)
+        for (var start = 0; start < line.Length;)
+        {
+            var end = start;
+            while (end < line.Length && masked[end] == masked[start])
+            {
+                end++;
+            }
+
+            if (masked[start])
+            {
+                builder.Append(line, start, end - start);
+            }
+            else
+            {
+                var prose = line[start..end].Replace("---", "—", StringComparison.Ordinal)
+                    .Replace("...", "…", StringComparison.Ordinal)
+                    .Replace("--", "–", StringComparison.Ordinal);
+                AppendSmartQuotes(builder, prose, ref opening);
+            }
+
+            start = end;
+        }
+
+        return builder.ToString();
+    }
+
+    private static void AppendSmartQuotes(System.Text.StringBuilder builder, string prose, ref bool opening)
+    {
+        foreach (var ch in prose)
         {
             if (ch is '"')
             {
@@ -440,7 +546,5 @@ public static partial class MarkdownEditing
 
             builder.Append(ch);
         }
-
-        return builder.ToString();
     }
 }
