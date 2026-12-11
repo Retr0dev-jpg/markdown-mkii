@@ -148,13 +148,16 @@ public partial class EditorViewModel
             // A persistent failure (read-only file, full disk) would otherwise log and retry every few seconds forever.
             if (saveRetry.Fail(ex))
                 DiagnosticsService.LogError(local ? "LocalFile" : "Archive", local ? "Saving the local file failed" : "Saving the note failed", ex);
+            // Asked before a retry is scheduled: a retry while the save-failure dialog is open would change what it keeps or discards.
+            if (requested && await LeaveAfterFailedSaveAsync(ex))
+                return true;
             // A conflict, a deleted note or a locked archive fails the same way on every retry.
             if (ex is not (NoteConflictException or NoteLockedException or KeyNotFoundException) && CurrentNote?.IsDirty == true)
             {
                 saveDeadline.Interval = saveRetry.Delay;
                 saveDeadline.Start();
             }
-            return requested && await LeaveAfterFailedSaveAsync(ex);
+            return false;
         }
     }
 

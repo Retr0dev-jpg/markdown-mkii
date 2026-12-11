@@ -122,14 +122,20 @@ public partial class EditorViewModel
     /// <summary>Offers to keep the changes in a copy or to discard them; true when nothing is left unsaved.</summary>
     private async Task<bool> ResolveSaveFailureAsync(NoteEditorViewModel tab, Exception error)
     {
-        if (saveFailureOpen || NoteSecurity.Blocking || tab.SavedText is not { } savedText)
+        if (saveFailureOpen || NoteSecurity.Blocking || tab.SavedText is null)
             return false;
         saveFailureOpen = true;
+        // Nothing is saved while the user decides; cancelling schedules the retry again.
+        saveDelay.Stop();
+        saveDeadline.Stop();
         try
         {
             var choice = await AskSaveFailureAsync(tab.FilePath is { } path ? Path.GetFileName(path) : tab.Title, error.Message);
             if (choice == SaveFailureChoice.Cancel || NoteSecurity.Blocking || !ReferenceEquals(tab, CurrentNote))
                 return false;
+            // A save already running when the dialog opened may have stored the changes.
+            if (!tab.IsDirty)
+                return true;
             if (choice == SaveFailureChoice.SaveCopy)
             {
                 if (!await SaveCopyAsync(tab))
@@ -139,8 +145,8 @@ public partial class EditorViewModel
                     return !tab.IsDirty;
             }
 
-            // Discarded, or kept in the copy: the note returns to its saved text, as an edit that can be undone.
-            if (ReferenceEquals(tab, CurrentNote))
+            // Discarded, or kept in the copy: the note returns to the text saved last, as an edit that can be undone.
+            if (ReferenceEquals(tab, CurrentNote) && tab.SavedText is { } savedText)
                 ApplyEdit(tab, (_, _, _) => new EditResult(savedText, 0, 0), focus: false);
             saveRetry.Succeed();
             return !tab.IsDirty;
