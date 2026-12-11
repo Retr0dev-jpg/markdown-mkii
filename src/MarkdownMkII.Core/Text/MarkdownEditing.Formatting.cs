@@ -366,9 +366,9 @@ public static partial class MarkdownEditing
         for (var i = 0; i < map.LineCount; i++)
         {
             var line = map.LineText(i);
-            var trimmed = line.Trim();
-            var rule = trimmed.Length >= 3 && trimmed.All(c => c is '-' or '=' or '*' or '_' or ' ');
-            if (!protectedLines[i] && !rule)
+            // Rules, setext underlines and table delimiter rows: their dashes are syntax, not prose.
+            var structural = line.Trim().All(c => c is '-' or '=' or '*' or '_' or '|' or ':' or ' ' or '\t');
+            if (!protectedLines[i] && !structural)
             {
                 line = ApplyTypographerLine(line);
             }
