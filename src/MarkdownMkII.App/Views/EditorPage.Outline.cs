@@ -2,6 +2,7 @@
 using MarkdownMkII.Preview;
 using MarkdownMkII.Services;
 using MarkdownMkII.Services.Localization;
+using MarkdownMkII.ViewModels;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -15,7 +16,7 @@ public sealed partial class EditorPage
 {
     private void OnOutlineClick(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is not OutlineRow row || ViewModel.CurrentNote is null)
+        if (e.ClickedItem is not OutlineRow row || ViewModel.CurrentNote is not { } tab || CurrentHeadingLine(tab, row) is not { } line)
         {
             return;
         }
@@ -24,14 +25,23 @@ public sealed partial class EditorPage
             .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
         if (control)
         {
-            ViewModel.ToggleFoldHeadingAt(row.Line);
+            ViewModel.ToggleFoldHeadingAt(line);
             return;
         }
 
-        // The outline may come from a parse that predates the latest keystrokes.
-        var offset = ViewModel.CurrentNote.Metrics.Lines.OffsetOfLine(row.Line);
-        SetSelection(offset, 0);
+        SetSelection(tab.Metrics.Lines.OffsetOfLine(line), 0);
         FocusEditor();
+    }
+
+    /// <summary>
+    /// The row's heading line in the current text. The list comes from the last parse, which can predate the
+    /// latest keystrokes (always so without Live preview): then the same heading is looked up in a fresh parse.
+    /// </summary>
+    private static int? CurrentHeadingLine(NoteEditorViewModel tab, OutlineRow row)
+    {
+        if (tab.Parsed?.Text == tab.Text) return row.Line;
+        tab.Reparse();
+        return tab.Outline.Where(node => node.Id == row.Id).MinBy(node => Math.Abs(node.SourceLine - row.Line))?.SourceLine;
     }
 
     private async void OnOutgoingClick(object sender, ItemClickEventArgs e)
@@ -105,6 +115,7 @@ public sealed partial class EditorPage
             .Select(node => new OutlineRow(
                 node.Level,
                 node.Title,
+                node.Id,
                 node.SourceLine,
                 tab.FoldedHeadings.Contains(node.SourceLine),
                 HeadingFold.HasBody(node)))
@@ -211,39 +222,30 @@ public sealed partial class EditorPage
             current = VisualTreeHelper.GetParent(current);
         }
 
-        if (row is null)
+        if (row is null || ViewModel.CurrentNote is not { } tab || CurrentHeadingLine(tab, row) is not { } line)
         {
             return;
         }
 
+        void AtHeading(Action action)
+        {
+            if (!ReferenceEquals(tab, ViewModel.CurrentNote)) return;
+            SetSelection(tab.Metrics.Lines.OffsetOfLine(line), 0);
+            action();
+        }
+
         var flyout = new MenuFlyout();
         var fold = new MenuFlyoutItem { Text = Strings.T("CmdFoldHeading.Label") };
-        var line = row.Line;
         fold.Click += (_, _) => ViewModel.ToggleFoldHeadingAt(line);
         flyout.Items.Add(fold);
         var up = new MenuFlyoutItem { Text = Strings.T("CmdMoveHeadingUp.Label") };
-        up.Click += (_, _) =>
-        {
-            var offset = ViewModel.CurrentNote?.Parsed?.Lines.OffsetOfLine(line) ?? 0;
-            SetSelection(offset, 0);
-            ViewModel.MoveHeadingUp();
-        };
+        up.Click += (_, _) => AtHeading(ViewModel.MoveHeadingUp);
         flyout.Items.Add(up);
         var down = new MenuFlyoutItem { Text = Strings.T("CmdMoveHeadingDown.Label") };
-        down.Click += (_, _) =>
-        {
-            var offset = ViewModel.CurrentNote?.Parsed?.Lines.OffsetOfLine(line) ?? 0;
-            SetSelection(offset, 0);
-            ViewModel.MoveHeadingDown();
-        };
+        down.Click += (_, _) => AtHeading(ViewModel.MoveHeadingDown);
         flyout.Items.Add(down);
         var copy = new MenuFlyoutItem { Text = Strings.T("CmdCopyHeading.Label") };
-        copy.Click += (_, _) =>
-        {
-            var offset = ViewModel.CurrentNote?.Parsed?.Lines.OffsetOfLine(line) ?? 0;
-            SetSelection(offset, 0);
-            ViewModel.CopyHeadingLink();
-        };
+        copy.Click += (_, _) => AtHeading(ViewModel.CopyHeadingLink);
         flyout.Items.Add(copy);
         flyout.ShowAt(source, e.GetPosition(source));
     }
@@ -336,7 +338,7 @@ public sealed partial class EditorPage
             BacklinksList.ItemsSource = hits.Select(h => new BacklinkRow(h.Id,h.Line+1,h.Title)).ToArray();
     }
 
-    private sealed record OutlineRow(int Level, string Title, int Line, bool Folded, bool HasBody)
+    private sealed record OutlineRow(int Level, string Title, string Id, int Line, bool Folded, bool HasBody)
     {
         public string Display
         {
