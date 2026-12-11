@@ -164,4 +164,19 @@ public class PipelineTests
         var parsed = DocumentParser.Parse("```\ncode");
         Assert.NotEmpty(parsed.Diagnostics);
     }
+
+    [Fact]
+    public void Parse_Without_Preview_Keeps_Outline_Front_Matter_And_Diagnostics()
+    {
+        const string markdown = "---\ntitle: Demo\ntags: [a]\n---\n# Heading\n\n$$x^2$$\n\n![[other]] #tag\n\n# Heading\n";
+        var full = DocumentParser.Parse(markdown);
+        var light = DocumentParser.Parse(markdown, includePreview: false);
+        Assert.Empty(light.Preview.Blocks);
+        Assert.NotEmpty(full.Preview.Blocks);
+        Assert.Equal(full.FrontMatter, light.FrontMatter);
+        Assert.Equal(full.Preview.FrontMatterRaw, light.Preview.FrontMatterRaw);
+        Assert.Equal(full.Outline, light.Outline);
+        Assert.Equal(full.Diagnostics, light.Diagnostics);
+        Assert.Equal(full.Tags, light.Tags);
+    }
 }
