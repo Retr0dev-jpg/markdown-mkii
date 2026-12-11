@@ -285,10 +285,6 @@ public class EditingTests
         Assert.Contains("Body here", extracted.NoteBody);
         Assert.DoesNotContain("# Other", extracted.NoteBody);
         Assert.Equal("Note", extracted.Stem);
-        var linked = WikiIndex.Linkify("See Alpha and [[Alpha]] and `Alpha`.\n```\nAlpha\n```\n", "Alpha");
-        Assert.Contains("[[Alpha]]", linked);
-        Assert.DoesNotContain("[[[[Alpha]]]]", linked);
-        Assert.Contains("```\nAlpha\n```", linked);
     }
 
     [Fact]

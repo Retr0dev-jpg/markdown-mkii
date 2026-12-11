@@ -1,5 +1,4 @@
-﻿using MarkdownMkII.Core.Markdown;
-using MarkdownMkII.Core.Preview;
+﻿using MarkdownMkII.Core.Preview;
 
 namespace MarkdownMkII.Core.Tests;
 
@@ -11,16 +10,14 @@ public sealed class EncodedLocalLinkTests : IDisposable
     public void Dispose() => Directory.Delete(root, recursive: true);
 
     [Fact]
-    public void MovedNoteWithEncodedImageAndMarkdownLinksRemainsResolvable()
+    public void NestedNoteWithEncodedImageAndMarkdownLinksResolves()
     {
         var note = Path.Combine(root, "note one.md");
         var image = Path.Combine(root, "image (1).png");
         File.WriteAllText(note, "# Heading");
         File.WriteAllText(image, "image");
-        var oldPath = Path.Combine(root, "A.md");
         var newPath = Path.Combine(root, "nested", "A.md");
-        var movedText = MarkdownLinkRelocation.Rebase("[note](<note one.md>) ![image](image%20%281%29.png)", oldPath, newPath);
-        var preview = PreviewBuilder.Build(movedText, newPath, [root]);
+        var preview = PreviewBuilder.Build("[note](<../note one.md>) ![image](../image%20%281%29.png)", newPath, [root]);
         var links = Assert.IsType<ParagraphBlockIr>(Assert.Single(preview.Blocks)).Inlines.OfType<LinkInline>().ToArray();
         Assert.Equal(note, links[0].Url);
         Assert.Equal(image, links[1].Url);

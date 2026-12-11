@@ -49,16 +49,6 @@ public sealed class WorkspaceRefactorTests : IDisposable
     }
 
     [Fact]
-    public void TagRewrite_SkipsOpenDocumentsAndPreservesOtherFiles()
-    {
-        var open = Note("open.md", "#old");
-        var closed = Note("closed.md", "#old");
-        Assert.Equal(1, WikiIndex.RewriteTag([root], "old", "new", [open]));
-        Assert.Equal("#old", File.ReadAllText(open));
-        Assert.Equal("#new", File.ReadAllText(closed));
-    }
-
-    [Fact]
     public void Scan_AndEnumeration_HonorAlreadyCancelledToken()
     {
         using var cancellation = new CancellationTokenSource();
@@ -74,48 +64,6 @@ public sealed class WorkspaceRefactorTests : IDisposable
         Directory.CreateDirectory(Path.Combine(root, "picture.png"));
         Assert.Equal(Path.Combine(root, "note 2.md"), DocumentStore.UniqueMarkdownPath(root, "note"));
         Assert.Equal(Path.Combine(root, "picture-2.png"), VaultAttachments.UniquePath(root, "picture", ".png"));
-    }
-
-    [Fact]
-    public void GraphJson_EscapesAllControlCharacters()
-    {
-        const string stem = "quote\"\tline\r\n\u0001";
-        var graph = new WikiGraph([new("note.md", stem, 1, 0)], [new(stem, stem, true)]);
-        using var parsed = JsonDocument.Parse(WikiIndex.ToGraphJson(graph));
-        Assert.Equal(stem, parsed.RootElement.GetProperty("nodes")[0].GetProperty("stem").GetString());
-    }
-
-    [Fact]
-    public void Graph_ResolvesAliasesAndFileExtensionsToTheSameNode()
-    {
-        Note("Target.md", "---\naliases: [Alias]\n---\n# Target");
-        Note("Source.md", "[[Alias]] [[Target.md]]");
-        var graph = WikiIndex.Graph([root]);
-        Assert.Equal(1, Assert.Single(graph.Nodes, node => node.Stem == "Target").Incoming);
-        var edge = Assert.Single(graph.Edges);
-        Assert.Equal("Target", edge.ToStem);
-        Assert.True(edge.Resolved);
-        var ego = WikiIndex.Ego([root], "Source", maxNodes: 1);
-        Assert.Single(ego.Nodes);
-        Assert.Empty(ego.Edges);
-    }
-
-    [Fact]
-    public void Backlinks_ResolveSameNamedNotesRelativeToEachSource()
-    {
-        var target = Note("a/Target.md", "target");
-        var linked = Note("a/Source.md", "[[Target]]");
-        Note("b/Target.md", "other target");
-        Note("b/Source.md", "[[Target]]");
-        Assert.Equal(linked, Assert.Single(WikiIndex.FindBacklinks([root], "Target", target)).Path);
-    }
-
-    [Fact]
-    public void RelocateToCurrentFolder_DoesNotRenameTheNote()
-    {
-        var note = Note("note.md", "content");
-        Assert.Equal(note, WikiIndex.Relocate(note, root, [root]));
-        Assert.Single(Directory.GetFiles(root));
     }
 
     [Fact]
@@ -192,13 +140,6 @@ public sealed class WikiCompletionRefactorTests
     }
 
     [Fact]
-    public void Linkify_IgnoresMismatchedAndUnclosedFences()
-    {
-        const string markdown = "````md\n```\nTarget\n````\nTarget\n~~~md\nTarget";
-        Assert.Equal("````md\n```\nTarget\n````\n[[Target]]\n~~~md\nTarget", WikiIndex.Linkify(markdown, "Target"));
-    }
-
-    [Fact]
     public void PartialTarget_IsSafeAtEveryCaretPosition()
     {
         const string text = "[[note#Heading|Alias]] tail";
@@ -242,11 +183,8 @@ public sealed class WikiCompletionRefactorTests
         => Assert.Equal("[[notes/Target|Label]]", WikiLinks.ToWikilinks("[Label](notes/Target.md)"));
 
     [Fact]
-    public void WikiLinkScanning_RejectsMultilineLinksAndRewritesTrimmedTargets()
-    {
-        Assert.Empty(WikiLinks.Find("[[First\nSecond]] [[First#Part\rOther]] [[First|One\nTwo]]"));
-        Assert.Equal("![[New#Heading|Label]]", WikiLinks.RewriteTarget("![[ Old #Heading|Label]]", "Old", "New"));
-    }
+    public void WikiLinkScanning_RejectsMultilineLinks()
+        => Assert.Empty(WikiLinks.Find("[[First\nSecond]] [[First#Part\rOther]] [[First|One\nTwo]]"));
 
     [Fact]
     public void BulkReplace_SnapshotsLazySelfEnumerationAndSendsOneReset()

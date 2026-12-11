@@ -51,29 +51,6 @@ public static partial class WikiLinks
         }
     }
 
-    public static string RewriteTarget(string text, string oldTarget, string newTarget)
-    {
-        text ??= string.Empty;
-        oldTarget = (oldTarget ?? string.Empty).Trim();
-        newTarget = (newTarget ?? string.Empty).Trim();
-        if (oldTarget.Length == 0 || newTarget.Length == 0)
-        {
-            return text;
-        }
-
-        return Pattern().Replace(text, match =>
-        {
-            if (!string.Equals(match.Groups[2].Value.Trim(), oldTarget, StringComparison.OrdinalIgnoreCase))
-            {
-                return match.Value;
-            }
-
-            var heading = match.Groups[3].Success ? "#" + match.Groups[3].Value : string.Empty;
-            var label = match.Groups[4].Success ? "|" + match.Groups[4].Value : string.Empty;
-            return match.Groups[1].Value + "[[" + newTarget + heading + label + "]]";
-        });
-    }
-
     public static string RewriteHeading(string text, string noteTarget, string oldHeading, string newHeading)
     {
         text ??= string.Empty;
@@ -164,23 +141,6 @@ public static partial class WikiLinks
         var stem = Path.GetFileNameWithoutExtension(fileName);
         return string.Equals(stem, noteTarget, StringComparison.OrdinalIgnoreCase) ||
                fileName.EndsWith(noteTarget + ".md", StringComparison.OrdinalIgnoreCase);
-    }
-
-    public static string RewriteMarkdownFileLinks(string text, string oldFileName, string newFileName)
-    {
-        text ??= string.Empty;
-        oldFileName = (oldFileName ?? string.Empty).Trim();
-        newFileName = (newFileName ?? string.Empty).Trim();
-        if (oldFileName.Length == 0 || newFileName.Length == 0)
-        {
-            return text;
-        }
-
-        var pattern = new Regex(
-            @"(\]\()((?:\./)?)(" + Regex.Escape(oldFileName) + @")(#[^)\s]*)?(\))",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        return pattern.Replace(text, match =>
-            match.Groups[1].Value + match.Groups[2].Value + newFileName + match.Groups[4].Value + match.Groups[5].Value);
     }
 
     public static WikiLinkHit? AtCaret(string text, int caret)
