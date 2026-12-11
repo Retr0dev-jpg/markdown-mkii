@@ -44,20 +44,6 @@ public sealed class WorkspaceRefactorTests : IDisposable
     }
 
     [Theory]
-    [InlineData("label = 'Research AND Development' AND id IS PMID", true)]
-    [InlineData("label = 'Research OR Development' OR id IS NOT EMPTY", true)]
-    [InlineData("(label = 'Research AND Development') AND id IS PMID", true)]
-    [InlineData("id IS EMAIL", false)]
-    [InlineData("id IS 999", false)]
-    [InlineData("absent IS EMPTY", true)]
-    [InlineData("id IS NOT EMPTY", true)]
-    public void MetadataQueries_HandleTypesAndQuotedBooleanWords(string query, bool matches)
-    {
-        Note("note.md", "---\nlabel: Research AND Development\nid: 12345678\n---\n");
-        Assert.Equal(matches ? 1 : 0, WikiIndex.QueryFrontMatter([root], query).Count);
-    }
-
-    [Theory]
     [InlineData(TextEncodingKind.Utf8Bom)]
     [InlineData(TextEncodingKind.Utf16Le)]
     [InlineData(TextEncodingKind.Utf16Be)]

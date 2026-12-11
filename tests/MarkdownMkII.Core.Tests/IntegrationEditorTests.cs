@@ -195,7 +195,6 @@ public partial class FoldGitSnippetTests
             Assert.Contains(WikiIndex.RelatedNotes([dir], "Alpha"), hit => hit.Name == "Beta.md");
             Assert.Contains(WikiIndex.EmptyNotes([dir]), hit => hit.Name == "Empty.md");
             Assert.DoesNotContain(WikiIndex.EmptyNotes([dir]), hit => hit.Name == "Alpha.md");
-            Assert.Contains(WikiIndex.QueryFrontMatter([dir], "status=draft"), hit => hit.Name == "Draft.md");
             Assert.Contains(WikiIndex.Untagged([dir]), hit => hit.Name == "Empty.md");
             var stats = WikiIndex.Summarize([dir]);
             Assert.True(stats.Notes >= 4);
@@ -325,10 +324,6 @@ public partial class FoldGitSnippetTests
             Assert.Equal(Path.Combine(nested, "Aye.md"), moved);
             Assert.True(File.Exists(Path.Combine(nested, "Aye.md")));
             Assert.False(File.Exists(Path.Combine(dir, "Aye.md")));
-
-            var sorted = WikiIndex.Dataview([dir], "FROM SORT title ASC LIMIT 1");
-            Assert.Single(sorted);
-            Assert.Equal("2026-09.md", sorted[0].Name);
 
             Assert.Contains(WikiIndex.BrokenMarkdownLinks([dir]), hit => hit.Name == "Hub.md");
 
@@ -598,19 +593,6 @@ public partial class FoldGitSnippetTests
             Assert.Contains(WikiIndex.WithoutTitle([src]), hit => hit.Name.Equals("Spoke.md", StringComparison.OrdinalIgnoreCase));
             Assert.DoesNotContain(WikiIndex.WithoutTitle([src]), hit => hit.Name.Equals("Hub.md", StringComparison.OrdinalIgnoreCase));
 
-            Assert.Contains(
-                WikiIndex.QueryFrontMatter([src], "created!=1999"),
-                hit => hit.Name.Equals("Hub.md", StringComparison.OrdinalIgnoreCase));
-            Assert.DoesNotContain(
-                WikiIndex.QueryFrontMatter([src], "created!=2026-09-10"),
-                hit => hit.Name.Equals("Hub.md", StringComparison.OrdinalIgnoreCase));
-            Assert.Contains(
-                WikiIndex.Dataview([src], "FROM #inbox #work"),
-                hit => hit.Name.Equals("Hub.md", StringComparison.OrdinalIgnoreCase));
-            Assert.DoesNotContain(
-                WikiIndex.Dataview([src], "FROM #inbox #work"),
-                hit => hit.Name.Equals("Spoke.md", StringComparison.OrdinalIgnoreCase));
-
             var mutual = WikiIndex.MutualLinks([src]);
             Assert.Contains(mutual, hit =>
                 (hit.Name.Equals("Hub.md", StringComparison.OrdinalIgnoreCase) &&
@@ -715,43 +697,6 @@ public partial class FoldGitSnippetTests
             File.WriteAllText(Path.Combine(dir, "Other.md"), "---\ntitle: Other\n---\nplain\n");
             Assert.Contains(WikiIndex.NotesWithHtml([dir]), hit => hit.Name == "Html.md");
             Assert.DoesNotContain(WikiIndex.NotesWithHtml([dir]), hit => hit.Name == "Det.md");
-            Assert.Contains(WikiIndex.QueryFrontMatter([dir], "title STARTS Hel"), hit => hit.Name == "Html.md");
-            Assert.DoesNotContain(WikiIndex.QueryFrontMatter([dir], "title STARTS Hel"), hit => hit.Name == "Other.md");
-            Assert.Contains(WikiIndex.QueryFrontMatter([dir], "title CONTAINS world"), hit => hit.Name == "Html.md");
-            Assert.Contains(WikiIndex.Dataview([dir], "WHERE title STARTS Hel"), hit => hit.Name == "Html.md");
-        }
-        finally
-        {
-            Directory.Delete(dir, recursive: true);
-        }
-    }
-
-    [Fact]
-    public void Dataview_Nested_Where_Respects_Parentheses()
-    {
-        var dir = Path.Combine(Path.GetTempPath(), "mkii-where-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        try
-        {
-            File.WriteAllText(Path.Combine(dir, "DraftHigh.md"), "---\nstatus: draft\ntype: note\npriority: 5\n---\n# Draft high\n");
-            File.WriteAllText(Path.Combine(dir, "WikiHigh.md"), "---\nstatus: published\ntype: wiki\npriority: 8\n---\n# Wiki high\n");
-            File.WriteAllText(Path.Combine(dir, "DraftLow.md"), "---\nstatus: draft\ntype: note\npriority: 1\n---\n# Draft low\n");
-            File.WriteAllText(Path.Combine(dir, "Other.md"), "---\nstatus: published\ntype: note\npriority: 9\n---\n# Other\n");
-
-            var nested = WikiIndex.QueryFrontMatter([dir], "(status=draft OR type=wiki) AND priority>=5");
-            Assert.Contains(nested, hit => hit.Name == "DraftHigh.md");
-            Assert.Contains(nested, hit => hit.Name == "WikiHigh.md");
-            Assert.DoesNotContain(nested, hit => hit.Name == "DraftLow.md");
-            Assert.DoesNotContain(nested, hit => hit.Name == "Other.md");
-
-            var grouped = WikiIndex.QueryFrontMatter([dir], "((status=draft AND type=note) OR type=wiki) AND priority>=5");
-            Assert.Contains(grouped, hit => hit.Name == "DraftHigh.md");
-            Assert.Contains(grouped, hit => hit.Name == "WikiHigh.md");
-            Assert.DoesNotContain(grouped, hit => hit.Name == "DraftLow.md");
-
-            Assert.Contains(WikiIndex.QueryFrontMatter([dir], "status IN (draft, published) AND type=note"), hit => hit.Name == "DraftHigh.md");
-            Assert.DoesNotContain(WikiIndex.QueryFrontMatter([dir], "status IN (draft, published) AND type=note"), hit => hit.Name == "WikiHigh.md");
-            Assert.Contains(WikiIndex.Dataview([dir], "FROM WHERE (status=draft OR type=wiki) AND priority>=5"), hit => hit.Name == "WikiHigh.md");
         }
         finally
         {

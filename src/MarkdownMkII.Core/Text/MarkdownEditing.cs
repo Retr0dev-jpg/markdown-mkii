@@ -591,6 +591,15 @@ public static partial class MarkdownEditing
         return "link";
     }
 
+    public static bool LooksLikeWebUrl(string value)
+    {
+        value = (value ?? string.Empty).Trim();
+        return Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
+               (uri.Scheme == Uri.UriSchemeHttp ||
+                uri.Scheme == Uri.UriSchemeHttps ||
+                uri.Scheme == Uri.UriSchemeMailto);
+    }
+
     public static EditResult InsertImage(string text, int start, int length, string path, string? alt = null)
     {
         text ??= string.Empty;
