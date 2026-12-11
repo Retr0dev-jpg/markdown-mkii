@@ -55,7 +55,13 @@ public sealed partial class EditorPage
         ApplyHighlight();
     }
 
-    private void OnFindPrevious(object sender, RoutedEventArgs e)
+    private void OnFindPrevious(object sender, RoutedEventArgs e) => FindPrevious();
+
+    private void OnFindNext(object sender, RoutedEventArgs e) => FindNext();
+
+    // Focus stays in the find bar (the editor still shows the selected match): with focus in the
+    // editor, the next Enter would replace the match with a line break.
+    private void FindPrevious()
     {
         if (ViewModel.CurrentNote is null)
         {
@@ -67,13 +73,12 @@ public sealed partial class EditorPage
         if (match is { } found)
         {
             SetSelection(found.Start, found.Length);
-            FocusEditor();
         }
 
         UpdateFindCount();
     }
 
-    private void OnFindNext(object sender, RoutedEventArgs e)
+    private void FindNext()
     {
         if (ViewModel.CurrentNote is null)
         {
@@ -86,7 +91,6 @@ public sealed partial class EditorPage
         if (match is { } found)
         {
             SetSelection(found.Start, found.Length);
-            FocusEditor();
         }
 
         UpdateFindCount();
@@ -102,7 +106,7 @@ public sealed partial class EditorPage
         var (start, length) = GetSelection();
         if (length == 0)
         {
-            OnFindNext(sender, e);
+            FindNext();
             return;
         }
 
@@ -114,7 +118,7 @@ public sealed partial class EditorPage
             CurrentFindOptions());
         if (result is not { } edit)
         {
-            OnFindNext(sender, e);
+            FindNext();
             return;
         }
         ViewModel.CurrentNote.ApplyEdit(edit);
@@ -154,7 +158,10 @@ public sealed partial class EditorPage
     {
         if (e.Key == VirtualKey.Enter)
         {
-            OnFindNext(sender, e);
+            if (ReferenceEquals(sender, ReplaceBox)) OnReplace(sender, e);
+            else if (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift)
+                         .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down)) FindPrevious();
+            else FindNext();
             e.Handled = true;
         }
         else if (e.Key == VirtualKey.Escape)
