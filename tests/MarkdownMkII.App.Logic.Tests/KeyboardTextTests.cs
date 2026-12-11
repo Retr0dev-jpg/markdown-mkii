@@ -58,6 +58,34 @@ public sealed class KeyboardTextTests
         if (layout != 0) Assert.True(KeyboardText.Translate(0x41, 0x1E, state, layout) is { } letter && char.IsLetter(letter));
     }
 
+    /// <summary>AltGr arrives as Ctrl+Alt: on the Italian layout AltGr+è types '[', which automatic pairing must see.</summary>
+    [Fact]
+    public void CtrlAltTypesTheAltGrCharacterOfTheLayout()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        // Only a loaded layout translates keys, and loading one would change the user's input languages.
+        const nint italian = 0x04100410;
+        if (!LoadedLayouts().Contains(italian)) return;
+        var altGr = new byte[256];
+        altGr[0x11] = altGr[0x12] = 0x80;
+        Assert.Equal('[', KeyboardText.Translate(0xBA, 0x1A, altGr, italian));
+        foreach (var modifier in new[] { 0x11, 0x12 })
+        {
+            var held = new byte[256];
+            held[modifier] = 0x80;
+            Assert.Null(KeyboardText.Translate(0xBA, 0x1A, held, italian));
+        }
+    }
+
+    private static nint[] LoadedLayouts()
+    {
+        var layouts = new nint[Math.Max(0, GetKeyboardLayoutList(0, null))];
+        return layouts[..Math.Max(0, GetKeyboardLayoutList(layouts.Length, layouts))];
+    }
+
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern nint GetKeyboardLayout(uint threadId);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern int GetKeyboardLayoutList(int count, [Out] nint[]? layouts);
 }

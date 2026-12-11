@@ -36,6 +36,7 @@ public sealed class EmbedContextBuilder(
             {
                 if (notes >= MaxNotes)
                     return;
+                // Stored in the form NotePreviewContext.Resolve looks up.
                 var key = NotePreviewContext.Key(link.Target);
                 if (embedded.ContainsKey(key))
                     continue;

@@ -132,7 +132,7 @@ public sealed partial class MainWindow : Window
         RootGrid.RowDefinitions[0].Height = new GridLength(value ? 0 : 40);
         AppTitleBar.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
         WorkspaceSurface.CornerRadius = new CornerRadius(value ? 0 : 32);
-        WorkspaceSurface.BorderThickness = new Thickness(value ? 0 : 1.5);
+        WorkspaceSurface.BorderThickness = new Thickness(value ? 0 : 1);
         try { AppWindow.SetPresenter(value ? AppWindowPresenterKind.FullScreen : AppWindowPresenterKind.Overlapped); }
         catch (Exception ex) { DiagnosticsService.LogError(Stage, "Immersive mode not applied", ex); }
     }

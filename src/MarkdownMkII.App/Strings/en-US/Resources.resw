@@ -8,7 +8,7 @@
   <data name="LanguageItalian" xml:space="preserve"><value>Italiano</value></data>
   <data name="LanguageEnglish" xml:space="preserve"><value>English</value></data>
   <data name="CmdNew.Label" xml:space="preserve"><value>New note</value></data>
-  <data name="CmdOpen.Label" xml:space="preserve"><value>Import Markdown</value></data>
+  <data name="CmdOpen.Label" xml:space="preserve"><value>Import Markdown…</value></data>
   <data name="CmdSave.Label" xml:space="preserve"><value>Save</value></data>
   <data name="CmdBold.Label" xml:space="preserve"><value>Bold</value></data>
   <data name="CmdItalic.Label" xml:space="preserve"><value>Italic</value></data>
@@ -24,7 +24,7 @@
   <data name="CmdFence.Label" xml:space="preserve"><value>Code fence</value></data>
   <data name="CmdFind.Label" xml:space="preserve"><value>Find</value></data>
   <data name="CmdPrint.Label" xml:space="preserve"><value>Print</value></data>
-  <data name="CmdExport.Label" xml:space="preserve"><value>Export HTML</value></data>
+  <data name="CmdExport.Label" xml:space="preserve"><value>Export HTML…</value></data>
   <data name="CmdH1.Label" xml:space="preserve"><value>Heading 1</value></data>
   <data name="CmdH2.Label" xml:space="preserve"><value>Heading 2</value></data>
   <data name="CmdH3.Label" xml:space="preserve"><value>Heading 3</value></data>
@@ -93,7 +93,7 @@
   <data name="CmdMoveLineDown.Label" xml:space="preserve"><value>Move line down</value></data>
   <data name="SettingsRememberWindow.Header" xml:space="preserve"><value>Remember window position</value></data>
   <data name="CmdToc.Label" xml:space="preserve"><value>Table of contents</value></data>
-  <data name="CmdRename.Label" xml:space="preserve"><value>Rename</value></data>
+  <data name="CmdRename.Label" xml:space="preserve"><value>Rename…</value></data>
   <data name="CmdShare.Label" xml:space="preserve"><value>Share</value></data>
   <data name="CmdImmersive.Label" xml:space="preserve"><value>Full screen</value></data>
   <data name="FindPrev.Content" xml:space="preserve"><value>Previous</value></data>
@@ -267,7 +267,7 @@
   <data name="CmdSortTable.Label" xml:space="preserve"><value>Sort table</value></data>
   <data name="CmdStripFrontMatter.Label" xml:space="preserve"><value>Strip front matter</value></data>
   <data name="CmdRenameHeading.Label" xml:space="preserve"><value>Rename heading</value></data>
-  <data name="CmdEnsureTitle.Label" xml:space="preserve"><value>Assign note title</value></data>
+  <data name="CmdEnsureTitle.Label" xml:space="preserve"><value>Assign note title…</value></data>
   <data name="CmdTransposeTable.Label" xml:space="preserve"><value>Transpose table</value></data>
   <data name="CmdPromoteHeading.Label" xml:space="preserve"><value>Promote heading</value></data>
   <data name="CmdDemoteHeading.Label" xml:space="preserve"><value>Demote heading</value></data>
@@ -285,7 +285,7 @@
   <data name="CmdCheckTasks.Label" xml:space="preserve"><value>Check tasks</value></data>
   <data name="CmdUncheckTasks.Label" xml:space="preserve"><value>Uncheck tasks</value></data>
   <data name="CmdEnsureAlias.Label" xml:space="preserve"><value>Add YAML alias</value></data>
-  <data name="CmdEnsureTags.Label" xml:space="preserve"><value>Add YAML tag</value></data>
+  <data name="CmdEnsureTags.Label" xml:space="preserve"><value>Add YAML tag…</value></data>
   <data name="CmdUnwrapWikilinks.Label" xml:space="preserve"><value>Unwrap wikilinks</value></data>
   <data name="CmdWrapDetails.Label" xml:space="preserve"><value>Wrap in details</value></data>
   <data name="CmdDuplicateHeading.Label" xml:space="preserve"><value>Duplicate heading section</value></data>
@@ -370,7 +370,7 @@
   <data name="SettingsLogFile.Description" xml:space="preserve"><value>Open the log to review app events.</value></data>
   <data name="SettingsReset.Description" xml:space="preserve"><value>Restore default preferences while keeping notes and language.</value></data>
   <data name="SecurityHelloRetired" xml:space="preserve"><value>The archive key was renewed, so Windows Hello unlock has been turned off. You can turn it on again in the security settings.</value></data>
-  <data name="SecurityDamagedNotes" xml:space="preserve"><value>Damaged protected notes: {0}. Damaged notes cannot be opened; the other notes were unlocked normally. Use a backup to recover the lost content.</value></data>
+  <data name="SecurityDamagedNotes" xml:space="preserve"><value>Damaged protected notes: {0}. Their content or details may be lost; the other notes were unlocked normally. Use a backup to recover anything lost.</value></data>
   <data name="SecurityIntegrityTitle" xml:space="preserve"><value>Protected notes integrity check</value></data>
   <data name="SecurityIntegrityUnverifiable" xml:space="preserve"><value>The seal that protects the archive of protected notes is missing or was altered, so it is not possible to tell which notes were changed outside the app.</value></data>
   <data name="SecurityIntegrityRolledBack" xml:space="preserve"><value>The archive is older than the last state saved on this device: it was replaced with an earlier copy.</value></data>
@@ -435,7 +435,7 @@
   <data name="InfoAutoUpdates.Header" xml:space="preserve"><value>Check at startup</value></data>
   <data name="InfoAutoUpdates.Description" xml:space="preserve"><value>At startup the app asks GitHub whether a newer version exists. It is the only connection the app makes on its own; your notes are never sent.</value></data>
   <data name="InfoReportCard.Header" xml:space="preserve"><value>Report a problem</value></data>
-  <data name="InfoReportCard.Description" xml:space="preserve"><value>Opens a GitHub issue with a technical report already included: version, Windows, archive state and recent errors. It contains no note text, titles or passwords, and your Windows user name is hidden.</value></data>
+  <data name="InfoReportCard.Description" xml:space="preserve"><value>Opens a GitHub issue with a technical report already included: version, Windows, archive state and the number of recent errors. The full report, with the errors, is copied for you to review and paste. It contains no note text, titles or passwords, and your Windows user name is hidden.</value></data>
   <data name="InfoReportIssue.Content" xml:space="preserve"><value>Open an issue</value></data>
   <data name="InfoIssueTemplate" xml:space="preserve"><value>## What happened
 

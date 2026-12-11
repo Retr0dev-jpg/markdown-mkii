@@ -71,6 +71,17 @@ public class ExportTests
         Assert.DoesNotContain("Documento", unknown, StringComparison.Ordinal);
     }
 
+    /// <summary>Locking cancels an export still running in the background, so it stops laying out the note.</summary>
+    [Fact]
+    public void A_Cancelled_Export_Stops()
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        const string markdown = "# Plan\n\n$$x^2$$\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\n```csharp\nvar x = 1;\n```\n";
+        Assert.ThrowsAny<OperationCanceledException>(() => ExportHtmlService.Export(markdown, "Plan", cancellationToken: cancellation.Token));
+        Assert.Contains("<svg", ExportHtmlService.Export(markdown, "Plan", cancellationToken: CancellationToken.None), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Code_Block_Language_Is_Encoded_Once()
     {

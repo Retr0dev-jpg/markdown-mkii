@@ -23,13 +23,14 @@ namespace MarkdownMkII.Core.Services;
 /// </summary>
 internal static class ExportRenderers
 {
-    public static string ToHtml(MarkdownDocument document, bool dark)
+    public static string ToHtml(MarkdownDocument document, bool dark, CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var pipeline = PipelineFactory.Export;
         using var writer = new StringWriter(CultureInfo.InvariantCulture);
         var renderer = new HtmlRenderer(writer);
         pipeline.Setup(renderer);
-        var context = new ExportContext(dark);
+        var context = new ExportContext(dark, cancellationToken);
         var renderers = renderer.ObjectRenderers;
         if (renderers.FindExact<HtmlMathBlockRenderer>() is { } mathBlock)
         {
@@ -55,13 +56,16 @@ internal static class ExportRenderers
     /// State of one export. Layouts stay here rather than in <see cref="RenderCache"/>: a lock clears that cache, and
     /// an export still running in the background must not fill it again with the note's sources.
     /// </summary>
-    private sealed class ExportContext(bool dark)
+    private sealed class ExportContext(bool dark, CancellationToken cancellationToken)
     {
         private readonly Dictionary<(string Source, bool Display), MathLayout> formulas = [];
         private readonly Dictionary<string, MermaidDiagram> diagrams = new(StringComparer.Ordinal);
         private int next;
 
         public bool Dark { get; } = dark;
+
+        /// <summary>Checked before each formula, diagram and code block, the slow parts: a lock cancels the export between them.</summary>
+        public void ThrowIfCancelled() => cancellationToken.ThrowIfCancellationRequested();
 
         /// <summary>Several SVGs share one page, so each gets its own prefix for the ids in its &lt;defs&gt;.</summary>
         public string NextId(string kind) => kind + (++next).ToString(CultureInfo.InvariantCulture) + "-";
@@ -93,6 +97,7 @@ internal static class ExportRenderers
     {
         protected override void Write(HtmlRenderer renderer, MathBlock obj)
         {
+            context.ThrowIfCancelled();
             var expression = obj.Lines.ToString().Trim();
             var layout = context.Math(expression, display: true);
             if (layout.Error is not null)
@@ -118,6 +123,7 @@ internal static class ExportRenderers
     {
         protected override void Write(HtmlRenderer renderer, MdMathInline obj)
         {
+            context.ThrowIfCancelled();
             var expression = obj.Content.ToString();
             var layout = context.Math(expression, display: obj.DelimiterCount > 1);
             if (layout.Error is not null)
@@ -140,6 +146,7 @@ internal static class ExportRenderers
     {
         protected override void Write(HtmlRenderer renderer, CodeBlock obj)
         {
+            context.ThrowIfCancelled();
             var info = (obj as FencedCodeBlock)?.Info;
             var lines = obj.Lines;
             var code = new StringBuilder();

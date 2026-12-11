@@ -3,6 +3,7 @@ using MarkdownMkII.Services;
 using MarkdownMkII.Services.Localization;
 using MarkdownMkII.ViewModels;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
@@ -49,7 +50,8 @@ public sealed partial class CommandPaletteDialog : ContentDialog
             return;
         var commands = EditorPalette.Commands(viewModel).Where(c => c.Id != "palette").ToDictionary(c => c.Id);
         var recent = SettingsService.Instance.Current.RecentCommands;
-        var ids = CommandSearch.Find(commands.Values.Select(c => new CommandSearchEntry(c.Id, c.Label, c.Category, c.Keywords, (viewModel.CurrentNote is not null || c.IsGlobal) && c.Command.CanExecute(null))), SearchBox.Text, recent, Frequent);
+        // The ellipsis of a label that opens a prompt is not part of its name: "rename" is an exact match for "Rename…".
+        var ids = CommandSearch.Find(commands.Values.Select(c => new CommandSearchEntry(c.Id, c.Label.TrimEnd('…'), c.Category, c.Keywords, (viewModel.CurrentNote is not null || c.IsGlobal) && c.Command.CanExecute(null))), SearchBox.Text, recent, Frequent);
         IEnumerable<Group> groups;
         if (string.IsNullOrWhiteSpace(SearchBox.Text))
         {
@@ -71,7 +73,12 @@ public sealed partial class CommandPaletteDialog : ContentDialog
         }.View;
         if (ResultsList.Items.Count > 0)
             ResultsList.SelectedIndex = 0;
-        HintText.Text = Strings.T(ids.Count == 0 ? "CommandNoResults" : "CommandKeyboardHint");
+        var hint = Strings.T(ids.Count == 0 ? "CommandNoResults" : "CommandKeyboardHint");
+        if (HintText.Text == hint)
+            return;
+        HintText.Text = hint;
+        // A polite live region is announced only when the app raises this event; once per change, not per keystroke.
+        FrameworkElementAutomationPeer.CreatePeerForElement(HintText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
     private void OnSearch(object sender, TextChangedEventArgs e) => Refresh();
@@ -93,6 +100,10 @@ public sealed partial class CommandPaletteDialog : ContentDialog
         {
             ResultsList.SelectedIndex = Math.Clamp(ResultsList.SelectedIndex + (e.Key == VirtualKey.Down ? 1 : -1), 0, ResultsList.Items.Count - 1);
             ResultsList.ScrollIntoView(ResultsList.SelectedItem);
+            // Focus stays in the search box, so a screen reader hears the new selection only through a notification.
+            if (ResultsList.SelectedItem is PaletteCommand selected)
+                FrameworkElementAutomationPeer.FromElement(SearchBox)?.RaiseNotificationEvent(
+                    AutomationNotificationKind.Other, AutomationNotificationProcessing.MostRecent, selected.ToString(), "PaletteSelection");
             e.Handled = true;
         }
     }

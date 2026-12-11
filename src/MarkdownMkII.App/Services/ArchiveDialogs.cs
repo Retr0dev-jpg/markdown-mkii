@@ -238,8 +238,7 @@ public static class ArchiveDialogs
         var next = transform(note);
         await NoteArchive.Database.UpdateMetadataAsync(id, next.Title, next.Favorite, next.Color, next.CategoryId, next.Tags);
         var current = await NoteArchive.Database.SummaryAsync(id);
-        if (current is not null)
-            ((MainWindow)App.MainWindow!).Editor.RefreshNoteMetadata(current);
+        // The editor updates the open note from this summary in its Changed handler.
         if (current is not null) NoteArchive.NotifyChanged(ArchiveChangeKind.Metadata, current);
     }
 
@@ -486,7 +485,7 @@ public static class ArchiveDialogs
         }
 
         var options = SettingsService.Instance.Export;
-        var html = await Task.Run(() => ExportHtmlService.Export(markdown, note.Summary.Title, options));
+        var html = await Task.Run(() => ExportHtmlService.Export(markdown, note.Summary.Title, options, LocalizationService.Culture, token), token);
         token.ThrowIfCancellationRequested();
         await File.WriteAllTextAsync(destination, html, token);
     }

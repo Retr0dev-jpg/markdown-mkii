@@ -71,7 +71,7 @@ public static class ArchiveBackup
             XamlRoot = root.XamlRoot,
             RequestedTheme = root.ActualTheme
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        if (await ArchiveDialogs.ShowAsync(dialog) != ContentDialogResult.Primary)
             return;
         var editor = ((MainWindow)App.MainWindow!).Editor;
         // Closed before anything is copied, so no edit typed during the restore escapes the safety backup.

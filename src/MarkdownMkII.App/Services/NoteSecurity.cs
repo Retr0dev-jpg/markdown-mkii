@@ -200,7 +200,7 @@ public static class NoteSecurity
             dialog.PrimaryButtonClick += async (_, args) => await TryUnlock(args, false);
             dialog.SecondaryButtonClick += async (_, args) => await TryUnlock(args, true);
             dialog.Opened += (_, _) => password.Focus(FocusState.Programmatic);
-            try { await dialog.ShowAsync(); }
+            try { await ArchiveDialogs.ShowAsync(dialog); }
             finally { password.Password = ""; }
             return result && await FinishUnlockAsync(generation);
         }
@@ -249,7 +249,7 @@ public static class NoteSecurity
             new TextBlock { Text = string.Join("\n\n", parts), TextWrapping = TextWrapping.Wrap, MaxWidth = 480 }, "SecurityIntegrityAccept");
         dialog.CloseButtonText = Strings.T("SecurityIntegrityLock");
         dialog.DefaultButton = ContentDialogButton.Close;
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        if (await ArchiveDialogs.ShowAsync(dialog) == ContentDialogResult.Primary)
         {
             try
             {
@@ -292,7 +292,9 @@ public static class NoteSecurity
         {
             var prepared = await NoteArchive.Database.PrepareCredentialsAsync(CredentialChange.Configure, "", result.Value.New);
             if (prepared is null) return false;
-            return await ShowRecoveryCodeAsync(prepared, generation);
+            if (!await ShowRecoveryCodeAsync(prepared, generation)) return false;
+            // Setup opens a session too: on a file this device sealed before, protected writes wait for this review.
+            return generation == epoch && await ReviewIntegrityAsync();
         }
         catch (Exception ex) { await FailureAsync("Protection setup failed", ex); return false; }
     }
@@ -493,8 +495,8 @@ public static class NoteSecurity
         return true;
     }
 
-    public static async Task<bool> ConfirmPlaintextAsync(bool removing = false) => await Dialog(removing ? "SecurityUnprotect" : "SecurityPlaintextTitle",
-        new TextBlock { Text = Strings.T(removing ? "SecurityUnprotectBody" : "SecurityPlaintextBody"), TextWrapping = TextWrapping.Wrap, MaxWidth = 460 }, removing ? "SecurityUnprotect" : "SecurityContinue").ShowAsync() == ContentDialogResult.Primary;
+    public static async Task<bool> ConfirmPlaintextAsync(bool removing = false) => await ArchiveDialogs.ShowAsync(Dialog(removing ? "SecurityUnprotect" : "SecurityPlaintextTitle",
+        new TextBlock { Text = Strings.T(removing ? "SecurityUnprotectBody" : "SecurityPlaintextBody"), TextWrapping = TextWrapping.Wrap, MaxWidth = 460 }, removing ? "SecurityUnprotect" : "SecurityContinue")) == ContentDialogResult.Primary;
 
     public static async Task ApplySettingsAsync(bool hidden, int minutes)
     {
@@ -606,7 +608,7 @@ public static class NoteSecurity
             }
         };
         List<string> left = [];
-        try { if (generation == epoch) await dialog.ShowAsync(); return committed; }
+        try { if (generation == epoch) await ArchiveDialogs.ShowAsync(dialog); return committed; }
         finally
         {
             closed = true;
@@ -638,7 +640,7 @@ public static class NoteSecurity
             finally { dialog.IsPrimaryButtonEnabled = true; deferral.Complete(); }
         };
         dialog.Opened += (_, _) => box.Focus(FocusState.Programmatic);
-        try { return await dialog.ShowAsync() == ContentDialogResult.Primary ? box.Password : null; }
+        try { return await ArchiveDialogs.ShowAsync(dialog) == ContentDialogResult.Primary ? box.Password : null; }
         finally { box.Password = ""; }
     }
     private static async Task<(string Current, string New)?> CredentialsAsync(string title, bool current, bool recovery, Func<string, string, Task<bool>>? authenticate = null)
@@ -674,7 +676,7 @@ public static class NoteSecurity
         };
         try
         {
-            return await dialog.ShowAsync() == ContentDialogResult.Primary ? (recovery ? code.Password : old.Password, password.Password) : null;
+            return await ArchiveDialogs.ShowAsync(dialog) == ContentDialogResult.Primary ? (recovery ? code.Password : old.Password, password.Password) : null;
         }
         finally { old.Password = ""; code.Password = ""; password.Password = ""; confirm.Password = ""; }
     }
