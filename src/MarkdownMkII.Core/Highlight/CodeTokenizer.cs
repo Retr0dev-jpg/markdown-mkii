@@ -93,6 +93,35 @@ public static class CodeTokenizer
         "try", "until", "using", "var", "while"
     ];
 
+    /// <summary>How a language writes strings.</summary>
+    /// <param name="Quotes">Characters that open a string.</param>
+    /// <param name="MultiLine">Quotes whose strings may span lines; the others stop at the end of the line.</param>
+    /// <param name="Raw">Quotes whose strings have no escape character.</param>
+    /// <param name="Verbatim">C#: @"..." and $"..." prefixes, with "" for a quote inside a verbatim string.</param>
+    /// <param name="TripleQuotes">C# raw strings and Java text blocks: """ up to the same run of quotes, lines included.</param>
+    /// <param name="Lifetimes">Rust: 'a is a lifetime or a label unless it closes like a character literal.</param>
+    /// <param name="ValueQuotes">YAML and TOML: a quote opens a string only where a value starts, not inside text.</param>
+    private sealed record StringRules(
+        string Quotes,
+        string MultiLine = "",
+        string Raw = "",
+        char Escape = '\\',
+        bool Verbatim = false,
+        bool TripleQuotes = false,
+        bool Lifetimes = false,
+        bool ValueQuotes = false);
+
+    private static readonly StringRules CSharpStrings = new("\"'", Verbatim: true, TripleQuotes: true);
+    private static readonly StringRules JsStrings = new("\"'`", MultiLine: "`");
+    private static readonly StringRules SqlStrings = new("'\"`", MultiLine: "'\"", Raw: "'\"`");
+    private static readonly StringRules PowerShellStrings = new("\"'", MultiLine: "\"'", Raw: "'", Escape: '`');
+    private static readonly StringRules BashStrings = new("\"'`", Raw: "'");
+    private static readonly StringRules RustStrings = new("\"'", MultiLine: "\"", Lifetimes: true);
+    private static readonly StringRules GoStrings = new("\"'`", MultiLine: "`", Raw: "`");
+    private static readonly StringRules JavaStrings = new("\"'", TripleQuotes: true);
+    private static readonly StringRules YamlStrings = new("\"'", Raw: "'", ValueQuotes: true);
+    private static readonly StringRules CssStrings = new("\"'");
+
     public static IReadOnlyList<Preview.CodeToken> Tokenize(string code, string? languageInfo)
         => Tokenize(code, LanguageCatalog.FromInfo(languageInfo));
 
@@ -110,17 +139,17 @@ public static class CodeTokenizer
         {
             LanguageId.Xml => TokenizeXml(code),
             LanguageId.Json => TokenizeJson(code),
-            LanguageId.CSharp => TokenizeCLike(code, CSharpKeywords, "//", "/*", "*/"),
-            LanguageId.JavaScript or LanguageId.TypeScript => TokenizeCLike(code, JsKeywords, "//", "/*", "*/"),
+            LanguageId.CSharp => TokenizeCLike(code, CSharpKeywords, "//", "/*", "*/", CSharpStrings),
+            LanguageId.JavaScript or LanguageId.TypeScript => TokenizeCLike(code, JsKeywords, "//", "/*", "*/", JsStrings),
             LanguageId.Python => TokenizePython(code),
-            LanguageId.Sql => TokenizeCLike(code, SqlKeywords, "--", "/*", "*/", caseInsensitive: true),
-            LanguageId.PowerShell => TokenizeCLike(code, PowerShellKeywords, "#", "<#", "#>", caseInsensitive: true),
-            LanguageId.Bash => TokenizeCLike(code, BashKeywords, "#", null, null),
-            LanguageId.Rust => TokenizeCLike(code, RustKeywords, "//", "/*", "*/"),
-            LanguageId.Go => TokenizeCLike(code, GoKeywords, "//", "/*", "*/"),
-            LanguageId.Java => TokenizeCLike(code, JavaKeywords, "//", "/*", "*/"),
-            LanguageId.Yaml => TokenizeCLike(code, YamlKeywords, "#", null, null),
-            LanguageId.Css => TokenizeCLike(code, CssKeywords, null, "/*", "*/"),
+            LanguageId.Sql => TokenizeCLike(code, SqlKeywords, "--", "/*", "*/", SqlStrings, caseInsensitive: true),
+            LanguageId.PowerShell => TokenizeCLike(code, PowerShellKeywords, "#", "<#", "#>", PowerShellStrings, caseInsensitive: true),
+            LanguageId.Bash => TokenizeCLike(code, BashKeywords, "#", null, null, BashStrings),
+            LanguageId.Rust => TokenizeCLike(code, RustKeywords, "//", "/*", "*/", RustStrings),
+            LanguageId.Go => TokenizeCLike(code, GoKeywords, "//", "/*", "*/", GoStrings),
+            LanguageId.Java => TokenizeCLike(code, JavaKeywords, "//", "/*", "*/", JavaStrings),
+            LanguageId.Yaml => TokenizeCLike(code, YamlKeywords, "#", null, null, YamlStrings),
+            LanguageId.Css => TokenizeCLike(code, CssKeywords, null, "/*", "*/", CssStrings),
             LanguageId.Markdown => TokenizeMarkdownLite(code),
             LanguageId.Diff => TokenizeDiff(code),
             _ => [new Preview.CodeToken(0, code.Length, Preview.CodeTokenKind.Plain)]
@@ -133,6 +162,7 @@ public static class CodeTokenizer
         string? lineComment,
         string? blockOpen,
         string? blockClose,
+        StringRules strings,
         bool caseInsensitive = false)
     {
         var tokens = new List<Preview.CodeToken>();
@@ -159,9 +189,20 @@ public static class CodeTokenizer
             }
 
             var ch = code[i];
-            if (ch is '"' or '\'' or '`')
+            if (strings.Verbatim && ch is '@' or '$' && ScanPrefixedString(code, i) is var prefixed and > 0)
             {
-                var end = ScanString(code, i, ch);
+                tokens.Add(new Preview.CodeToken(i, prefixed - i, Preview.CodeTokenKind.String));
+                i = prefixed;
+                continue;
+            }
+
+            if (strings.Quotes.Contains(ch) &&
+                !(strings.Lifetimes && ch == '\'' && !IsRustCharacter(code, i)) &&
+                !(strings.ValueQuotes && !StartsValue(code, i)))
+            {
+                var end = strings.TripleQuotes && ch == '"' && CountQuotes(code, i) >= 3
+                    ? ScanTripleQuoted(code, i)
+                    : ScanString(code, i, ch, strings.Raw.Contains(ch) ? null : strings.Escape, strings.MultiLine.Contains(ch));
                 tokens.Add(new Preview.CodeToken(i, end - i, Preview.CodeTokenKind.String));
                 i = end;
                 continue;
@@ -244,7 +285,7 @@ public static class CodeTokenizer
 
             if (code[i] is '"' or '\'')
             {
-                var end = ScanString(code, i, code[i]);
+                var end = ScanString(code, i, code[i], '\\', multiLine: false);
                 tokens.Add(new Preview.CodeToken(i, end - i, Preview.CodeTokenKind.String));
                 i = end;
                 continue;
@@ -295,7 +336,7 @@ public static class CodeTokenizer
         {
             if (code[i] == '"')
             {
-                var end = ScanString(code, i, '"');
+                var end = ScanString(code, i, '"', '\\', multiLine: false);
                 var kind = Preview.CodeTokenKind.String;
                 var look = end;
                 while (look < code.Length && char.IsWhiteSpace(code[look]))
@@ -367,7 +408,7 @@ public static class CodeTokenizer
 
             if (code[i] == '"')
             {
-                var end = ScanString(code, i, '"');
+                var end = ScanString(code, i, '"', '\\', multiLine: true);
                 tokens.Add(new Preview.CodeToken(i, end - i, Preview.CodeTokenKind.String));
                 i = end;
                 continue;
@@ -422,26 +463,127 @@ public static class CodeTokenizer
         return MergePlain(tokens);
     }
 
-    private static int ScanString(string code, int start, char quote)
+    private static int ScanString(string code, int start, char quote, char? escape, bool multiLine)
     {
         var i = start + 1;
         while (i < code.Length)
         {
-            if (code[i] == '\\' && i + 1 < code.Length)
+            var ch = code[i];
+            if (ch == escape && i + 1 < code.Length)
             {
                 i += 2;
                 continue;
             }
 
-            if (code[i] == quote)
+            if (ch == quote)
             {
                 return i + 1;
+            }
+
+            if (!multiLine && ch is '\r' or '\n')
+            {
+                return i;
             }
 
             i++;
         }
 
         return code.Length;
+    }
+
+    // C#: @"verbatim" (spanning lines, "" for a quote), $"interpolated", $@"both" and $"""raw"""; -1 when no string starts here.
+    private static int ScanPrefixedString(string code, int start)
+    {
+        var quote = start;
+        var verbatim = false;
+        while (quote < code.Length && quote - start < 3 && code[quote] is '@' or '$')
+        {
+            verbatim |= code[quote] == '@';
+            quote++;
+        }
+
+        if (quote >= code.Length || code[quote] != '"')
+        {
+            return -1;
+        }
+
+        if (CountQuotes(code, quote) >= 3)
+        {
+            return ScanTripleQuoted(code, quote);
+        }
+
+        if (!verbatim)
+        {
+            return ScanString(code, quote, '"', '\\', multiLine: false);
+        }
+
+        for (var i = quote + 1; i < code.Length; i++)
+        {
+            if (code[i] != '"')
+            {
+                continue;
+            }
+
+            if (i + 1 < code.Length && code[i + 1] == '"')
+            {
+                i++;
+                continue;
+            }
+
+            return i + 1;
+        }
+
+        return code.Length;
+    }
+
+    // """raw""" or a text block: it ends at the next run of as many quotes as opened it.
+    private static int ScanTripleQuoted(string code, int start)
+    {
+        var count = CountQuotes(code, start);
+        var close = code.IndexOf(new string('"', count), start + count, StringComparison.Ordinal);
+        return close < 0 ? code.Length : close + count;
+    }
+
+    private static int CountQuotes(string code, int start)
+    {
+        var end = start;
+        while (end < code.Length && code[end] == '"')
+        {
+            end++;
+        }
+
+        return end - start;
+    }
+
+    // 'x', '\n' and '\u{1F600}' are characters; 'a alone is a lifetime or a loop label.
+    private static bool IsRustCharacter(string code, int start)
+    {
+        var i = start + 1;
+        if (i >= code.Length)
+        {
+            return false;
+        }
+
+        if (code[i] == '\\')
+        {
+            var close = i + 2 < code.Length ? code.IndexOf('\'', i + 2) : -1;
+            return close > 0 && close - i <= 10 && code.AsSpan(i, close - i).IndexOfAny('\r', '\n') < 0;
+        }
+
+        var length = char.IsHighSurrogate(code[i]) ? 2 : 1;
+        return code[i] is not ('\'' or '\r' or '\n') && i + length < code.Length && code[i + length] == '\'';
+    }
+
+    // A value starts at the beginning of a line or after ':', '-', '[', '{', ',', '=' or '?' (YAML and TOML).
+    private static bool StartsValue(string code, int quote)
+    {
+        var i = quote - 1;
+        while (i >= 0 && code[i] is ' ' or '\t')
+        {
+            i--;
+        }
+
+        return i < 0 || code[i] is '\r' or '\n' or ':' or '-' or '[' or '{' or ',' or '=' or '?';
     }
 
     private static bool StartsWith(string code, int index, string value)
