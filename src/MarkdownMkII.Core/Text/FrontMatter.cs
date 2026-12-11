@@ -2,7 +2,7 @@
 
 namespace MarkdownMkII.Core.Text;
 
-public static partial class FrontMatter
+public static class FrontMatter
 {
     /// <summary>
     /// Reads top-level <c>key: value</c> entries. Indented lines, block lists and block scalars belong to
@@ -26,19 +26,6 @@ public static partial class FrontMatter
         }
 
         return map.Count > 0;
-    }
-
-    public static string ToRaw(IReadOnlyDictionary<string, string> fields)
-    {
-        var builder = new StringBuilder();
-        builder.Append("---\n");
-        foreach (var pair in fields)
-        {
-            builder.Append(pair.Key).Append(": ").Append(FormatValue(pair.Value)).Append('\n');
-        }
-
-        builder.Append("---\n");
-        return builder.ToString();
     }
 
     /// <summary>Sets one key and leaves every other line of the front matter untouched.</summary>
@@ -418,22 +405,6 @@ public static partial class FrontMatter
         return now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    /// <summary>Adds a nonempty field only when the document has no value for that key.</summary>
-    public static string EnsureField(string markdown, string key, string? value)
-    {
-        markdown ??= string.Empty;
-        key = (key ?? string.Empty).Trim();
-        value = (value ?? string.Empty).Trim();
-        if (key.Length == 0 || value.Length == 0 ||
-            (TrySplit(markdown, out var fields, out _) &&
-             fields.TryGetValue(key, out var current) && !string.IsNullOrWhiteSpace(current)))
-        {
-            return markdown;
-        }
-
-        return Upsert(markdown, key, value);
-    }
-
     public static string EnsureStatus(string markdown, string? status = "draft")
     {
         markdown ??= string.Empty;
@@ -535,125 +506,6 @@ public static partial class FrontMatter
         return Upsert(markdown, "type", type);
     }
 
-    public static string EnsurePriority(string markdown, string? priority = "0")
-    {
-        markdown ??= string.Empty;
-        priority = (priority ?? "0").Trim();
-        if (priority.Length == 0)
-        {
-            priority = "0";
-        }
-
-        if (TrySplit(markdown, out var fields, out _) &&
-            fields.TryGetValue("priority", out var current) &&
-            !string.IsNullOrWhiteSpace(current))
-        {
-            return markdown;
-        }
-
-        return Upsert(markdown, "priority", priority);
-    }
-
-    public static string EnsureLicense(string markdown, string? license = "CC-BY-4.0")
-    {
-        markdown ??= string.Empty;
-        license = (license ?? "CC-BY-4.0").Trim();
-        if (license.Length == 0)
-        {
-            license = "CC-BY-4.0";
-        }
-
-        if (TrySplit(markdown, out var fields, out _) &&
-            fields.TryGetValue("license", out var current) &&
-            !string.IsNullOrWhiteSpace(current))
-        {
-            return markdown;
-        }
-
-        return Upsert(markdown, "license", license);
-    }
-
-    public static string EnsureKeywords(string markdown, string keyword)
-    {
-        markdown ??= string.Empty;
-        keyword = (keyword ?? string.Empty).Trim();
-        if (keyword.Length == 0)
-        {
-            return markdown;
-        }
-
-        TrySplit(markdown, out var fields, out _);
-        var values = List(fields, "keywords", "keyword").ToList();
-        if (values.Any(item => string.Equals(item, keyword, StringComparison.OrdinalIgnoreCase)))
-        {
-            return markdown;
-        }
-
-        values.Add(keyword);
-        return Upsert(markdown, "keywords", FormatList(values));
-    }
-
-    public static string EnsureVersion(string markdown, string? version = "1.0.0")
-    {
-        markdown ??= string.Empty;
-        version = string.IsNullOrWhiteSpace(version) ? "1.0.0" : version.Trim();
-        if (TrySplit(markdown, out var fields, out _) &&
-            fields.TryGetValue("version", out var current) &&
-            !string.IsNullOrWhiteSpace(current))
-        {
-            return markdown;
-        }
-
-        return Upsert(markdown, "version", version);
-    }
-
-    public static string EnsureCopyright(string markdown, string? copyright = "All rights reserved")
-    {
-        markdown ??= string.Empty;
-        copyright = string.IsNullOrWhiteSpace(copyright) ? "All rights reserved" : copyright.Trim();
-        if (TrySplit(markdown, out var fields, out _) &&
-            fields.TryGetValue("copyright", out var current) &&
-            !string.IsNullOrWhiteSpace(current))
-        {
-            return markdown;
-        }
-
-        return Upsert(markdown, "copyright", copyright);
-    }
-
-    public static string EnsureRevision(string markdown, string? revision = "1")
-    {
-        markdown ??= string.Empty;
-        revision = string.IsNullOrWhiteSpace(revision) ? "1" : revision.Trim();
-        if (TrySplit(markdown, out var fields, out _) &&
-            fields.TryGetValue("revision", out var current) &&
-            !string.IsNullOrWhiteSpace(current))
-        {
-            return markdown;
-        }
-
-        return Upsert(markdown, "revision", revision);
-    }
-
-    public static string EnsureAbstract(string markdown, string? value)
-    {
-        markdown ??= string.Empty;
-        value = (value ?? string.Empty).Trim();
-        if (value.Length == 0)
-        {
-            return markdown;
-        }
-
-        if (TrySplit(markdown, out var fields, out _) &&
-            fields.TryGetValue("abstract", out var current) &&
-            !string.IsNullOrWhiteSpace(current))
-        {
-            return markdown;
-        }
-
-        return Upsert(markdown, "abstract", value);
-    }
-
     public static string StripEmptyKeys(string markdown)
     {
         markdown ??= string.Empty;
@@ -708,24 +560,6 @@ public static partial class FrontMatter
         return Replace(markdown, start, end, ordered);
     }
 
-    public static string EnsureTitle(string markdown, string? title = null)
-    {
-        markdown ??= string.Empty;
-        if (TrySplit(markdown, out var fields, out _) &&
-            fields.TryGetValue("title", out var current) &&
-            !string.IsNullOrWhiteSpace(current))
-        {
-            return markdown;
-        }
-
-        if (string.IsNullOrWhiteSpace(title))
-        {
-            title = FirstHeading(markdown) ?? "Untitled";
-        }
-
-        return Upsert(markdown, "title", title.Trim());
-    }
-
     public static string EnsureAlias(string markdown, string alias)
     {
         markdown ??= string.Empty;
@@ -744,26 +578,6 @@ public static partial class FrontMatter
 
         aliases.Add(alias);
         return Upsert(markdown, "aliases", FormatList(aliases));
-    }
-
-    public static string EnsureTags(string markdown, string tag)
-    {
-        markdown ??= string.Empty;
-        tag = (tag ?? string.Empty).Trim().TrimStart('#');
-        if (tag.Length == 0)
-        {
-            return markdown;
-        }
-
-        TrySplit(markdown, out var fields, out _);
-        var tags = List(fields, "tags", "tag").ToList();
-        if (tags.Any(item => string.Equals(item, tag, StringComparison.OrdinalIgnoreCase)))
-        {
-            return markdown;
-        }
-
-        tags.Add(tag);
-        return Upsert(markdown, "tags", FormatList(tags));
     }
 
     public static string RemoveKey(string markdown, string key)
@@ -859,39 +673,6 @@ public static partial class FrontMatter
             }
 
             return collapsed.Length <= maxLength ? collapsed : collapsed[..maxLength].TrimEnd();
-        }
-
-        return null;
-    }
-
-    private static string? FirstHeading(string markdown)
-    {
-        var map = new LineMap(markdown);
-        var codeLines = MarkdownFence.CodeLines(map);
-        for (var i = 0; i < map.LineCount; i++)
-        {
-            if (codeLines[i])
-            {
-                continue;
-            }
-
-            var trimmed = map.LineText(i).TrimStart();
-            var hashes = 0;
-            while (hashes < trimmed.Length && trimmed[hashes] == '#')
-            {
-                hashes++;
-            }
-
-            if (hashes is < 1 or > 6 || hashes >= trimmed.Length || trimmed[hashes] != ' ')
-            {
-                continue;
-            }
-
-            var heading = trimmed[hashes..].Trim();
-            if (heading.Length > 0)
-            {
-                return heading;
-            }
         }
 
         return null;

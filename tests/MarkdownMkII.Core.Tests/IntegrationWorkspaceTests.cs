@@ -43,11 +43,6 @@ public partial class FoldGitSnippetTests
         Assert.Contains("```plantuml", sample.Text, StringComparison.Ordinal);
         Assert.Contains("actor User", sample.Text, StringComparison.Ordinal);
 
-        var tagged = FrontMatter.EnsureTags("# Note\n", "inbox");
-        Assert.Contains("tags:", tagged, StringComparison.Ordinal);
-        Assert.Contains("inbox", tagged, StringComparison.Ordinal);
-        Assert.Equal(tagged, FrontMatter.EnsureTags(tagged, "Inbox"));
-
         Assert.Equal("See Hi and Other", WikiLinks.Unwrap("See [[Note|Hi]] and [[Other]]"));
         Assert.Equal("![[pic.png]]", WikiLinks.Unwrap("![[pic.png]]"));
 
@@ -264,11 +259,6 @@ public partial class FoldGitSnippetTests
         Assert.StartsWith("hello", stripped!.Value.Text, StringComparison.Ordinal);
         Assert.Null(MarkdownEditing.TaskListToLines("plain\n", 0, 0));
 
-        var project = FrontMatter.EnsureProject("# Note\n", "vault");
-        Assert.Contains("project: vault", project, StringComparison.Ordinal);
-        Assert.Equal(project, FrontMatter.EnsureProject(project, "other"));
-        var priority = FrontMatter.EnsurePriority("# Note\n", "5");
-        Assert.Contains("priority: 5", priority, StringComparison.Ordinal);
         var sorted = FrontMatter.SortKeys("---\nz: 1\na: 2\n---\nbody\n");
         var aAt = sorted.IndexOf("a:", StringComparison.Ordinal);
         var zAt = sorted.IndexOf("z:", StringComparison.Ordinal);
@@ -300,14 +290,6 @@ public partial class FoldGitSnippetTests
         Assert.Contains("^other", ids.Value.Text, StringComparison.Ordinal);
         Assert.Null(MarkdownEditing.AssignMissingBlockIds("# Hello ^hello\n"));
 
-        var series = FrontMatter.EnsureSeries("# Note\n", "alpha");
-        Assert.Contains("series: alpha", series, StringComparison.Ordinal);
-        Assert.Equal(series, FrontMatter.EnsureSeries(series, "beta"));
-        var license = FrontMatter.EnsureLicense("# Note\n", "MIT");
-        Assert.Contains("license: MIT", license, StringComparison.Ordinal);
-        var source = FrontMatter.EnsureSource("# Note\n", "https://example.com");
-        Assert.Contains("source: https://example.com", source, StringComparison.Ordinal);
-
         var mind = DiagramAssert.Renders("mindmap\n  root((Idea))\n    Topic\n    Other\n", MkMermaid.DiagramKind.Mindmap);
         Assert.Contains("Idea", mind);
         Assert.Contains("Other", mind);
@@ -326,16 +308,6 @@ public partial class FoldGitSnippetTests
         Assert.Contains("# Hello\n", stripped!.Value.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("^hello", stripped.Value.Text, StringComparison.Ordinal);
 
-        var cover = FrontMatter.EnsureCover("# Note\n", "cover.png");
-        Assert.Contains("cover: cover.png", cover, StringComparison.Ordinal);
-        Assert.Equal(cover, FrontMatter.EnsureCover(cover, "other.png"));
-        var canonical = FrontMatter.EnsureCanonical("# Note\n", "https://example.com/note");
-        Assert.Contains("canonical: https://example.com/note", canonical, StringComparison.Ordinal);
-        var keywords = FrontMatter.EnsureKeywords("# Note\n", "alpha");
-        Assert.Contains("keywords:", keywords, StringComparison.Ordinal);
-        Assert.Contains("alpha", keywords, StringComparison.Ordinal);
-        Assert.Equal(keywords, FrontMatter.EnsureKeywords(keywords, "ALPHA"));
-
         var graph = DiagramAssert.Renders("gitGraph\n    commit\n    commit id: \"A\"\n    commit id: \"B\"\n", MkMermaid.DiagramKind.GitGraph);
         Assert.Contains("A", graph);
         Assert.Contains("B", graph);
@@ -347,14 +319,6 @@ public partial class FoldGitSnippetTests
         var cycled = MarkdownEditing.CycleBulletMarker("- a\n* b\n", 0, 0);
         Assert.NotNull(cycled);
         Assert.StartsWith("* a\n", cycled!.Value.Text);
-
-        var subtitle = FrontMatter.EnsureSubtitle("# Note\n", "Lead");
-        Assert.Contains("subtitle: Lead", subtitle, StringComparison.Ordinal);
-        Assert.Equal(subtitle, FrontMatter.EnsureSubtitle(subtitle, "Other"));
-        var category = FrontMatter.EnsureCategory("# Note\n", "wiki");
-        Assert.Contains("category: wiki", category, StringComparison.Ordinal);
-        var version = FrontMatter.EnsureVersion("# Note\n");
-        Assert.Contains("version: 1.0.0", version, StringComparison.Ordinal);
 
         var timeline = DiagramAssert.Renders("timeline\n    title History\n    2020 : Start\n    2024 : Now\n", MkMermaid.DiagramKind.Timeline);
         Assert.Contains("Start", timeline);
@@ -376,14 +340,6 @@ public partial class FoldGitSnippetTests
         Assert.DoesNotContain("secret", comments.Value.Text, StringComparison.Ordinal);
         Assert.Contains("keep", comments.Value.Text, StringComparison.Ordinal);
 
-        var publisher = FrontMatter.EnsurePublisher("# Note\n", "House");
-        Assert.Contains("publisher: House", publisher, StringComparison.Ordinal);
-        Assert.Equal(publisher, FrontMatter.EnsurePublisher(publisher, "Other"));
-        var audience = FrontMatter.EnsureAudience("# Note\n", "dev");
-        Assert.Contains("audience: dev", audience, StringComparison.Ordinal);
-        var copyright = FrontMatter.EnsureCopyright("# Note\n");
-        Assert.Contains("copyright: All rights reserved", copyright, StringComparison.Ordinal);
-
         var journey = DiagramAssert.Renders("journey\n    title Day\n    section Home\n      Wake: 5: Me\n      Coffee: 3: Me\n", MkMermaid.DiagramKind.Journey);
         Assert.Contains(journey, t => t.Contains("Wake", StringComparison.Ordinal));
     }
@@ -399,12 +355,6 @@ public partial class FoldGitSnippetTests
         var emptied = FrontMatter.StripEmptyKeys("---\ntitle: x\nstatus:\n---\n# H\n");
         Assert.Contains("title: x", emptied, StringComparison.Ordinal);
         Assert.DoesNotContain("status:", emptied, StringComparison.Ordinal);
-        var summary = FrontMatter.EnsureSummary("# Note\n", "Brief");
-        Assert.Contains("summary: Brief", summary, StringComparison.Ordinal);
-        var location = FrontMatter.EnsureLocation("# Note\n", "Rome");
-        Assert.Contains("location: Rome", location, StringComparison.Ordinal);
-        var revision = FrontMatter.EnsureRevision("# Note\n");
-        Assert.Contains("revision: 1", revision, StringComparison.Ordinal);
 
         var quadrant = DiagramAssert.Renders("quadrantChart\n    title Reach\n    Campaign A: [0.3, 0.6]\n    Campaign B: [0.45, 0.23]\n", MkMermaid.DiagramKind.Quadrant);
         Assert.Contains("Campaign A", quadrant);
@@ -415,13 +365,6 @@ public partial class FoldGitSnippetTests
     {
         Assert.Equal(LanguageId.Diff, LanguageCatalog.FromInfo("cherry"));
         Assert.Equal(LanguageId.Diff, LanguageCatalog.FromInfo("hooks"));
-
-        var subject = FrontMatter.EnsureSubject("# Note\n", "Inbox");
-        Assert.Contains("subject: Inbox", subject, StringComparison.Ordinal);
-        var organization = FrontMatter.EnsureOrganization("# Note\n", "Acme");
-        Assert.Contains("organization: Acme", organization, StringComparison.Ordinal);
-        var identifier = FrontMatter.EnsureIdentifier("# Note\n", "ISBN-1");
-        Assert.Contains("identifier: ISBN-1", identifier, StringComparison.Ordinal);
 
         var sankey = DiagramAssert.Renders("sankey-beta\nA,B,10\nB,C,5\n", MkMermaid.DiagramKind.Sankey);
         Assert.Contains(sankey, t => t.StartsWith("A", StringComparison.Ordinal));

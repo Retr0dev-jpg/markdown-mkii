@@ -353,14 +353,6 @@ public partial class FoldGitSnippetTests
     }
 
     [Fact]
-    public void EnsureTitle_Uses_First_Heading_Or_Keeps_Existing()
-    {
-        Assert.Contains("title: Hello", FrontMatter.EnsureTitle("# Hello\n"), StringComparison.Ordinal);
-        var existing = "---\ntitle: Keep\n---\n# Other\n";
-        Assert.Equal(existing, FrontMatter.EnsureTitle(existing));
-    }
-
-    [Fact]
     public void Lists_Date_Html_Object_Math_Starts_And_Whitespace()
     {
         var duplicated = MarkdownEditing.DuplicateListItem("- foo\n- bar\n", 0, 0);

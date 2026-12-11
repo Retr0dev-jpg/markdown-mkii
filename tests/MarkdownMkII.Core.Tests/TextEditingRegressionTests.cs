@@ -160,17 +160,6 @@ public class TextEditingRegressionTests
     }
 
     [Fact]
-    public void ExistingMetadataValuesAreNeverOverwrittenByEnsureField()
-    {
-        const string original = "---\nproject: existing\n---\nbody";
-        Assert.Equal(original, FrontMatter.EnsureField(original, "project", "replacement"));
-        var updated = FrontMatter.EnsureProject("body", " value ");
-        Assert.True(FrontMatter.TrySplit(updated, out var fields, out var body));
-        Assert.Equal("value", fields["project"]);
-        Assert.Equal("body", body);
-    }
-
-    [Fact]
     public void HeadingsClassifyEachInlineOnlyOnce()
     {
         var spans = MarkdownSpanClassifier.Classify("# **bold** and `code`");
@@ -234,7 +223,6 @@ public class TextEditingRegressionTests
         Assert.Contains("description: \"Actual paragraph #visible\"", described);
         Assert.True(FrontMatter.TrySplit(described, out var fields, out _));
         Assert.Equal("Actual paragraph #visible", fields["description"]);
-        Assert.Contains("title: Right", FrontMatter.EnsureTitle(text));
     }
 
     [Fact]

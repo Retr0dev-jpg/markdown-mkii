@@ -29,7 +29,7 @@ public class FrontMatterTests
     [Fact]
     public void Upsert_Preserves_Every_Other_Line()
     {
-        var next = FrontMatter.EnsureField(Rich, "project", "x");
+        var next = FrontMatter.Upsert(Rich, "project", "x");
         Assert.Equal(Rich.Replace("  - two\n---", "  - two\nproject: x\n---"), next);
     }
 
@@ -57,7 +57,7 @@ public class FrontMatterTests
     public void Leading_Thematic_Break_Keeps_The_Body()
     {
         const string text = "---\n\nIntro: still the note\n\n---\n\nAfter";
-        var next = FrontMatter.EnsureField(text, "status", "draft");
+        var next = FrontMatter.EnsureStatus(text);
         Assert.Contains("Intro: still the note", next);
         Assert.EndsWith("---\n\nAfter", next);
     }
@@ -65,10 +65,10 @@ public class FrontMatterTests
     [Fact]
     public void Lists_Respect_Quotes()
     {
-        var next = FrontMatter.EnsureTags("---\ntags: [\"red, blue\", green]\n---\n", "new");
-        Assert.Contains("tags: [\"red, blue\", green, new]", next);
+        var next = FrontMatter.EnsureAlias("---\naliases: [\"red, blue\", green]\n---\n", "new");
+        Assert.Contains("aliases: [\"red, blue\", green, new]", next);
         FrontMatter.TrySplit(next, out var fields, out _);
-        Assert.Equal(["red, blue", "green", "new"], FrontMatter.List(fields, "tags"));
+        Assert.Equal(["red, blue", "green", "new"], FrontMatter.Aliases(fields));
     }
 
     [Fact]
