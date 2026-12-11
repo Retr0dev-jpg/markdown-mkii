@@ -129,27 +129,43 @@ public static class HeadingFold
 
     public static void UnfoldAll(ISet<int> foldedStarts) => foldedStarts.Clear();
 
+    /// <summary>Checks one line; to filter many lines, build <see cref="HiddenLines"/> once instead.</summary>
     public static bool IsLineHidden(
         IReadOnlyList<OutlineNode> outline,
         IReadOnlyCollection<int>? foldedStarts,
         int line,
         string? text = null)
+        => FoldedRanges(text is null ? null : new LineMap(text), outline, foldedStarts)
+            .Any(range => line > range.StartLine && line <= range.EndLine);
+
+    /// <summary>Marks every line of <paramref name="text"/> that a fold hides.</summary>
+    public static bool[] HiddenLines(
+        string text,
+        IReadOnlyList<OutlineNode> outline,
+        IReadOnlyCollection<int>? foldedStarts)
     {
-        if (outline is not null && foldedStarts is { Count: > 0 })
+        var map = new LineMap(text ?? string.Empty);
+        var changes = new int[map.LineCount + 1];
+        foreach (var range in FoldedRanges(map, outline, foldedStarts))
         {
-            foreach (var start in foldedStarts)
+            var from = Math.Min(range.StartLine + 1, map.LineCount);
+            var to = Math.Min(range.EndLine + 1, map.LineCount);
+            if (from < to)
             {
-                var node = outline.FirstOrDefault(item => item.SourceLine == start);
-                if (node is not null && line > node.SourceLine && line <= node.SourceEndLine)
-                {
-                    return true;
-                }
+                changes[from]++;
+                changes[to]--;
             }
         }
 
-        return text is not null &&
-               (FenceFold.IsLineHidden(text, foldedStarts, line) ||
-                ListFold.IsLineHidden(text, foldedStarts, line));
+        var hidden = new bool[map.LineCount];
+        var depth = 0;
+        for (var line = 0; line < hidden.Length; line++)
+        {
+            depth += changes[line];
+            hidden[line] = depth > 0;
+        }
+
+        return hidden;
     }
 
     public static IReadOnlyList<(int Start, int Length)> HiddenRanges(
@@ -164,33 +180,59 @@ public static class HeadingFold
 
         var map = new LineMap(text);
         var ranges = new List<(int Start, int Length)>();
-        if (outline is not null && foldedStarts is { Count: > 0 })
+        foreach (var range in FoldedRanges(map, outline, foldedStarts))
         {
-            foreach (var start in foldedStarts)
+            var from = map.OffsetOfLine(range.StartLine + 1);
+            var to = map.OffsetOfLine(range.EndLine + 1);
+            if (to > from)
             {
-                var node = outline.FirstOrDefault(item => item.SourceLine == start);
-                if (node is null || !HasBody(node))
-                {
-                    continue;
-                }
-
-                var from = map.OffsetOfLine(node.SourceLine + 1);
-                var to = map.OffsetOfLine(node.SourceEndLine + 1);
-                var length = to - from;
-                if (length > 0)
-                {
-                    ranges.Add((from, length));
-                }
+                ranges.Add((from, to - from));
             }
         }
 
-        ranges.AddRange(FenceFold.HiddenRanges(text, foldedStarts));
-        ranges.AddRange(ListFold.HiddenRanges(text, foldedStarts));
         return ranges;
+    }
+
+    /// <summary>Folded headings, then folded fences and list items when the text is known.</summary>
+    private static IEnumerable<FenceRange> FoldedRanges(
+        LineMap? map,
+        IReadOnlyList<OutlineNode>? outline,
+        IReadOnlyCollection<int>? foldedStarts)
+    {
+        if (foldedStarts is null || foldedStarts.Count == 0)
+        {
+            yield break;
+        }
+
+        foreach (var node in outline ?? [])
+        {
+            if (HasBody(node) && foldedStarts.Contains(node.SourceLine))
+            {
+                yield return new FenceRange(node.SourceLine, node.SourceEndLine);
+            }
+        }
+
+        if (map is null)
+        {
+            yield break;
+        }
+
+        foreach (var range in FenceFold.Ranges(map).Concat(ListFold.Ranges(map)))
+        {
+            if (foldedStarts.Contains(range.StartLine))
+            {
+                yield return range;
+            }
+        }
     }
 
     public static void Prune(ISet<int> foldedStarts, IReadOnlyList<OutlineNode> outline, string? text = null)
     {
+        if (foldedStarts.Count == 0)
+        {
+            return;
+        }
+
         var valid = new HashSet<int>();
         if (outline is not null)
         {

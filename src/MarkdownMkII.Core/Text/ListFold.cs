@@ -91,34 +91,6 @@ public static class ListFold
         return false;
     }
 
-    public static IReadOnlyList<(int Start, int Length)> HiddenRanges(string text, IReadOnlyCollection<int>? foldedStarts)
-    {
-        if (string.IsNullOrEmpty(text) || foldedStarts is null || foldedStarts.Count == 0)
-        {
-            return [];
-        }
-
-        var map = new LineMap(text);
-        var ranges = new List<(int Start, int Length)>();
-        foreach (var list in Ranges(text))
-        {
-            if (!foldedStarts.Contains(list.StartLine) || list.EndLine <= list.StartLine)
-            {
-                continue;
-            }
-
-            var from = map.OffsetOfLine(list.StartLine + 1);
-            var to = map.OffsetOfLine(list.EndLine + 1);
-            var length = to - from;
-            if (length > 0)
-            {
-                ranges.Add((from, length));
-            }
-        }
-
-        return ranges;
-    }
-
     public static HashSet<int> Starts(string markdown)
         => Ranges(markdown).Select(range => range.StartLine).ToHashSet();
 

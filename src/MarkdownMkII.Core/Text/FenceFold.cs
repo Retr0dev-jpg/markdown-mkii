@@ -99,34 +99,6 @@ public static class FenceFold
         return false;
     }
 
-    public static IReadOnlyList<(int Start, int Length)> HiddenRanges(string text, IReadOnlyCollection<int>? foldedStarts)
-    {
-        if (string.IsNullOrEmpty(text) || foldedStarts is null || foldedStarts.Count == 0)
-        {
-            return [];
-        }
-
-        var map = new LineMap(text);
-        var ranges = new List<(int Start, int Length)>();
-        foreach (var fence in Ranges(text))
-        {
-            if (!foldedStarts.Contains(fence.StartLine) || fence.EndLine <= fence.StartLine)
-            {
-                continue;
-            }
-
-            var from = map.OffsetOfLine(fence.StartLine + 1);
-            var to = map.OffsetOfLine(fence.EndLine + 1);
-            var length = to - from;
-            if (length > 0)
-            {
-                ranges.Add((from, length));
-            }
-        }
-
-        return ranges;
-    }
-
     public static HashSet<int> Starts(string markdown)
         => Ranges(markdown).Select(range => range.StartLine).ToHashSet();
 }

@@ -41,6 +41,29 @@ public class FoldingTests
     }
 
     [Fact]
+    public void Hidden_Lines_Are_Computed_Once_For_Headings_Fences_And_Lists()
+    {
+        const string text = "# A\nbody\n# B\n```\ncode\n```\n- a\n  - b\nend";
+        var outline = TocExtractor.Extract(text);
+        var folded = new HashSet<int> { 0, 3, 6 };
+
+        var hidden = HeadingFold.HiddenLines(text, outline, folded);
+
+        Assert.Equal([false, true, false, false, true, true, false, true, false], hidden);
+        for (var line = 0; line < hidden.Length; line++)
+        {
+            Assert.Equal(hidden[line], HeadingFold.IsLineHidden(outline, folded, line, text));
+        }
+
+        var map = new LineMap(text);
+        var ranges = HeadingFold.HiddenRanges(text, outline, folded)
+            .Select(range => (map.LineOfOffset(range.Start), map.LineOfOffset(range.Start + range.Length - 1)))
+            .Order()
+            .ToList();
+        Assert.Equal([(1, 1), (4, 5), (7, 7)], ranges);
+    }
+
+    [Fact]
     public void Trailing_Blank_Lines_Do_Not_Make_A_List_Item_Foldable()
     {
         Assert.Empty(ListFold.Ranges("- a\n\nText"));
