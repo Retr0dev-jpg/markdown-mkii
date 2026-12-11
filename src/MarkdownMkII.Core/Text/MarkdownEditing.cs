@@ -720,7 +720,23 @@ public static partial class MarkdownEditing
     {
         text ??= string.Empty;
         caret = Math.Clamp(caret, 0, text.Length);
-        var inserted = (caret > 0 && text[caret - 1] != '\n' ? "\n" : string.Empty) + "---\n";
+        var newline = PreferredNewline(text);
+        var map = new LineMap(text);
+        var line = map.LineOfOffset(caret);
+        string inserted;
+        if (caret == 0)
+        {
+            // "---" on the first line would open a front matter block with any later "---" line.
+            inserted = "***" + newline;
+        }
+        else
+        {
+            // Directly under a paragraph line "---" is a setext heading underline, so a blank line goes first.
+            var before = caret > map.OffsetOfLine(line) ? newline + newline
+                : map.LineText(line - 1).Trim().Length > 0 ? newline : string.Empty;
+            inserted = before + "---" + newline;
+        }
+
         return new EditResult(text.Insert(caret, inserted), caret + inserted.Length, 0);
     }
 
