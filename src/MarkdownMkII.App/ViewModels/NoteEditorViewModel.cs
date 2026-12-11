@@ -12,7 +12,17 @@ namespace MarkdownMkII.ViewModels;
 
 public partial class NoteEditorViewModel : ObservableObject
 {
-    public NotePreviewContext? NoteResources { get; set; }
+    private NotePreviewContext? noteResources;
+    public NotePreviewContext? NoteResources
+    {
+        get => noteResources;
+        set
+        {
+            noteResources = value;
+            // Dropped on lock: nothing parsed with the previous context may be reused.
+            if (value is null) ForgetParseInputs();
+        }
+    }
     public string? NoteId { get; private set; }
     public long Version { get; private set; }
     public MarkdownMkII.Storage.NoteSummary? Metadata { get; private set; }
@@ -264,7 +274,7 @@ public partial class NoteEditorViewModel : ObservableObject
                 Text = restored.Text;
                 UpdateSelection(restored.SelectionStart, restored.SelectionLength);
                 UpdateDirtyState();
-                Reparse(restored.SelectionStart, restored.SelectionLength);
+                ParseAhead(restored.SelectionStart, restored.SelectionLength);
             }
             finally { restoringHistory = false; }
         }
@@ -307,25 +317,97 @@ public partial class NoteEditorViewModel : ObservableObject
             pendingSelection = (start, length);
             try { Text = edit.Text; }
             finally { pendingSelection = null; }
-            Reparse(start, length);
+            ParseAhead(start, length);
         }
         UpdateSelection(start, length);
 
         return new EditResult(edit.Text, start, length);
     }
 
+    private NotePreviewContext? parsedResources;
+    private (int Start, int Length) parsedSelection;
+    private bool parseAhead;
+
+    /// <summary>
+    /// Parses the text for the preview. A parse made by an edit is reused once by the preview refresh that follows
+    /// it; any later refresh parses again, so linked files or embedded notes that changed meanwhile are picked up.
+    /// </summary>
     public void Reparse(int selectionStart = 0, int selectionLength = 0)
     {
         EnsureUndoHistory();
+        var resources = CurrentResources();
+        if (parseAhead && Parsed is { } parsed && string.Equals(parsed.Text, Text, StringComparison.Ordinal) && SameResources(parsedResources, resources))
+        {
+            parseAhead = false;
+            parsedResources = resources;
+            if (parsedSelection != (selectionStart, selectionLength))
+            {
+                parsedSelection = (selectionStart, selectionLength);
+                Stats = WordStats.Compute(Text, selectionStart, selectionLength);
+            }
+            return;
+        }
+
+        Parse(selectionStart, selectionLength, resources);
+    }
+
+    private void ParseAhead(int selectionStart = 0, int selectionLength = 0)
+    {
+        EnsureUndoHistory();
+        Parse(selectionStart, selectionLength, CurrentResources());
+        parseAhead = true;
+    }
+
+    private void Parse(int selectionStart, int selectionLength, NotePreviewContext? resources)
+    {
         IsLargeFile = DocumentParser.IsLarge(Text);
         Parsed = DocumentParser.Parse(
             Text,
             FilePath,
             selectionStart,
             selectionLength,
-            notes: NoteResources);
+            notes: resources);
+        parseAhead = false;
+        parsedResources = resources;
+        parsedSelection = (selectionStart, selectionLength);
         Stats = Parsed.Stats;
         HeadingFold.Prune(FoldedHeadings, Outline, Text);
+    }
+
+    partial void OnParsedChanged(ParsedDocument? value)
+    {
+        if (value is null) ForgetParseInputs();
+    }
+
+    private void ForgetParseInputs()
+    {
+        parsedResources = null;
+        parseAhead = false;
+    }
+
+    // The note's own entry always carries its live text, so a context built before an edit parses like one built after it.
+    private NotePreviewContext? CurrentResources()
+    {
+        if (noteResources is not { } resources) return null;
+        Dictionary<string, EmbeddedNote>? embedded = null;
+        foreach (var (key, note) in resources.Embedded)
+        {
+            if (note.Id != resources.CurrentId || ReferenceEquals(note.Markdown, Text)) continue;
+            embedded ??= new Dictionary<string, EmbeddedNote>(resources.Embedded,
+                resources.Embedded is Dictionary<string, EmbeddedNote> source ? source.Comparer : StringComparer.Ordinal);
+            embedded[key] = note with { Markdown = Text };
+        }
+
+        return embedded is null ? resources : noteResources = resources with { Embedded = embedded };
+    }
+
+    private static bool SameResources(NotePreviewContext? a, NotePreviewContext? b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a is null || b is null || a.CurrentId != b.CurrentId || a.Embedded.Count != b.Embedded.Count) return false;
+        foreach (var (key, note) in a.Embedded)
+            if (!b.Embedded.TryGetValue(key, out var other) || note != other) return false;
+        return true;
     }
 
     public void NotifyOutline() => OnPropertyChanged(nameof(Outline));

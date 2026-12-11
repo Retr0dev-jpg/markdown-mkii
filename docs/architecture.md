@@ -18,7 +18,7 @@ Tables associate categories, tags, and links with notes. Attachments are BLOBs i
 
 ## Editor and saving
 
-`NoteEditorViewModel` holds the text, the selection, parsing, and `TextUndoHistory`. `EditorViewModel.CurrentNote` is the only open note. `LatestSaveQueue` serializes saves and continues until the written snapshots cover every change that arrived during I/O.
+`NoteEditorViewModel` holds the text, the selection, parsing, and `TextUndoHistory`. A command or undo parses the text once; the preview refresh that follows reuses that parse when the text and the embedded notes are unchanged. `EditorViewModel.CurrentNote` is the only open note. `LatestSaveQueue` serializes saves and continues until the written snapshots cover every change that arrived during I/O.
 
 Two timers request a save: after 750 ms of inactivity, and after 5 seconds of continuous typing. Switching notes, closing the editor, and exiting wait for the queue to drain. On a note switch, loading precedes the final save, so text typed during the read is kept as well. An error leaves the buffer modified, shows the error state, retries after 5 seconds (except version conflicts), and blocks a close that would lose the change. `SaveAsync` builds the result from the data just written, without rereading and decrypting the note. Protection maintenance is not part of saving: it resumes at startup, from the security settings, or in the background after a successful save (at most every 5 minutes), and a failure there does not fail the save.
 
