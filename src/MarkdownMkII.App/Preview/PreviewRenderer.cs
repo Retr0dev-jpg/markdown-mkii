@@ -43,8 +43,31 @@ public sealed class PreviewRenderer
     private NoteEditorViewModel? renderedNote;
     private string? renderedText;
 
+    /// <summary>
+    /// File-system checks of local links and images, run after the render: a refresh follows every typing pause, and
+    /// probing on the UI thread stalls the editor on slow disks.
+    /// </summary>
+    private List<(Func<string?> Probe, Action<string?> Apply)> probes = [];
+
     public UIElement Render(PreviewDocument document, EditorViewModel? editor, double zoomLevel = 1)
-        => Render(document, editor, zoomLevel, PreviewPalette.Current());
+    {
+        var panel = Render(document, editor, zoomLevel, PreviewPalette.Current());
+        if (probes.Count > 0)
+        {
+            var batch = probes;
+            probes = [];
+            _ = SafeTask.RunAsync("Preview", async () =>
+            {
+                var results = await Task.Run(() => batch.Select(item => item.Probe()).ToArray());
+                for (var i = 0; i < batch.Count; i++)
+                {
+                    batch[i].Apply(results[i]);
+                }
+            });
+        }
+
+        return panel;
+    }
 
     private UIElement Render(PreviewDocument document, EditorViewModel? editor, double zoomLevel, PreviewPalette colors)
     {
@@ -92,6 +115,13 @@ public sealed class PreviewRenderer
             page.RequestedTheme = ElementTheme.Light;
         }
 
+        // Pages are handed to the printer right away.
+        foreach (var (probe, apply) in probes)
+        {
+            apply(probe());
+        }
+
+        probes = [];
         return pages;
     }
 
@@ -801,10 +831,7 @@ public sealed class PreviewRenderer
             children.Add(new Run { Text = url });
         }
 
-        var broken = target == PreviewTarget.Other &&
-                     !string.IsNullOrEmpty(path) &&
-                     DocumentStore.IsMarkdown(path) &&
-                     !File.Exists(path);
+        var local = target == PreviewTarget.Other && !string.IsNullOrEmpty(path) && DocumentStore.IsMarkdown(path);
         if (children.Any(HoldsElements))
         {
             // A Hyperlink cannot contain an InlineUIContainer (images, formulas): the link becomes a button around them.
@@ -817,9 +844,9 @@ public sealed class PreviewRenderer
             var content = new RichTextBlock { IsTextSelectionEnabled = false, FontSize = inlineFontSize };
             content.Blocks.Add(paragraph);
             var button = new HyperlinkButton { Content = content, Padding = new Thickness(0) };
-            if (broken)
+            if (local)
             {
-                button.Foreground = palette.Brush("SystemFillColorCriticalBrush");
+                MarkIfMissing(path, brush => button.Foreground = brush);
             }
 
             button.Click += async (_, _) => await OpenLinkAsync(target, url, path, sourcePath, editor);
@@ -835,12 +862,25 @@ public sealed class PreviewRenderer
             hyper.Inlines.Add(child);
         }
 
-        if (broken)
+        if (local)
         {
-            hyper.Foreground = palette.Brush("SystemFillColorCriticalBrush");
+            MarkIfMissing(path, brush => hyper.Foreground = brush);
         }
 
         return hyper;
+    }
+
+    /// <summary>A link to a Markdown file that does not exist is drawn in the critical color.</summary>
+    private void MarkIfMissing(string path, Action<Brush> mark)
+    {
+        var critical = palette.Brush("SystemFillColorCriticalBrush");
+        probes.Add((() => File.Exists(path) ? path : null, found =>
+        {
+            if (found is null)
+            {
+                mark(critical);
+            }
+        }));
     }
 
     private static async Task ShowAttachmentAsync(Image preview, string uri, Action failed)
@@ -981,15 +1021,18 @@ public sealed class PreviewRenderer
             }
             else
             {
-                var local = LinkResolver.TryResolveLocal(image.Url, localDocumentPath);
-                if (local is null || !LinkResolver.IsSafeLocalImage(local))
+                var (url, document) = (image.Url, localDocumentPath);
+                probes.Add((() => LinkResolver.TryResolveLocal(url, document), local =>
                 {
-                    container.Child = new TextBlock { Text = image.Url, FontSize = fontSize };
-                    return container;
-                }
+                    if (local is null || !LinkResolver.IsSafeLocalImage(local))
+                    {
+                        container.Child = new TextBlock { Text = url, FontSize = fontSize };
+                        return;
+                    }
 
-                preview.Source = Source(new Uri(Path.GetFullPath(local)),
-                    Path.GetExtension(local).Equals(".svg", StringComparison.OrdinalIgnoreCase), Fail);
+                    preview.Source = Source(new Uri(Path.GetFullPath(local)),
+                        Path.GetExtension(local).Equals(".svg", StringComparison.OrdinalIgnoreCase), Fail);
+                }));
             }
 
             container.Child = preview;
