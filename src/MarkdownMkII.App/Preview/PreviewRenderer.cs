@@ -189,9 +189,10 @@ public sealed class PreviewRenderer
             FontSize = zoom * (heading.Level switch { 1 => 32, 2 => 24, 3 => 20, 4 => 18, _ => 16 }),
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
         };
+        var outer = inlineFontSize;
         inlineFontSize = paragraph.FontSize;
         try { AddInlines(paragraph.Inlines, heading.Inlines, editor); }
-        finally { inlineFontSize = BodySize; }
+        finally { inlineFontSize = outer; }
         block.Blocks.Add(paragraph);
         return block;
     }
@@ -246,13 +247,20 @@ public sealed class PreviewRenderer
         var inner = new StackPanel { Spacing = 8 };
         inner.Children.Add(header);
         var previousDocumentPath = embeddedDocumentPath;
+        var outerFontSize = inlineFontSize;
         embeddedDocumentPath = embed.Url;
+        // An embed in a heading holds body blocks: they must not take the heading size.
+        inlineFontSize = BodySize;
         try
         {
             foreach (var child in embed.Children)
                 inner.Children.Add(RenderBlock(child, editor));
         }
-        finally { embeddedDocumentPath = previousDocumentPath; }
+        finally
+        {
+            embeddedDocumentPath = previousDocumentPath;
+            inlineFontSize = outerFontSize;
+        }
 
         return new Border
         {
