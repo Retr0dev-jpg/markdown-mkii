@@ -20,17 +20,26 @@ internal sealed class MarkdownFence
         var state = new MarkdownFence();
         for (var i = 0; i < lines.Length; i++)
         {
-            var inside = state.IsOpen;
-            lines[i] = state.Advance(map.LineText(i)) || inside;
+            lines[i] = state.Advance(map.LineText(i)) || state.IsOpen;
         }
 
         return lines;
     }
 
-    /// <returns>True when this line opens or closes the active fence.</returns>
+    /// <returns>
+    /// True when this line opens or closes the active fence. A fence in a block quote also ends, without a closing
+    /// line, where the quote ends; that line then reports only whether it opens a new fence.
+    /// </returns>
     public bool Advance(string line)
     {
         var depth = SkipQuotes(line, IsOpen ? quotes : int.MaxValue, out var start);
+        if (IsOpen && depth < quotes)
+        {
+            // Fenced code has no lazy continuation: a line without the quote's markers ends the quote and the code.
+            length = 0;
+            depth = SkipQuotes(line, int.MaxValue, out start);
+        }
+
         var indent = Indentation(line, ref start);
         if (IsOpen)
         {
