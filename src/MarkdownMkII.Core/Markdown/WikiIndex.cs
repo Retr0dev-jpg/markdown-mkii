@@ -1,6 +1,7 @@
 ﻿using Markdig.Syntax;
 using MarkdownMkII.Core.Services;
 using MarkdownMkII.Core.Text;
+using LinkResolver = MarkdownMkII.Core.Preview.LinkResolver;
 
 namespace MarkdownMkII.Core.Markdown;
 
@@ -39,37 +40,9 @@ public static class WikiIndex
             target = target[..^3];
         }
 
-        if (target.Length == 0)
-        {
-            return null;
-        }
-
-        if (Path.IsPathRooted(target))
-        {
-            var rooted = target.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? target : target + ".md";
-            return File.Exists(rooted) ? Path.GetFullPath(rooted) : null;
-        }
-
-        if (!string.IsNullOrWhiteSpace(documentPath))
-        {
-            try
-            {
-                var root = Path.GetDirectoryName(documentPath);
-                if (!string.IsNullOrEmpty(root))
-                {
-                    var sibling = Path.GetFullPath(Path.Combine(root, target.Replace('/', Path.DirectorySeparatorChar) + ".md"));
-                    if (File.Exists(sibling))
-                    {
-                        return sibling;
-                    }
-                }
-            }
-            catch (Exception)
-            {
-            }
-        }
-
-        return null;
+        // Anchored like a link: /x on the document's drive, never a drive-relative C:x or the process's current folder.
+        var note = target.Length == 0 ? null : LinkResolver.LocalPath(target + ".md", documentPath);
+        return note is not null && File.Exists(note) ? note : null;
     }
 
     public static bool IsImageTarget(string target)
@@ -104,40 +77,13 @@ public static class WikiIndex
             return null;
         }
 
-        if (Path.IsPathRooted(target))
-        {
-            return File.Exists(target) ? Path.GetFullPath(target) : null;
-        }
-
-        var name = Path.GetFileName(target);
-        var candidates = new List<string>();
-        if (!string.IsNullOrWhiteSpace(documentPath))
-        {
-            try
-            {
-                var root = Path.GetDirectoryName(documentPath);
-                if (!string.IsNullOrEmpty(root))
-                {
-                    candidates.Add(Path.Combine(root, target.Replace('/', Path.DirectorySeparatorChar)));
-                    candidates.Add(Path.Combine(root, AttachmentFolderName, name));
-                }
-            }
-            catch (Exception)
-            {
-            }
-        }
-
+        // The file as written, anchored like a link; a relative target may also sit in the attachment folder.
+        string[] candidates = Path.IsPathRooted(target) ? [target] : [target, AttachmentFolderName + "/" + Path.GetFileName(target)];
         foreach (var candidate in candidates)
         {
-            try
+            if (LinkResolver.LocalPath(candidate, documentPath) is { } full && File.Exists(full))
             {
-                if (File.Exists(candidate))
-                {
-                    return Path.GetFullPath(candidate);
-                }
-            }
-            catch (Exception)
-            {
+                return full;
             }
         }
 

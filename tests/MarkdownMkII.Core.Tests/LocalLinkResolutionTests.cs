@@ -1,4 +1,5 @@
-﻿using MarkdownMkII.Core.Preview;
+﻿using MarkdownMkII.Core.Markdown;
+using MarkdownMkII.Core.Preview;
 
 namespace MarkdownMkII.Core.Tests;
 
@@ -53,6 +54,46 @@ public sealed class LocalLinkResolutionTests : IDisposable
         File.WriteAllText(Path.Combine(root, "pic.png"), "png");
         Assert.Null(LinkResolver.TryResolveLocal(Path.GetPathRoot(root)!.TrimEnd('\\') + "pic.png", Document));
         Assert.Equal(Path.Combine(root, "pic.png"), LinkResolver.TryResolveLocal("/" + Path.GetRelativePath(Path.GetPathRoot(root)!, root).Replace('\\', '/') + "/pic.png", Document));
+    }
+
+    [Fact]
+    public void Drive_Relative_Wikilink_Targets_Are_Not_Looked_Up_In_The_Current_Directory()
+    {
+        var name = "mkii-cwd-" + Guid.NewGuid().ToString("N");
+        var note = Path.Combine(Environment.CurrentDirectory, name + ".md");
+        var picture = Path.Combine(Environment.CurrentDirectory, name + ".png");
+        File.WriteAllText(note, "# Note");
+        File.WriteAllBytes(picture, [0x89]);
+        try
+        {
+            // "C:name" names the current directory of drive C:, which is not the document's folder.
+            var drive = Path.GetPathRoot(Environment.CurrentDirectory)!.TrimEnd('\\', '/');
+            Assert.Null(WikiIndex.Resolve(drive + name, Document));
+            Assert.Null(WikiIndex.Resolve(drive + name + ".png", Document));
+            Assert.Null(WikiIndex.ResolveMedia(drive + name + ".png", Document));
+        }
+        finally
+        {
+            File.Delete(note);
+            File.Delete(picture);
+        }
+    }
+
+    [Fact]
+    public void Root_Relative_Wikilink_Targets_Use_The_Drive_Of_The_Document()
+    {
+        File.WriteAllText(Path.Combine(root, "note.md"), "# Note");
+        File.WriteAllBytes(Path.Combine(root, "pic.png"), [0x89]);
+        var fromRoot = "/" + Path.GetRelativePath(Path.GetPathRoot(root)!, root).Replace('\\', '/') + "/";
+
+        Assert.Equal(Path.Combine(root, "note.md"), WikiIndex.Resolve(fromRoot + "note", Document));
+        Assert.Equal(Path.Combine(root, "pic.png"), WikiIndex.ResolveMedia(fromRoot + "pic.png", Document));
+
+        // On another drive the same path names another file, never the one on the process's current drive.
+        Assert.Null(WikiIndex.Resolve(fromRoot + "note", @"Z:\repo\README.md"));
+        Assert.Null(WikiIndex.ResolveMedia(fromRoot + "pic.png", @"Z:\repo\README.md"));
+        var embed = SingleLink(PreviewBuilder.Build("![[" + fromRoot + "pic.png]]", @"Z:\repo\README.md"));
+        Assert.Equal(Path.Combine(@"Z:\", Path.GetRelativePath(Path.GetPathRoot(root)!, root), "pic.png"), embed.Url);
     }
 
     [Fact]

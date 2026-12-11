@@ -713,18 +713,7 @@ public static class PreviewBuilder
         }
 
         var stem = markdownFile ? path[..^3] : path;
-        if (stem.StartsWith('/') || stem.StartsWith('\\'))
-        {
-            // Root-relative: anchored to the document's drive, never to the process's current drive.
-            if (LinkResolver.LocalPath(stem, ctx.DocumentPath) is not { } anchored)
-            {
-                return null;
-            }
-
-            stem = anchored;
-        }
-
-        if (stem.Length > 0 && WikiIndex.Resolve(stem.Replace('\\', '/'), ctx.DocumentPath) is { } note)
+        if (stem.Length > 0 && WikiIndex.Resolve(stem, ctx.DocumentPath) is { } note)
         {
             return note;
         }
