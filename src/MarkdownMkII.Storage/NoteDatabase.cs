@@ -267,12 +267,13 @@ public sealed partial class NoteDatabase : INoteRepository, INoteResources
     private void Checkpoint(SqliteConnection db, string id, string markdown, bool force)
     {
         var protectedNote = Protected(db, id);
-        using (var command = Command(db, "SELECT Id,Markdown,Created,Cipher FROM Revisions WHERE NoteId=$id ORDER BY Created DESC,Id DESC LIMIT 1", ("$id", id)))
+        // Recency follows the row id, not the wall clock, which can move back.
+        using (var command = Command(db, "SELECT Id,Markdown,Created,Cipher FROM Revisions WHERE NoteId=$id ORDER BY Id DESC LIMIT 1", ("$id", id)))
         using (var r = command.ExecuteReader())
         {
             if (r.Read())
             {
-                if (!force && Now() - r.GetInt64(2) < 60_000) return;
+                if (!force && Math.Abs(Now() - r.GetInt64(2)) < 60_000) return;
                 var previous = protectedNote ? WithNoteKey(db, id, key => NoteCipher.DecryptText(key, (byte[])r[3], Context(id, "revision:" + r.GetInt64(0)))) : r.GetString(1);
                 if (previous == markdown) return;
             }
@@ -280,7 +281,7 @@ public sealed partial class NoteDatabase : INoteRepository, INoteResources
         Execute(db, "INSERT INTO Revisions(NoteId,Markdown,Created) VALUES($id,$text,$now)", ("$id", id), ("$text", protectedNote ? "" : markdown), ("$now", Now()));
         var revision = Convert.ToInt64(Scalar(db, "SELECT last_insert_rowid()"));
         if (protectedNote) WithNoteKey(db, id, key => Execute(db, "UPDATE Revisions SET Cipher=$cipher WHERE Id=$revision", ("$revision", revision), ("$cipher", NoteCipher.EncryptText(key, markdown, Context(id, "revision:" + revision)))));
-        Execute(db, "DELETE FROM Revisions WHERE NoteId=$id AND Id NOT IN (SELECT Id FROM Revisions WHERE NoteId=$id ORDER BY Created DESC,Id DESC LIMIT 30)", ("$id", id));
+        Execute(db, "DELETE FROM Revisions WHERE NoteId=$id AND Id NOT IN (SELECT Id FROM Revisions WHERE NoteId=$id ORDER BY Id DESC LIMIT 30)", ("$id", id));
     }
 
     public Task<NotePage> QueryAsync(NoteQuery query, CancellationToken token = default) => Read(db =>
@@ -454,7 +455,7 @@ public sealed partial class NoteDatabase : INoteRepository, INoteResources
     {
         RequireAccess(db, id);
         var protectedNote = Protected(db, id);
-        using var cmd = Command(db, "SELECT Id,Markdown,Created,Cipher FROM Revisions WHERE NoteId=$id ORDER BY Created DESC,Id DESC", ("$id", id));
+        using var cmd = Command(db, "SELECT Id,Markdown,Created,Cipher FROM Revisions WHERE NoteId=$id ORDER BY Id DESC", ("$id", id));
         using var r = cmd.ExecuteReader();
         var result = new List<NoteRevision>();
         while (r.Read())
