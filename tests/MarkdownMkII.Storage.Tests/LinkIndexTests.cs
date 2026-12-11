@@ -54,6 +54,25 @@ public sealed class LinkIndexTests : IDisposable
     }
 
     [Fact]
+    public async Task WikiLinksWithTheTableSeparatorAreBacklinksAndResolveOnImport()
+    {
+        Directory.CreateDirectory(root);
+        var db = Database;
+        var plan = await db.CreateAsync("Project Plan", "body");
+        const string table = "| Link |\n| --- |\n| [[Project Plan\\|Plan]] |\n";
+        var index = await db.CreateAsync("Index", table);
+        var source = Path.Combine(root, "source.md");
+        await File.WriteAllTextAsync(source, table);
+
+        var result = await new MarkdownTransfer(db).ImportAsync(await MarkdownTransfer.InspectAsync([source]));
+
+        Assert.Empty(result.Warnings);
+        var imported = (await db.GetAsync(Assert.Single(result.NoteIds)))!;
+        Assert.Equal("note://" + plan.Summary.Id, Assert.Single(NoteDatabase.ExtractLinks(imported.Markdown)).Target);
+        Assert.Contains(index.Summary.Id, (await db.BacklinksAsync(plan.Summary.Id, "Project Plan")).Select(link => link.Id));
+    }
+
+    [Fact]
     public async Task ANoteWithAnEmptyTitleHasNoBacklinksFromAnchors()
     {
         var db = Database;

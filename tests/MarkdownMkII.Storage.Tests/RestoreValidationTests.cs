@@ -28,6 +28,8 @@ public sealed class RestoreValidationTests : IDisposable
     [InlineData("DROP VIEW PublicSearchValues")]
     [InlineData("DROP TRIGGER SearchInsert")]
     [InlineData("DROP TRIGGER PublicSearchTagInsert")]
+    [InlineData("DROP TABLE NoteLinks")]
+    [InlineData("DROP TABLE Integrity")]
     public async Task APartialBackupIsRefusedAndTheArchiveStaysAsItWas(string damage)
     {
         var db = new NoteDatabase(Path.Combine(root, "notes.db")) { Anchor = new MemoryAnchor() };
@@ -43,6 +45,7 @@ public sealed class RestoreValidationTests : IDisposable
             command.ExecuteNonQuery();
         }
 
+        await Assert.ThrowsAsync<InvalidDataException>(() => db.ValidateRestoreAsync(backup));
         await Assert.ThrowsAsync<InvalidDataException>(() => db.RestoreAsync(backup));
 
         Assert.Equal(2, (await db.QueryAsync(new())).Total);
@@ -51,6 +54,28 @@ public sealed class RestoreValidationTests : IDisposable
         Assert.Single((await db.QueryAsync(new(Search: "third"))).Items);
         Assert.NotNull(await db.GetAsync(kept.Summary.Id));
         Assert.NotNull(await db.GetAsync(created.Summary.Id));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AFileThatIsNotACompleteArchiveIsRefusedAsInvalid(bool truncated)
+    {
+        var db = new NoteDatabase(Path.Combine(root, "notes.db")) { Anchor = new MemoryAnchor() };
+        var kept = await db.CreateAsync("Kept", "first");
+        var backup = Path.Combine(root, "backup.db");
+        if (truncated)
+        {
+            await db.BackupAsync(backup);
+            var bytes = await File.ReadAllBytesAsync(backup);
+            await File.WriteAllBytesAsync(backup, bytes[..(bytes.Length / 2)]);
+        }
+        else await File.WriteAllTextAsync(backup, "not an archive");
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => db.ValidateRestoreAsync(backup));
+        await Assert.ThrowsAsync<InvalidDataException>(() => db.RestoreAsync(backup));
+
+        Assert.Equal(kept.Summary.Id, Assert.Single((await db.QueryAsync(new())).Items).Id);
     }
 
     [Fact]
@@ -62,6 +87,8 @@ public sealed class RestoreValidationTests : IDisposable
         await db.BackupAsync(backup);
         await db.CreateAsync("Later", "second");
 
+        await db.ValidateRestoreAsync(backup);
+        Assert.Equal(2, (await db.QueryAsync(new())).Total);
         await db.RestoreAsync(backup);
 
         Assert.Equal(kept.Summary.Id, Assert.Single((await db.QueryAsync(new())).Items).Id);

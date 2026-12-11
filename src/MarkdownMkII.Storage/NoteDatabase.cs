@@ -435,7 +435,7 @@ public sealed partial class NoteDatabase : INoteRepository, INoteResources
         {
             RequireAccess(db, id);
             var category = categoryId is null ? null : Scalar(db, "SELECT Name FROM CatalogCategories WHERE Id=$id", ("$id", categoryId)) as string;
-            PutMetadata(db, id, ReadMetadata(db, id) with { Title = CleanLabel(title), Favorite = favorite, Color = color, CategoryId = categoryId, Category = category, Tags = labels });
+            PutMetadata(db, id, EditableMetadata(db, id).Value with { Title = CleanLabel(title), Favorite = favorite, Color = color, CategoryId = categoryId, Category = category, Tags = labels });
             Execute(db, "UPDATE Notes SET Modified=$now WHERE Id=$id", ("$now", Now()), ("$id", id));
             return true;
         }
@@ -538,6 +538,7 @@ public sealed partial class NoteDatabase : INoteRepository, INoteResources
         {
             Execute(db, "DELETE FROM session.Metadata WHERE Id=$id; DELETE FROM session.Search WHERE Id=$id; DELETE FROM session.Links WHERE NoteId=$id; DELETE FROM session.Tags WHERE NoteId=$id", ("$id", id));
             RemoveOrphanedAttachments(db, assets);
+            ForgetNoteKey(id);
         }
         return changed;
     });

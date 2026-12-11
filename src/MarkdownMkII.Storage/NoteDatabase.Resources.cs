@@ -147,17 +147,21 @@ public sealed partial class NoteDatabase
 
     // Public attachments have no owner row to cascade from. A candidate goes once no unprotected note
     // or revision links it; attachments never linked yet (just added by the editor) are not candidates.
-    private static void RemoveOrphanedAttachments(SqliteConnection db, IEnumerable<string> candidates)
+    // Returns how many were removed.
+    private static int RemoveOrphanedAttachments(SqliteConnection db, IEnumerable<string> candidates)
     {
+        var removed = 0;
         foreach (var id in candidates.Distinct(StringComparer.Ordinal))
         {
             var used = false;
-            // Only a text that contains the id can link it, so the others are never parsed.
-            using (var cmd = Command(db, "SELECT Markdown FROM Notes WHERE Protected=0 AND instr(Markdown,$id)>0 UNION ALL SELECT r.Markdown FROM Revisions r JOIN Notes n ON n.Id=r.NoteId WHERE n.Protected=0 AND instr(r.Markdown,$id)>0", ("$id", id)))
+            // Only a text that contains the id, or a numeric character reference that can spell it in a link
+            // destination, can link it, so the others are never parsed.
+            using (var cmd = Command(db, "SELECT Markdown FROM Notes WHERE Protected=0 AND (instr(Markdown,$id)>0 OR instr(Markdown,'&#')>0) UNION ALL SELECT r.Markdown FROM Revisions r JOIN Notes n ON n.Id=r.NoteId WHERE n.Protected=0 AND (instr(r.Markdown,$id)>0 OR instr(r.Markdown,'&#')>0)", ("$id", id)))
             using (var r = cmd.ExecuteReader())
                 while (!used && r.Read()) used = AttachmentIds(r.GetString(0)).Contains(id);
-            if (!used) Execute(db, "DELETE FROM Attachments WHERE Id=$id AND OwnerId IS NULL", ("$id", id));
+            if (!used) removed += Execute(db, "DELETE FROM Attachments WHERE Id=$id AND OwnerId IS NULL", ("$id", id));
         }
+        return removed;
     }
 
     public Task CopyAttachmentAsync(string id, Stream destination, CancellationToken token = default, string? noteId = null) => Read(db =>
@@ -220,6 +224,9 @@ public sealed partial class NoteDatabase
         }
     }
 
+    /// <summary>Checks a backup without touching the archive; throws <see cref="InvalidDataException"/> when a restore would refuse it.</summary>
+    public Task ValidateRestoreAsync(string source) => Task.Run(() => OpenValidatedBackup(source).Dispose());
+
     public async Task RestoreAsync(string source)
     {
         await InitializeAsync().ConfigureAwait(false);
@@ -228,51 +235,7 @@ public sealed partial class NoteDatabase
         {
             await Task.Run(() =>
             {
-                using var backup = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = source, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
-                backup.Open();
-                var sourceVersion = Convert.ToInt32(Scalar(backup, "PRAGMA user_version"));
-                if (sourceVersion is not (1 or 2 or 3) || !Equals(Scalar(backup, "PRAGMA integrity_check"), "ok"))
-                    throw new InvalidDataException("Invalid archive.");
-                foreach (var(table, columns)in new[]
-                {
-                    ("Notes", "Id,Title,Markdown,Preview,Created,Modified,Version,Favorite,Color,CategoryId,Archived,Trashed"),
-                    ("Categories", "Id,Name,Normalized"),
-                    ("Tags", "Id,Name,Normalized"),
-                    ("NoteTags", "NoteId,TagId"),
-                    ("Revisions", "Id,NoteId,Markdown,Created"),
-                    ("Attachments", "Id,Name,Data"),
-                    ("NoteLinks", "NoteId,Target,Label,Line"),
-                    ("ImportSources", "Source,Hash,NoteId"),
-                    ("NoteSearch", "Title,Markdown")
-                }
-
-                )
-                    using (var check = Command(backup, $"SELECT {columns} FROM {table} LIMIT 0"))
-                    using (var reader = check.ExecuteReader())
-                    {
-                    }
-
-                if (Scalar(backup, "PRAGMA foreign_key_check")is not null)
-                    throw new InvalidDataException("Invalid archive associations.");
-                if (sourceVersion >= 2)
-                    foreach (var (table, columns) in new[] { ("PublicMetadataSearch", "Title,Tags,Category"), ("Protection", "ArchiveId,Salt,Iterations,PasswordKey,RecoveryKey,Verifier,HideDetails,IdleMinutes,Maintenance"), ("Notes", "Protected,Cipher,Metadata,WrappedKey"), ("Revisions", "Cipher"), ("Attachments", "OwnerId,CipherName") })
-                        using (var check = Command(backup, $"SELECT {columns} FROM {table} LIMIT 0"))
-                        using (var reader = check.ExecuteReader()) { }
-                if (sourceVersion == 3)
-                    foreach (var (table, columns) in new[] { ("Integrity", "Kind,Id,Digest"), ("IntegrityPending", "Kind,Id,Row"), ("Protection", "IntegrityKey,IntegritySeal,IntegrityGeneration") })
-                        using (var check = Command(backup, $"SELECT {columns} FROM {table} LIMIT 0"))
-                        using (var reader = check.ExecuteReader()) { }
-                // Checked before the copy: once it replaces the archive, a missing row, view or trigger breaks
-                // every later write and the rollback restore too. Integrity triggers are recreated on open.
-                if (sourceVersion >= 2 && Convert.ToInt64(Scalar(backup, "SELECT count(*) FROM Protection WHERE Id=1 AND typeof(ArchiveId)='text' AND length(ArchiveId)>0 AND typeof(HideDetails)='integer' AND typeof(IdleMinutes)='integer' AND typeof(Maintenance)='integer'" + (sourceVersion == 3 ? " AND typeof(IntegrityGeneration)='integer'" : ""))) != 1)
-                    throw new InvalidDataException("Invalid archive protection settings.");
-                var required = new List<(string Type, string Name)> { ("trigger", "SearchInsert"), ("trigger", "SearchDelete"), ("trigger", "SearchUpdate") };
-                if (sourceVersion >= 2)
-                    required.AddRange([("view", "PublicSearchValues"), ("trigger", "PublicSearchInsert"), ("trigger", "PublicSearchDelete"), ("trigger", "PublicSearchUpdate"),
-                        ("trigger", "PublicSearchTagInsert"), ("trigger", "PublicSearchTagDelete"), ("trigger", "PublicSearchTagRename"), ("trigger", "PublicSearchCategoryRename")]);
-                foreach (var (type, name) in required)
-                    if (Scalar(backup, "SELECT 1 FROM sqlite_master WHERE type=$type AND name=$name", ("$type", type), ("$name", name)) is null)
-                        throw new InvalidDataException("Invalid archive structure.");
+                using var backup = OpenValidatedBackup(source);
                 using var db = Open();
                 ClearSession();
                 ForgetAnchor();
@@ -286,6 +249,74 @@ public sealed partial class NoteDatabase
         finally
         {
             writer.Release();
+        }
+    }
+
+    /// <summary>
+    /// Opens a backup read-only and checks what a restore relies on before anything is replaced: schema version,
+    /// integrity, tables and columns, associations, protection settings, views and triggers.
+    /// </summary>
+    private static SqliteConnection OpenValidatedBackup(string source)
+    {
+        var backup = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = source, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+        try
+        {
+            backup.Open();
+            var sourceVersion = Convert.ToInt32(Scalar(backup, "PRAGMA user_version"));
+            if (sourceVersion is not (1 or 2 or 3) || !Equals(Scalar(backup, "PRAGMA integrity_check"), "ok"))
+                throw new InvalidDataException("Invalid archive.");
+            foreach (var(table, columns)in new[]
+            {
+                ("Notes", "Id,Title,Markdown,Preview,Created,Modified,Version,Favorite,Color,CategoryId,Archived,Trashed"),
+                ("Categories", "Id,Name,Normalized"),
+                ("Tags", "Id,Name,Normalized"),
+                ("NoteTags", "NoteId,TagId"),
+                ("Revisions", "Id,NoteId,Markdown,Created"),
+                ("Attachments", "Id,Name,Data"),
+                ("NoteLinks", "NoteId,Target,Label,Line"),
+                ("ImportSources", "Source,Hash,NoteId"),
+                ("NoteSearch", "Title,Markdown")
+            }
+
+            )
+                using (var check = Command(backup, $"SELECT {columns} FROM {table} LIMIT 0"))
+                using (var reader = check.ExecuteReader())
+                {
+                }
+
+            if (Scalar(backup, "PRAGMA foreign_key_check")is not null)
+                throw new InvalidDataException("Invalid archive associations.");
+            if (sourceVersion >= 2)
+                foreach (var (table, columns) in new[] { ("PublicMetadataSearch", "Title,Tags,Category"), ("Protection", "ArchiveId,Salt,Iterations,PasswordKey,RecoveryKey,Verifier,HideDetails,IdleMinutes,Maintenance"), ("Notes", "Protected,Cipher,Metadata,WrappedKey"), ("Revisions", "Cipher"), ("Attachments", "OwnerId,CipherName") })
+                    using (var check = Command(backup, $"SELECT {columns} FROM {table} LIMIT 0"))
+                    using (var reader = check.ExecuteReader()) { }
+            if (sourceVersion == 3)
+                foreach (var (table, columns) in new[] { ("Integrity", "Kind,Id,Digest"), ("IntegrityPending", "Kind,Id,Row"), ("Protection", "IntegrityKey,IntegritySeal,IntegrityGeneration") })
+                    using (var check = Command(backup, $"SELECT {columns} FROM {table} LIMIT 0"))
+                    using (var reader = check.ExecuteReader()) { }
+            // Checked before the copy: once it replaces the archive, a missing row, view or trigger breaks
+            // every later write and the rollback restore too. Integrity triggers are recreated on open.
+            if (sourceVersion >= 2 && Convert.ToInt64(Scalar(backup, "SELECT count(*) FROM Protection WHERE Id=1 AND typeof(ArchiveId)='text' AND length(ArchiveId)>0 AND typeof(HideDetails)='integer' AND typeof(IdleMinutes)='integer' AND typeof(Maintenance)='integer'" + (sourceVersion == 3 ? " AND typeof(IntegrityGeneration)='integer'" : ""))) != 1)
+                throw new InvalidDataException("Invalid archive protection settings.");
+            var required = new List<(string Type, string Name)> { ("trigger", "SearchInsert"), ("trigger", "SearchDelete"), ("trigger", "SearchUpdate") };
+            if (sourceVersion >= 2)
+                required.AddRange([("view", "PublicSearchValues"), ("trigger", "PublicSearchInsert"), ("trigger", "PublicSearchDelete"), ("trigger", "PublicSearchUpdate"),
+                    ("trigger", "PublicSearchTagInsert"), ("trigger", "PublicSearchTagDelete"), ("trigger", "PublicSearchTagRename"), ("trigger", "PublicSearchCategoryRename")]);
+            foreach (var (type, name) in required)
+                if (Scalar(backup, "SELECT 1 FROM sqlite_master WHERE type=$type AND name=$name", ("$type", type), ("$name", name)) is null)
+                    throw new InvalidDataException("Invalid archive structure.");
+            return backup;
+        }
+        catch (SqliteException ex)
+        {
+            // Not a database, a damaged file, or a missing table or column: as invalid as a failed check.
+            backup.Dispose();
+            throw new InvalidDataException("Invalid archive.", ex);
+        }
+        catch
+        {
+            backup.Dispose();
+            throw;
         }
     }
 }

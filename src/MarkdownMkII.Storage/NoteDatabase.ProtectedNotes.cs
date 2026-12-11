@@ -5,14 +5,32 @@ namespace MarkdownMkII.Storage;
 
 public sealed partial class NoteDatabase
 {
-    public Task<bool> HasProtectedContentAsync(string id) => Read(db =>
+    public Task<bool> HasProtectedContentAsync(string id) => HasProtectedContentAsync([id]);
+
+    /// <summary>
+    /// True when a note of the selection is protected, links a protected attachment, or embeds a note. One read
+    /// for the whole selection; a protected note answers before any text is parsed.
+    /// </summary>
+    public Task<bool> HasProtectedContentAsync(IReadOnlyCollection<string> ids)
     {
-        if (Protected(db, id)) return true;
-        var text = Scalar(db, "SELECT Markdown FROM Notes WHERE Id=$id", ("$id", id)) as string ?? "";
-        if (AttachmentIds(text).Any(asset => Scalar(db, "SELECT OwnerId FROM Attachments WHERE Id=$id", ("$id", asset)) is string)) return true;
-        // An ordinary note can embed a protected note; treat external rendering as an export too.
-        return MarkdownMkII.Core.Markdown.WikiLinks.Find(text).Any(link => link.IsEmbed);
-    });
+        var requested = System.Text.Json.JsonSerializer.Serialize(ids.Distinct().ToArray());
+        return Read(db =>
+        {
+            const string selection = "FROM json_each($ids) i JOIN Notes n ON n.Id=i.value";
+            if (Scalar(db, $"SELECT 1 {selection} WHERE n.Protected<>0 LIMIT 1", ("$ids", requested)) is not null) return true;
+            using var cmd = Command(db, $"SELECT n.Markdown {selection} WHERE n.Protected=0", ("$ids", requested));
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                var text = r.GetValue(0) as string ?? "";
+                // An ordinary note can embed a protected note; treat external rendering as an export too.
+                if (MarkdownMkII.Core.Markdown.WikiLinks.Find(text).Any(link => link.IsEmbed)
+                    || AttachmentIds(text).Any(asset => Scalar(db, "SELECT OwnerId FROM Attachments WHERE Id=$id", ("$id", asset)) is string))
+                    return true;
+            }
+            return false;
+        });
+    }
 
     private string CanonicalizeProtectedAttachments(SqliteConnection db, string id, string text)
     {
@@ -195,16 +213,10 @@ public sealed partial class NoteDatabase
         return text;
     }
 
+    // A removed plaintext copy stays in free pages until the cleanup runs.
     private static void RemoveUnusedPublicAssets(SqliteConnection db, IEnumerable<string> candidates)
     {
-        var unused = candidates.ToHashSet(StringComparer.Ordinal);
-        using (var cmd = Command(db, "SELECT Markdown FROM Notes WHERE Protected=0 UNION ALL SELECT r.Markdown FROM Revisions r JOIN Notes n ON n.Id=r.NoteId WHERE n.Protected=0"))
-        using (var r = cmd.ExecuteReader())
-            while (r.Read() && unused.Count > 0) unused.ExceptWith(AttachmentIds(r.GetString(0)));
-        var removed = 0;
-        foreach (var id in unused)
-            removed += Execute(db, "DELETE FROM Attachments WHERE Id=$id AND OwnerId IS NULL", ("$id", id));
-        if (removed > 0) Execute(db, "UPDATE Protection SET Maintenance=1 WHERE Id=1");
+        if (RemoveOrphanedAttachments(db, candidates) > 0) Execute(db, "UPDATE Protection SET Maintenance=1 WHERE Id=1");
     }
 
     private string AddProtectedAttachment(SqliteConnection db, string noteId, string name, byte[] bytes) => WithNoteKey(db, noteId, key =>

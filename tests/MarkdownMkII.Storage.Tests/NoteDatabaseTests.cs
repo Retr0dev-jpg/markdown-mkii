@@ -74,6 +74,28 @@ public sealed class NoteDatabaseTests : IDisposable
         Assert.Equal(0, (await db.QueryAsync(new())).Total);
     }
 
+    [Theory]
+    [InlineData("DELETE FROM Protection")]
+    [InlineData("UPDATE Protection SET ArchiveId=x'01'")]
+    [InlineData("UPDATE Protection SET ArchiveId=''")]
+    public async Task AnArchiveWithInvalidProtectionSettingsIsRefusedAndCanStillBeReset(string damage)
+    {
+        var db = Database;
+        await db.CreateAsync("Note", "text");
+        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = db.FilePath, Pooling = false }.ToString()))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = damage;
+            command.ExecuteNonQuery();
+        }
+
+        var reopened = Database;
+        await Assert.ThrowsAsync<InvalidDataException>(() => reopened.InitializeAsync());
+        await reopened.ResetAsync();
+        Assert.Equal(0, (await reopened.QueryAsync(new())).Total);
+    }
+
     [Fact]
     public async Task EmptyArchiveDoesNotImportAnything()
     {

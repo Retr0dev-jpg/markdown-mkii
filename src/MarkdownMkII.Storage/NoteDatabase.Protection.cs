@@ -82,8 +82,11 @@ public sealed partial class NoteDatabase
         if (Convert.ToInt32(Scalar(db, "SELECT count(*) FROM pragma_table_info('Protection') WHERE name='RecoverySecret'")) == 0)
             Execute(db, "ALTER TABLE Protection ADD COLUMN RecoverySecret BLOB;");
         MigrateIntegrity(db);
+        // Protected records are bound to this id and credentials are written to this row: refuse an archive without them.
+        var id = Scalar(db, "SELECT ArchiveId FROM Protection WHERE Id=1") as string;
+        if (string.IsNullOrEmpty(id)) throw new InvalidDataException("Invalid archive protection settings.");
         IsProtectionConfigured = Scalar(db, "SELECT PasswordKey FROM Protection WHERE Id=1") is byte[];
-        archiveId = (string)Scalar(db, "SELECT ArchiveId FROM Protection WHERE Id=1")!;
+        archiveId = id;
         hideDetails = StoredHideDetails(db);
         memory ??= new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = MemoryUri, Pooling = false }.ToString());
         if (memory.State != System.Data.ConnectionState.Open) memory.Open();
@@ -121,7 +124,7 @@ public sealed partial class NoteDatabase
                 n.Archived,n.Trashed,n.Protected,n.Cipher,n.Metadata,n.WrappedKey
                 FROM main.Notes n LEFT JOIN session.Metadata m ON m.Id=n.Id;
             CREATE TEMP VIEW CatalogCategories AS SELECT Id,Name FROM main.Categories
-                UNION SELECT Id,Name FROM session.Categories WHERE Id NOT IN(SELECT Id FROM main.Categories);
+                UNION ALL SELECT Id,Name FROM session.Categories WHERE Id NOT IN(SELECT Id FROM main.Categories);
             CREATE TEMP VIEW CatalogTags AS SELECT n.Id AS NoteId,t.Name AS Name, t.Normalized AS Normalized
                 FROM main.NoteTags nt JOIN main.Tags t ON t.Id=nt.TagId JOIN main.Notes n ON n.Id=nt.NoteId
                 WHERE NOT EXISTS(SELECT 1 FROM session.Metadata m WHERE m.Id=n.Id)

@@ -183,6 +183,27 @@ public sealed class NoteProtectionTests : IDisposable
     }
 
     [Fact]
+    public async Task RetitlingANoteWithDamagedMetadataRepairsIt()
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Visible title", "body");
+        await db.LockAsync();
+        Execute(db, $"UPDATE Notes SET Metadata=zeroblob(64) WHERE Id='{note.Summary.Id}'");
+        await db.UnlockAsync(Password);
+        await db.AcceptIntegrityAsync();
+
+        await db.UpdateMetadataAsync(note.Summary.Id, "New title", true, NoteColor.Teal, null, ["Tag"]);
+
+        await db.LockAsync();
+        await db.UnlockAsync(Password);
+        Assert.DoesNotContain(note.Summary.Id, db.DamagedNoteIds);
+        var summary = (await db.SummaryAsync(note.Summary.Id))!;
+        Assert.Equal(("New title", true, NoteColor.Teal, "Tag"), (summary.Title, summary.Favorite, summary.Color, Assert.Single(summary.Tags)));
+        Assert.Equal("body", (await db.GetAsync(note.Summary.Id))!.Markdown);
+    }
+
+    [Fact]
     public async Task TamperedFlagsAndRolledBackBodiesAreRejected()
     {
         var db = Database;
@@ -484,6 +505,24 @@ public sealed class NoteProtectionTests : IDisposable
     }
 
     [Fact]
+    public async Task ACategoryRenamedOutsideTheAppIsListedOnceUnderItsPublicName()
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync(Password);
+        var work = await db.AddCategoryAsync("Work");
+        var note = await db.CreateProtectedAsync("Private", "body");
+        await db.UpdateMetadataAsync(note.Summary.Id, "Private", false, NoteColor.None, work, []);
+        await db.LockAsync();
+        // The encrypted metadata keeps the old name.
+        Execute(db, $"UPDATE Categories SET Name='Office',Normalized='OFFICE' WHERE Id='{work}'");
+        await db.UnlockAsync(Password);
+
+        var label = Assert.Single(await db.LabelsAsync(true));
+        Assert.Equal((work, "Office", 1), (label.Id, label.Name, label.Count));
+        Assert.Equal("Office", Assert.Single((await db.QueryAsync(new(CategoryId: work))).Items).Category);
+    }
+
+    [Fact]
     public async Task SettingsTurnedDownInTheFileDoNotPublishHiddenDetails()
     {
         var db = Database;
@@ -622,6 +661,47 @@ public sealed class NoteProtectionTests : IDisposable
         await db.SealDraftAsync(note.Summary.Id, "draft", note.Version);
         await db.UnprotectAsync(note.Summary.Id);
         await Assert.ThrowsAsync<KeyNotFoundException>(() => db.SealDraftAsync(note.Summary.Id, "draft", note.Version + 1));
+    }
+
+    [Fact]
+    public async Task ASelectionHasProtectedContentWhenOneOfItsNotesReachesIt()
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync(Password);
+        var plain = await db.CreateAsync("Plain", "text");
+        var linked = await db.CreateAsync("Linked", "[[Plain]] is linked, not embedded");
+        var secret = await db.CreateProtectedAsync("Secret", "body");
+        var embedding = await db.CreateAsync("Embedding", "![[Secret]]");
+        string owned;
+        using (var input = new MemoryStream([1, 2, 3]))
+            owned = await db.AddAttachmentAsync(input, "owned.bin", noteId: secret.Summary.Id);
+        var linking = await db.CreateAsync("Linking", "![x](attachment://" + owned + ")");
+
+        Assert.False(await db.HasProtectedContentAsync([plain.Summary.Id, linked.Summary.Id, "missing"]));
+        Assert.False(await db.HasProtectedContentAsync([]));
+        Assert.False(await db.HasProtectedContentAsync(plain.Summary.Id));
+        foreach (var id in new[] { secret.Summary.Id, embedding.Summary.Id, linking.Summary.Id })
+        {
+            Assert.True(await db.HasProtectedContentAsync([plain.Summary.Id, linked.Summary.Id, id]));
+            Assert.True(await db.HasProtectedContentAsync(id));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeletingAProtectedNoteDropsItsCachedKey(bool bulk)
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Private", "body");
+        await db.SealDraftAsync(note.Summary.Id, "draft", note.Version);
+        await db.SetStateAsync(note.Summary.Id, false, true);
+
+        if (bulk) Assert.Equal([note.Summary.Id], (await db.ApplyBulkAsync([note.Summary.Id], new(BulkAction.Delete))).ChangedIds);
+        else await db.DeletePermanentlyAsync(note.Summary.Id);
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => db.SealDraftAsync(note.Summary.Id, "draft", note.Version));
     }
 
     private static object? Scalar(NoteDatabase db, string sql)

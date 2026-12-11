@@ -36,6 +36,17 @@ public sealed class MarkdownReferenceTests : IDisposable
     }
 
     [Theory]
+    [InlineData("| Link |\n| --- |\n| [[Project Plan\\|Plan]] |\n", "Project Plan")]
+    [InlineData("[[Project Plan # Next steps|Plan]]", "Project Plan#Next steps")]
+    public void WikiTargetsAreTheOnesTheParserReads(string markdown, string target)
+    {
+        var reference = Assert.Single(MarkdownReference.Parse(markdown));
+        Assert.True(reference.Wiki);
+        Assert.Equal((target, "Plan"), (reference.Target, reference.Label));
+        Assert.Equal("Project Plan", Assert.Single(NoteDatabase.ExtractLinks(markdown)).Target);
+    }
+
+    [Theory]
     [InlineData("[[Project#Next steps]]", "note://abc#Next steps", "[Project#Next steps](<note://abc#Next steps>)")]
     [InlineData("[x](<old target.md>)", "note://abc#A (b", "[x](<note://abc#A (b>)")]
     [InlineData("[x](old.md)", "Notes.md#a\\b<c>", "[x](<Notes.md#a\\\\b\\<c\\>>)")]

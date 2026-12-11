@@ -46,17 +46,16 @@ public sealed record MarkdownReference(string Target, string Label, int Start, i
                 var start = link.Span.Start;
                 if (start < 0 || link.Span.End >= markdown.Length)
                     continue;
-                var source = markdown.AsSpan(start, link.Span.Length);
-                // An ordinary link whose label starts with '[' also starts with "[[" but ends with ')'.
-                var wiki = (source.StartsWith("[[") || source.StartsWith("![[")) && source.EndsWith("]]");
-                var embed = wiki && source[0] == '!';
+                // An ordinary link whose label starts with '[' is not a WikiLinkInline. The parser's target leaves out
+                // the "\|" separator Obsidian writes inside tables, and the spaces around '#'.
+                var wikiLink = link as WikiLinkInline;
+                var wiki = wikiLink is not null;
+                var embed = wikiLink?.IsEmbed == true;
                 var target = link.Url;
                 var span = link.UrlSpan;
-                if (wiki)
+                if (wikiLink is not null)
                 {
-                    var inner = source[(embed ? 3 : 2)..^2];
-                    var pipe = inner.IndexOf('|');
-                    target = (pipe < 0 ? inner : inner[..pipe]).Trim().ToString();
+                    target = wikiLink.Heading is null ? wikiLink.Target : wikiLink.Target + "#" + wikiLink.Heading;
                     span = link.Span;
                 }
                 else if (span.Start < 0 || span.End >= markdown.Length || span.Length == 0 || !markdown.AsSpan(span.Start, span.Length).SequenceEqual(link.Url.AsSpan()))
