@@ -1,5 +1,5 @@
-﻿using MarkdownMkII.Core.Models;
-using MarkdownMkII.Core.Services;
+﻿using MarkdownMkII.Core.Editor;
+using MarkdownMkII.Core.Models;
 using MarkdownMkII.Services;
 using MarkdownMkII.ViewModels;
 using Microsoft.UI.Text;
@@ -38,16 +38,10 @@ public sealed partial class EditorPage
     }
 
     // Replacing only the changed span keeps the viewport, IME state and RichEdit layout intact.
-    // Story offsets match model offsets because RichEdit stores each line break as a single CR.
     private void ReplaceChangedRange(string current, string text)
     {
-        var prefix = 0;
-        var limit = Math.Min(current.Length, text.Length);
-        while (prefix < limit && current[prefix] == text[prefix]) prefix++;
-        var suffix = 0;
-        while (suffix < limit - prefix && current[^(suffix + 1)] == text[^(suffix + 1)]) suffix++;
-        var range = EditorBox.Document.GetRange(prefix, current.Length - suffix);
-        range.SetText(TextSetOptions.None, text.Substring(prefix, text.Length - suffix - prefix));
+        var (start, length, replacement) = EditorTextSync.ChangedRange(current, text);
+        EditorBox.Document.GetRange(start, start + length).SetText(TextSetOptions.None, replacement);
         EditorBox.Document.GetText(TextGetOptions.None, out var raw);
         if (ReadEditorText(raw) != text)
             EditorBox.Document.SetText(TextSetOptions.None, text);
@@ -179,13 +173,7 @@ public sealed partial class EditorPage
         UpdateStatus();
     }
 
-    private static string ReadEditorText(string text)
-    {
-        text = text.TrimEnd('\0');
-        if (text.EndsWith('\r')) text = text[..^1];
-        // RichEdit stores Shift+Enter as a vertical tab and page breaks as form feeds; Markdown has neither.
-        return DocumentStore.NormalizeNewlines(text).Replace('\v', '\n').Replace('\f', '\n');
-    }
+    private static string ReadEditorText(string text) => EditorTextSync.FromStory(text);
 
     private void OnEditorSelectionChanged(object sender, RoutedEventArgs e)
     {
