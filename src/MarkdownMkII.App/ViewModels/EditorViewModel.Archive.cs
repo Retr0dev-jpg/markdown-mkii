@@ -379,7 +379,7 @@ public partial class EditorViewModel
             if (tab.FilePath is { } documentPath)
             {
                 ApplyEdit(tab, (t, s, l) => MarkdownEditing.InsertImage(t, s, l,
-                    MarkdownMkII.Core.Preview.LinkResolver.ToMarkdownRelativePath(documentPath, path).Replace(" ", "%20"),
+                    MarkdownMkII.Core.Preview.LinkResolver.ToMarkdownRelativePath(documentPath, path),
                     Path.GetFileNameWithoutExtension(path)));
                 return;
             }
