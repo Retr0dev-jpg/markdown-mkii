@@ -565,12 +565,20 @@ public static partial class MarkdownEditing
 
     private static string SuggestLinkLabel(string url)
     {
-        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && !string.IsNullOrWhiteSpace(uri.Host))
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || string.IsNullOrWhiteSpace(uri.Host))
+        {
+            return "link";
+        }
+
+        if (uri.Scheme != Uri.UriSchemeMailto)
         {
             return uri.Host;
         }
 
-        return "link";
+        // The host of a mailto URL is only the mail domain: show the whole address.
+        var address = url[(url.IndexOf(':') + 1)..];
+        var query = address.IndexOf('?');
+        return Uri.UnescapeDataString(query < 0 ? address : address[..query]);
     }
 
     public static bool LooksLikeWebUrl(string value)
