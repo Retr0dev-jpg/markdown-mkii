@@ -1336,6 +1336,10 @@ Non riuscite: {2}
 Non eseguite: {3}</value></data>
   <data name="LocalFileBadge" xml:space="preserve"><value>File locale, non nell’archivio</value></data>
   <data name="LocalFileOpenFailed" xml:space="preserve"><value>Impossibile aprire il file</value></data>
+  <data name="LocalFileLaunchTitle" xml:space="preserve"><value>Aprire questo file?</value></data>
+  <data name="LocalFileLaunchBody" xml:space="preserve"><value>«{0}» verrà aperto con l’app associata al suo tipo. Apri solo file di provenienza attendibile.</value></data>
+  <data name="LocalFileLaunchOpen" xml:space="preserve"><value>Apri</value></data>
+  <data name="LocalFileNetworkLink" xml:space="preserve"><value>I collegamenti a file su altri computer non vengono aperti.</value></data>
   <data name="LocalFileSaveFailed" xml:space="preserve"><value>Salvataggio del file non riuscito</value></data>
   <data name="LocalFileChangedTitle" xml:space="preserve"><value>File modificato da un altro programma</value></data>
   <data name="LocalFileChangedBody" xml:space="preserve"><value>«{0}» è cambiato sul disco dopo l’apertura. Ricaricalo per perdere le modifiche fatte qui, oppure sovrascrivilo con il testo dell’editor.</value></data>

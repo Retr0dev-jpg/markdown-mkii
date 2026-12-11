@@ -1336,6 +1336,10 @@ Failed: {2}
 Not executed: {3}</value></data>
   <data name="LocalFileBadge" xml:space="preserve"><value>Local file, not in the archive</value></data>
   <data name="LocalFileOpenFailed" xml:space="preserve"><value>Could not open the file</value></data>
+  <data name="LocalFileLaunchTitle" xml:space="preserve"><value>Open this file?</value></data>
+  <data name="LocalFileLaunchBody" xml:space="preserve"><value>“{0}” will open in the app associated with its type. Open only files from sources you trust.</value></data>
+  <data name="LocalFileLaunchOpen" xml:space="preserve"><value>Open</value></data>
+  <data name="LocalFileNetworkLink" xml:space="preserve"><value>Links to files on other computers are not opened.</value></data>
   <data name="LocalFileSaveFailed" xml:space="preserve"><value>Could not save the file</value></data>
   <data name="LocalFileChangedTitle" xml:space="preserve"><value>File changed by another program</value></data>
   <data name="LocalFileChangedBody" xml:space="preserve"><value>“{0}” changed on disk after it was opened. Reload it to discard the edits made here, or overwrite it with the editor text.</value></data>

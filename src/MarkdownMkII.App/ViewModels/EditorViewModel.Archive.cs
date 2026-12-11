@@ -410,12 +410,20 @@ public partial class EditorViewModel
             return;
         }
 
+        // Even checking that such a file exists would send the user's credentials to that machine.
+        if (LocalPaths.IsNetworkPath(path))
+        {
+            await ArchiveDialogs.MessageAsync(Strings.T("LocalFileOpenFailed"), Strings.T("LocalFileNetworkLink"));
+            return;
+        }
+
         if (CurrentNote?.FilePath is { } documentPath &&
             MarkdownMkII.Core.Preview.LinkResolver.TryResolveLocal(path, documentPath) is { } localPath)
         {
             if (!DocumentStore.IsMarkdown(localPath))
             {
-                await LocalFileLauncher.OpenAsync(localPath);
+                if (await ConfirmLaunchAsync(localPath))
+                    await LocalFileLauncher.OpenAsync(localPath);
                 return;
             }
             await OpenLocalFileAsync(localPath);
@@ -439,6 +447,20 @@ public partial class EditorViewModel
         await OpenNoteAsync(selected.Id);
         if (CurrentNote?.NoteId == selected.Id && heading is not null)
             GoToHeading(heading);
+    }
+
+    private readonly HashSet<string> launchFolders = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A local document can come from anywhere: other files it links to open only after a confirmation, once per folder and session.</summary>
+    private async Task<bool> ConfirmLaunchAsync(string path)
+    {
+        var folder = Path.GetDirectoryName(path) ?? path;
+        if (launchFolders.Contains(folder)) return true;
+        if (host is null || !await host.ConfirmAsync(Strings.T("LocalFileLaunchTitle"),
+                Strings.Format(Strings.DefaultMap, "LocalFileLaunchBody", path), Strings.T("LocalFileLaunchOpen")))
+            return false;
+        launchFolders.Add(folder);
+        return true;
     }
 
     [RelayCommand]
