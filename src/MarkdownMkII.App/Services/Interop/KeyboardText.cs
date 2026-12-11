@@ -19,8 +19,9 @@ internal static class KeyboardText
     internal static char? Translate(uint virtualKey, uint scanCode, byte[] state, nint layout)
     {
         // Space can finish a dead-key composition; process/packet keys belong to IME or Unicode input.
+        // AltGr arrives as Ctrl+Alt and types the layout's third-level character; Ctrl or Alt alone types none.
         if (virtualKey is <= 0x20 or > 0xFF or 0xE5 or 0xE7 || state.Length < 256 || layout == 0 ||
-            IsDown(state, 0x11) || IsDown(state, 0x12) || IsDown(state, 0x5B) || IsDown(state, 0x5C))
+            IsDown(state, 0x11) != IsDown(state, 0x12) || IsDown(state, 0x5B) || IsDown(state, 0x5C))
         {
             return null;
         }
