@@ -4,7 +4,10 @@ using MarkdownMkII.Storage;
 
 namespace MarkdownMkII.Preview;
 
-/// <summary>Collects the notes that an archive note embeds with ![[...]], for its preview.</summary>
+/// <summary>
+/// Collects the notes that an archive note embeds with ![[...]], for its preview: at most <see cref="MaxDepth"/> levels
+/// and <see cref="MaxNotes"/> distinct notes, as docs/limits.md states.
+/// </summary>
 public sealed class EmbedContextBuilder(
     Func<string, Task<IReadOnlyList<NoteSummary>>> resolve,
     Func<string, Task<string?>> load,
@@ -27,16 +30,20 @@ public sealed class EmbedContextBuilder(
     public async Task<NotePreviewContext> BuildAsync(string id, string markdown)
     {
         var embedded = new Dictionary<string, EmbeddedNote>(StringComparer.OrdinalIgnoreCase) { [id] = new(id, "", markdown) };
+        // Distinct notes: every note is stored under its id and under each target that names it.
+        var notes = 0;
         await Visit(markdown, 0);
         throwIfStale();
         return new(id, embedded);
 
         async Task Visit(string text, int depth)
         {
-            if (depth >= MaxDepth || embedded.Count >= MaxNotes)
+            if (depth >= MaxDepth)
                 return;
             foreach (var link in WikiLinks.Find(text).Where(l => l.IsEmbed && l.Target.Length > 0 && !WikiIndex.IsMediaTarget(l.Target)))
             {
+                if (notes >= MaxNotes)
+                    return;
                 var key = Key(link.Target);
                 if (embedded.ContainsKey(key))
                     continue;
@@ -55,6 +62,7 @@ public sealed class EmbedContextBuilder(
                     var placeholder = lockedPlaceholder(summary);
                     embedded[summary.Id] = placeholder;
                     embedded[key] = placeholder;
+                    notes++;
                     continue;
                 }
 
@@ -65,6 +73,7 @@ public sealed class EmbedContextBuilder(
                 var resolved = new EmbeddedNote(summary.Id, summary.Title, body);
                 embedded[summary.Id] = resolved;
                 embedded[key] = resolved;
+                notes++;
                 await Visit(body, depth + 1);
             }
         }

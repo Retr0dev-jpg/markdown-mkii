@@ -24,6 +24,60 @@ public sealed class EmbedContextTests
         Assert.All(embeds, embed => Assert.False(embed.Missing));
     }
 
+    [Fact]
+    public async Task DirectEmbedsStopAtTheNoteLimit()
+    {
+        var archive = new FakeArchive();
+        for (var i = 0; i < 40; i++) archive.Add("n" + i, "Note " + i, "Body " + i);
+        var markdown = string.Join("\n\n", Enumerable.Range(0, 40).Select(i => "![[Note " + i + "]]"));
+
+        var context = await archive.Builder().BuildAsync("root", markdown);
+
+        Assert.Equal(EmbedContextBuilder.MaxNotes, archive.Loaded.Count);
+        Assert.Equal(EmbedContextBuilder.MaxNotes, context.Embedded.Values.Select(n => n.Id).Distinct().Count(id => id != "root"));
+    }
+
+    [Fact]
+    public async Task NestedEmbedsCountNotesNotAliases()
+    {
+        // A hub embeds five notes, each embedding five more: 30 distinct notes, under the limit.
+        var archive = new FakeArchive();
+        for (var i = 0; i < 5; i++)
+        {
+            archive.Add("c" + i, "Child " + i, string.Join("\n\n", Enumerable.Range(0, 5).Select(j => "![[Leaf " + i + "-" + j + "]]")));
+            for (var j = 0; j < 5; j++) archive.Add("l" + i + j, "Leaf " + i + "-" + j, "Leaf body");
+        }
+
+        await archive.Builder().BuildAsync("root", string.Join("\n\n", Enumerable.Range(0, 5).Select(i => "![[Child " + i + "]]")));
+
+        Assert.Equal(30, archive.Loaded.Count);
+    }
+
+    [Fact]
+    public async Task EmbedsStopAtTheDepthLimit()
+    {
+        var archive = new FakeArchive();
+        for (var i = 1; i <= 6; i++) archive.Add("d" + i, "Level " + i, i < 6 ? "![[Level " + (i + 1) + "]]" : "Bottom");
+
+        await archive.Builder().BuildAsync("root", "![[Level 1]]");
+
+        Assert.Equal(["d1", "d2", "d3", "d4"], archive.Loaded);
+    }
+
+    [Fact]
+    public async Task LockedAndOversizedNotesAreNotLoaded()
+    {
+        var archive = new FakeArchive();
+        archive.Add("p", "Private", "secret", locked: true);
+        archive.Add("big", "Big", new string('x', EmbedContextBuilder.MaxNoteLength + 1));
+
+        var context = await archive.Builder().BuildAsync("root", "![[Private]]\n\n![[Big]]");
+
+        Assert.Equal("locked", context.Resolve("Private")?.Markdown);
+        Assert.Null(context.Resolve("Big"));
+        Assert.Equal(["big"], archive.Loaded);
+    }
+
     internal sealed class FakeArchive
     {
         private readonly List<(NoteSummary Summary, string Markdown)> notes = [];
