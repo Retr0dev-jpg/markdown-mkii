@@ -192,7 +192,8 @@ public sealed partial class NoteDatabase : INoteProtection
     }
 
     // The recovery secret is also kept under the master key, so a password change can rotate the master
-    // key and still rewrap recovery. It grants nothing beyond the master key that decrypts it.
+    // key and still rewrap recovery. A copy made before the change therefore leads from the old password
+    // to the current master key until the recovery code is renewed.
     private void StoreRecoveryWrappers(SqliteConnection db, byte[] master, byte[] recovery)
         => Execute(db, "UPDATE Protection SET RecoveryKey=$key,RecoverySecret=$secret WHERE Id=1",
             ("$key", NoteCipher.Encrypt(recovery, master, Context("vault", "recovery"))),
@@ -365,7 +366,7 @@ public sealed partial class NoteDatabase : INoteProtection
 
     /// <summary>
     /// Replaces the password and rotates the master key when the recovery secret is available, so the
-    /// old password cannot open current data even from a copy of the database file.
+    /// old password no longer opens this file. Copies made before the change still open with it.
     /// </summary>
     public Task<bool> TryChangePasswordAsync(string current, string replacement)
     {

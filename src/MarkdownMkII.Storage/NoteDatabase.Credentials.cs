@@ -133,7 +133,7 @@ public sealed partial class NoteDatabase
                     if (!Same(prepared.PreviousPasswordKey, Scalar(db, "SELECT PasswordKey FROM Protection WHERE Id=1") as byte[]) ||
                         !Same(prepared.PreviousRecoveryKey, Scalar(db, "SELECT RecoveryKey FROM Protection WHERE Id=1") as byte[]))
                         throw new InvalidOperationException("Credentials changed during preparation.");
-                    // Every change rotates the master key, so wrappers made before it open nothing current.
+                    // Every change rotates the master key, so wrappers made before it no longer open this file.
                     master = RekeyNotes(db, prepared.MasterKey);
                     Execute(db, "UPDATE Protection SET Salt=$salt,Iterations=$iterations,PasswordKey=$password,Verifier=$verifier,Maintenance=1 WHERE Id=1",
                         ("$salt", prepared.Salt), ("$iterations", NoteCipher.Iterations),
