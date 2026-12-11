@@ -65,7 +65,12 @@ public sealed partial class EditorPage
     /// <summary>Coalesces scroll sync, selection chrome, line numbers and the current line into one pass per frame.</summary>
     private void QueueFrame(FrameWork work)
     {
-        if (NoteSecurity.Blocking || !IsLoaded) return;
+        if (NoteSecurity.Blocking || !IsLoaded)
+        {
+            // No frame will take this sync, and a pending one keeps every later scroll from queuing another.
+            if (work.HasFlag(FrameWork.ScrollSync)) scrollSync.Take();
+            return;
+        }
         if (frameWork == FrameWork.None) CompositionTarget.Rendering += OnEditorFrame;
         frameWork |= work;
     }
