@@ -4,7 +4,11 @@ using MarkdownMkII.Core.Markdown;
 
 namespace MarkdownMkII.Core.Text;
 
-public sealed record OutlineNode(int Level, string Title, string Id, int SourceLine, int SourceEndLine);
+public sealed record OutlineNode(int Level, string Title, string Id, int SourceLine, int SourceEndLine)
+{
+    /// <summary>The heading's own last line: the underline of a Setext heading, otherwise <see cref="SourceLine"/>.</summary>
+    public int TitleEndLine { get; init; } = SourceLine;
+}
 
 public static class TocExtractor
 {
@@ -32,7 +36,8 @@ public static class TocExtractor
             // Markdig reports a Setext heading's underline as HeadingBlock.Line.
             var sourceLine = sourceLines?.LineOfOffset(heading.Span.Start)
                 ?? Math.Max(0, heading.Line - (heading.IsSetext ? 1 : 0));
-            nodes.Add(new OutlineNode(heading.Level, title, id, sourceLine, sourceLine));
+            var titleEnd = Math.Max(sourceLine, sourceLines?.LineOfOffset(heading.Span.End) ?? heading.Line);
+            nodes.Add(new OutlineNode(heading.Level, title, id, sourceLine, titleEnd) { TitleEndLine = titleEnd });
             limits.Add(heading.Parent is null or MarkdownDocument ? -1 : LastLine(heading.Parent, sourceLines));
         }
 
@@ -97,7 +102,8 @@ public static class TocExtractor
         for (var i = 0; i < nodes.Count; i++)
         {
             var nested = limits[i] >= 0;
-            var end = nested ? Math.Max(nodes[i].SourceLine, limits[i]) : lineCount > 0 ? lineCount - 1 : nodes[i].SourceLine;
+            var title = nodes[i].TitleEndLine;
+            var end = nested ? Math.Max(title, limits[i]) : Math.Max(title, lineCount - 1);
             for (var j = i + 1; j < nodes.Count; j++)
             {
                 if (nested && nodes[j].SourceLine > end)
@@ -107,7 +113,7 @@ public static class TocExtractor
 
                 if (nodes[j].Level <= nodes[i].Level && (nested || limits[j] < 0))
                 {
-                    end = Math.Max(nodes[i].SourceLine, nodes[j].SourceLine - 1);
+                    end = Math.Max(title, nodes[j].SourceLine - 1);
                     break;
                 }
             }

@@ -64,4 +64,11 @@ public class MarkdownKanbanTests
         const string nested = "## Todo\n- Group\n    - [ ] deep\n      detail\n## Done\n- [x] x\n";
         Assert.Equal("## Todo\n- Group\n## Done\n- [ ] deep\n  detail\n- [x] x\n", MarkdownKanban.Move(nested, 2, 1).Text);
     }
+
+    [Fact]
+    public void Moving_To_A_Setext_Column_Inserts_After_The_Underline()
+    {
+        const string text = "Todo\n----\n- [ ] a\n\nDone\n----\n- [x] b\n";
+        Assert.Equal("Todo\n----\n\nDone\n----\n- [ ] a\n- [x] b\n", MarkdownKanban.Move(text, 2, 1).Text);
+    }
 }

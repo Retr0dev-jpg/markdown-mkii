@@ -159,7 +159,7 @@ public static class MarkdownKanban
         }
 
         var remaining = text[..start] + text[end..];
-        var insertLine = heading.SourceLine + 1;
+        var insertLine = heading.TitleEndLine + 1;
         if (line < insertLine)
         {
             insertLine -= last - line + 1;

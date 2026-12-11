@@ -46,4 +46,15 @@ public class TocTests
         Assert.Equal([("A", 0, 4), ("Quoted", 2, 2), ("B", 5, 6)], outline.Select(node => (node.Title, node.SourceLine, node.SourceEndLine)));
         Assert.False(HeadingFold.HasBody(outline[1]));
     }
+
+    [Fact]
+    public void Setext_Headings_Record_Their_Underline()
+    {
+        var outline = TocExtractor.Extract("Todo\n----\n- [ ] a\n\nDone\n====\n# Next\n");
+        Assert.Equal([(0, 1, 3), (4, 5, 5), (6, 6, 7)], outline.Select(node => (node.SourceLine, node.TitleEndLine, node.SourceEndLine)));
+        Assert.False(HeadingFold.HasBody(outline[1]));
+
+        var folded = new HashSet<int> { 0 };
+        Assert.Equal([false, false, true, true, false, false, false, false], HeadingFold.HiddenLines("Todo\n----\n- [ ] a\n\nDone\n====\n# Next\n", outline, folded));
+    }
 }

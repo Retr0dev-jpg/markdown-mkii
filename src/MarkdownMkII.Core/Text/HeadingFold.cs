@@ -3,7 +3,7 @@
 public static class HeadingFold
 {
     public static bool HasBody(OutlineNode node)
-        => node.SourceEndLine > node.SourceLine;
+        => node.SourceEndLine > node.TitleEndLine;
 
     public static IReadOnlyList<OutlineNode> Visible(
         IReadOnlyList<OutlineNode> outline,
@@ -27,7 +27,7 @@ public static class HeadingFold
                 continue;
             }
 
-            for (var line = node.SourceLine + 1; line <= node.SourceEndLine; line++)
+            for (var line = node.TitleEndLine + 1; line <= node.SourceEndLine; line++)
             {
                 hidden.Add(line);
             }
@@ -261,7 +261,7 @@ public static class HeadingFold
         {
             if (HasBody(node) && foldedStarts.Contains(node.SourceLine))
             {
-                yield return new FenceRange(node.SourceLine, node.SourceEndLine);
+                yield return new FenceRange(node.TitleEndLine, node.SourceEndLine);
             }
         }
 
