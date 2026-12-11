@@ -26,16 +26,14 @@ public partial class EditorViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public void Print() => host?.Print();
 
+    // Like other editors, Ctrl+F always shows and focuses the find bar; Esc or its close button hides it.
     [RelayCommand]
-    public void ToggleFind()
+    public void ShowFind()
     {
-        if (CurrentNote is null)
+        if (CurrentNote is not null)
         {
-            return;
+            host?.ShowFind();
         }
-
-        CurrentNote.FindBarOpen = !CurrentNote.FindBarOpen;
-        host?.ShowFind();
     }
 
     public bool TryContinueBlock()
@@ -720,7 +718,6 @@ public partial class EditorViewModel : ObservableObject
         }
 
         CurrentNote.SlideIndex = CurrentNote.SlideIndex < 0 ? 0 : -1;
-        CurrentNote.KanbanMode = false;
     }
 
     [RelayCommand(CanExecute = nameof(HasNote))]
@@ -732,10 +729,6 @@ public partial class EditorViewModel : ObservableObject
         }
 
         CurrentNote.KanbanMode = !CurrentNote.KanbanMode;
-        if (CurrentNote.KanbanMode)
-        {
-            CurrentNote.SlideIndex = -1;
-        }
     }
 
     [RelayCommand(CanExecute = nameof(HasNote))]
@@ -751,7 +744,6 @@ public partial class EditorViewModel : ObservableObject
         {
             CurrentNote.KanbanMode = false;
             CurrentNote.DiffMode = false;
-            CurrentNote.DiffAgainstText = null;
         }
     }
 
@@ -771,15 +763,6 @@ public partial class EditorViewModel : ObservableObject
             tab.DiffAgainstText = versions.FirstOrDefault(r => r.Markdown != tab.Text)?.Markdown ?? tab.Text;
         }
         tab.DiffMode = !tab.DiffMode;
-        if (CurrentNote.DiffMode)
-        {
-            CurrentNote.KanbanMode = false;
-            CurrentNote.SlideIndex = -1;
-        }
-        else
-        {
-            CurrentNote.DiffAgainstText = null;
-        }
     }
 
     [RelayCommand(CanExecute = nameof(HasNote))]
@@ -1009,9 +992,7 @@ public partial class EditorViewModel : ObservableObject
 
     private void NotifySelectionCommands()
     {
-        // The palette owns the command catalog; only these two commands are UI-only.
-        selectionCommands ??= EditorPalette.Commands(this).Select(item => item.Command)
-            .Append(CloseEditorCommand).Append(FrontMatterCommand).Distinct().ToArray();
+        selectionCommands ??= EditorPalette.Commands(this).Select(item => item.Command).Distinct().ToArray();
         foreach (var command in selectionCommands) command.NotifyCanExecuteChanged();
     }
 

@@ -251,7 +251,7 @@ public partial class EditorViewModel
     }
 
     [RelayCommand]
-    public async Task CloseEditorAsync(NoteEditorViewModel? tab = null)
+    public async Task CloseEditorAsync()
     {
         await navigationGate.WaitAsync();
         try

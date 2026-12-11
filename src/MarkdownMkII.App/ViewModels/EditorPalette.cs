@@ -98,7 +98,7 @@ public static class EditorPalette
         new("fence", Strings.T("CmdFence.Label"), vm.CodeFenceCommand),
         new("rule", Strings.T("CmdRule.Label"), vm.HorizontalRuleCommand),
         new("definition", Strings.T("CmdDefinition.Label"), vm.DefinitionListCommand),
-        new("find", Strings.T("CmdFind.Label"), vm.ToggleFindCommand, "Ctrl+F"),
+        new("find", Strings.T("CmdFind.Label"), vm.ShowFindCommand, "Ctrl+F"),
         new("goToLine", Strings.T("GoToLine"), vm.GoToLineCommand, "Ctrl+G"),
         new("print", Strings.T("CmdPrint.Label"), vm.PrintCommand),
         new("export", Strings.T("CmdExport.Label"), vm.ExportHtmlCommand),
