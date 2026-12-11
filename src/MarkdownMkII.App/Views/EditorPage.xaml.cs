@@ -63,6 +63,10 @@ public sealed partial class EditorPage : Page, IEditorHost
     private int graphRefreshVersion;
     private int outgoingRefreshVersion;
     private int backlinksRefreshVersion;
+    // Kept on the page: these settings raise their change events only while an instance is alive.
+    private Windows.UI.ViewManagement.AccessibilitySettings? accessibilitySettings;
+    private Windows.UI.ViewManagement.UISettings? uiSettings;
+    private bool watchingDisplay;
 
     public EditorViewModel ViewModel { get; }
 
@@ -127,6 +131,7 @@ public sealed partial class EditorPage : Page, IEditorHost
         NoteArchive.Changed -= OnLibraryChanged; NoteArchive.Changed += OnLibraryChanged;
         NoteSecurity.Clearing -= OnSecurityClearing; NoteSecurity.Clearing += OnSecurityClearing;
         NoteSecurity.Changed -= OnSecurityChanged; NoteSecurity.Changed += OnSecurityChanged;
+        WatchDisplaySettings(true);
         ViewModel.AttachHost(this); WireEditorScroller();
         if (ShowSurfaceIfAllowed()) LoadCurrentNote();
     }
@@ -137,6 +142,7 @@ public sealed partial class EditorPage : Page, IEditorHost
         SettingsService.Instance.Changed -= OnSettingsChanged;
         NoteArchive.Changed -= OnLibraryChanged;
         NoteSecurity.Clearing -= OnSecurityClearing; NoteSecurity.Changed -= OnSecurityChanged;
+        WatchDisplaySettings(false);
         if (boundTab is not null) boundTab.PropertyChanged -= OnTabPropertyChanged;
         boundTab = null;
         if (editorScroller is not null) editorScroller.ViewChanged -= OnEditorScrollChanged;
@@ -379,4 +385,45 @@ public sealed partial class EditorPage : Page, IEditorHost
             });
         }
     }
+
+    /// <summary>The highlighter and the preview read the contrast theme, and the preview the text size, each time they draw.</summary>
+    private void WatchDisplaySettings(bool watch)
+    {
+        if (watch == watchingDisplay) return;
+        watchingDisplay = watch;
+        try
+        {
+            accessibilitySettings ??= new Windows.UI.ViewManagement.AccessibilitySettings();
+            uiSettings ??= new Windows.UI.ViewManagement.UISettings();
+            if (watch)
+            {
+                accessibilitySettings.HighContrastChanged += OnHighContrastChanged;
+                uiSettings.TextScaleFactorChanged += OnTextScaleFactorChanged;
+            }
+            else
+            {
+                accessibilitySettings.HighContrastChanged -= OnHighContrastChanged;
+                uiSettings.TextScaleFactorChanged -= OnTextScaleFactorChanged;
+            }
+        }
+        catch (Exception ex)
+        {
+            DiagnosticsService.LogError("Editor", "Display settings could not be watched", ex);
+        }
+    }
+
+    // Both events arrive off the UI thread.
+    private void OnHighContrastChanged(Windows.UI.ViewManagement.AccessibilitySettings sender, object args)
+        => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!IsLoaded) return;
+            ApplyHighlight();
+            RefreshPreview(force: true);
+        });
+
+    private void OnTextScaleFactorChanged(Windows.UI.ViewManagement.UISettings sender, object args)
+        => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (IsLoaded) RefreshPreview(force: true);
+        });
 }
