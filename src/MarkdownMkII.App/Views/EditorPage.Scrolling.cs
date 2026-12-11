@@ -97,7 +97,7 @@ public sealed partial class EditorPage
         CompositionTarget.Rendering -= OnEditorFrame;
         frameWork = FrameWork.None;
         minimapTarget = null;
-        editorAnchorLine = -1;
+        editorAnchorOffset = -1;
         anchorHeld = false;
         rewrapTimer?.Stop();
         scrollSync.Reset();
@@ -120,13 +120,13 @@ public sealed partial class EditorPage
             QueueFrame(FrameWork.ScrollSync);
     }
 
-    private int editorAnchorLine = -1;
+    private int editorAnchorOffset = -1;
     private bool anchorHeld;
 
     private void AnchorEditorTopLine()
     {
         if (!anchorHeld && editorScroller is { ViewportWidth: > 0 } && EditorBox.Visibility == Visibility.Visible)
-            editorAnchorLine = EditorTopLine();
+            editorAnchorOffset = EditorTopOffset();
     }
 
     private void OnUserScrollInput(ScrollPane pane)
@@ -145,7 +145,7 @@ public sealed partial class EditorPage
         lastViewportWidth = editorScroller.ViewportWidth;
         if (rewrapped)
         {
-            anchorHeld = editorAnchorLine >= 0;
+            anchorHeld = editorAnchorOffset >= 0;
             RestoreEditorAnchor();
             WatchRewrap();
         }
@@ -177,18 +177,19 @@ public sealed partial class EditorPage
         rewrapTimer.Start();
     }
 
-    // The scroller keeps its pixel offset across a rewrap; keep the top line instead.
+    // The scroller keeps its pixel offset across a rewrap; keep the text at the top edge instead.
     private void RestoreEditorAnchor()
     {
-        if (!anchorHeld || editorAnchorLine < 0 || editorScroller is not { ViewportWidth: > 0 } scroller
-            || ViewModel.CurrentNote is not { } tab || editorAnchorLine >= tab.Metrics.Lines.LineCount) return;
+        if (!anchorHeld || editorAnchorOffset < 0 || editorScroller is not { ViewportWidth: > 0 } scroller
+            || ViewModel.CurrentNote is not { } tab || editorAnchorOffset > tab.Text.Length) return;
         try
         {
-            var target = Math.Clamp(EditorLineTop(editorAnchorLine) - EditorBox.Padding.Top, 0, scroller.ScrollableHeight);
+            var target = Math.Clamp(EditorOffsetTop(editorAnchorOffset) - EditorBox.Padding.Top, 0, scroller.ScrollableHeight);
             if (Math.Abs(scroller.VerticalOffset - target) >= 0.5) scroller.ChangeView(null, target, null, true);
         }
         catch (System.Runtime.InteropServices.COMException)
         {
+            // A detached RichEdit document has no layout; the next rewrap tick or scroll anchors again.
         }
     }
 
@@ -202,12 +203,35 @@ public sealed partial class EditorPage
     }
 
     /// <summary>Top of the line's first row in the scroller's content coordinates.</summary>
-    private double EditorLineTop(int line)
+    private double EditorLineTop(int line) => EditorOffsetTop(ViewModel.CurrentNote!.Metrics.Lines.OffsetOfLine(line));
+
+    /// <summary>Top of the row that holds <paramref name="offset"/> in the scroller's content coordinates.</summary>
+    private double EditorOffsetTop(int offset)
     {
-        var offset = ViewModel.CurrentNote!.Metrics.Lines.OffsetOfLine(line);
         // RichEdit reports story coordinates: they ignore the scroll offset and exclude the padding.
         EditorBox.Document.GetRange(offset, offset).GetRect(PointOptions.Transform, out var rect, out _);
         return EditorBox.Padding.Top + rect.Y;
+    }
+
+    /// <summary>The first character of the row at the top edge: a long wrapped line can start screens above it.</summary>
+    private int EditorTopOffset()
+    {
+        if (ViewModel.CurrentNote is not { } tab || editorScroller is null) return 0;
+        var map = tab.Metrics.Lines;
+        var line = EditorTopLine();
+        var start = map.OffsetOfLine(line);
+        try
+        {
+            double Top(int index) => EditorOffsetTop(start + index);
+            var length = Math.Max(1, map.OffsetOfLine(line + 1) - start);
+            var rowTop = Top(GutterLayout.LineAt(length, Top, editorScroller.VerticalOffset + EditorBox.Padding.Top + 1));
+            if (Top(0) >= rowTop - 0.5) return start;
+            return start + GutterLayout.LineAt(length, Top, rowTop - 0.5) + 1;
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            return start;
+        }
     }
 
     private int editorTopLineHint;
