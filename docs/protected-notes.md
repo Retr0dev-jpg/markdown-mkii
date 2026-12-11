@@ -55,7 +55,7 @@ Lock always runs to completion: even if sealing the draft fails, in-memory keys 
 
 ## Search, resources, and data leaving the app
 
-Encrypted texts (bodies, revisions, metadata, names, drafts) and protected attachments use format 2: an encrypted length and padding to 256-byte blocks, with the format bound into the authenticated data, so the size does not reveal the exact length. Format 1 remains readable. The note body is also bound to the row version (`body:{version}`): an older ciphertext copied over the current body is rejected. A row that holds ciphertext but is not marked protected is rejected instead of showing empty content. A damaged record does not block unlock: the other notes open, and the user is warned. An export stops writing if the session is locked in the meantime and removes partial attachments.
+Encrypted texts (bodies, revisions, metadata, names, drafts) and protected attachments use format 2: an encrypted length and padding to 256-byte blocks, with the format bound into the authenticated data, so the size does not reveal the exact length. Format 1 remains readable. The note body is also bound to the row version (`body:{version}`): an older ciphertext copied over the current body is rejected. A row that holds ciphertext but is not marked protected is rejected instead of showing empty content. A damaged record does not block unlock: the other notes open, and the user is warned. A note whose metadata no longer opens but whose key and body do stays editable: saving, recategorizing, or unprotecting it rebuilds the metadata from the public copy (blank while details are hidden). An export stops writing if the session is locked in the meantime and removes partial attachments.
 
 ## Integrity: rolled-back rows or archive
 

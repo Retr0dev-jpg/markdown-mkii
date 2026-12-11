@@ -16,7 +16,7 @@ public sealed partial class NoteDatabase
 
     private string CanonicalizeProtectedAttachments(SqliteConnection db, string id, string text)
     {
-        var metadata = ReadMetadata(db, id);
+        var (metadata, rebuilt) = EditableMetadata(db, id);
         var aliases = metadata.AttachmentAliases is null ? new Dictionary<string, string>() : new Dictionary<string, string>(metadata.AttachmentAliases);
         var introduced = new HashSet<string>();
         foreach (var asset in AttachmentIds(text).Distinct())
@@ -28,18 +28,16 @@ public sealed partial class NoteDatabase
             finally { CryptographicOperations.ZeroMemory(source.Value.Bytes); }
         }
         var canonical = RewriteAttachments(text, aliases);
-        if (introduced.Count > 0)
-        {
-            PutMetadata(db, id, metadata with { AttachmentAliases = aliases });
-            RemoveUnusedPublicAssets(db, introduced);
-        }
+        // A rebuilt record is stored before the save reads it back.
+        if (introduced.Count > 0 || rebuilt) PutMetadata(db, id, metadata with { AttachmentAliases = aliases });
+        if (introduced.Count > 0) RemoveUnusedPublicAssets(db, introduced);
         return canonical;
     }
 
     public Task SetPrivateCategoryAsync(string id, string name) => Write(db =>
     {
         RequireAccess(db, id);
-        var value = ReadMetadata(db, id);
+        var value = EditableMetadata(db, id).Value;
         name = CleanLabel(name);
         // An existing category keeps its own spelling, so one id never shows under two names.
         string? existing = null;
@@ -94,7 +92,7 @@ public sealed partial class NoteDatabase
     {
         if (!Protected(db, noteId)) return;
         var note = Get(db, noteId)!;
-        var metadata = ReadMetadata(db, noteId);
+        var metadata = EditableMetadata(db, noteId).Value;
         var revisions = ReadRevisions(db, noteId);
         var map = new Dictionary<string, string>();
         foreach (var asset in AttachmentIds(note.Markdown).Concat(revisions.SelectMany(r => AttachmentIds(r.Markdown))).Distinct())

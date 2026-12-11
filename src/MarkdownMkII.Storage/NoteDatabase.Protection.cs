@@ -496,9 +496,32 @@ public sealed partial class NoteDatabase : INoteProtection
         finally { CryptographicOperations.ZeroMemory(key); }
     }
 
-    private PrivateMetadata ReadMetadata(SqliteConnection db, string id) => WithNoteKey(db, id, key =>
+    private PrivateMetadata ReadMetadata(SqliteConnection db, string id) => WithNoteKey(db, id, key => DecryptMetadata(db, id, key));
+    private PrivateMetadata DecryptMetadata(SqliteConnection db, string id, byte[] key) =>
         JsonSerializer.Deserialize<PrivateMetadata>(NoteCipher.DecryptText(key,
-            (byte[])Scalar(db, "SELECT Metadata FROM Notes WHERE Id=$id", ("$id", id))!, Context(id, "metadata")))!);
+            (byte[])Scalar(db, "SELECT Metadata FROM Notes WHERE Id=$id", ("$id", id))!, Context(id, "metadata"))) ?? throw new JsonException("Empty metadata.");
+
+    /// <summary>
+    /// Metadata for an edit. When the note key opens but the metadata record does not, the record is
+    /// rebuilt from the public copy (blank while details are hidden), so the intact body stays editable.
+    /// </summary>
+    private (PrivateMetadata Value, bool Rebuilt) EditableMetadata(SqliteConnection db, string id) => WithNoteKey(db, id, key =>
+    {
+        try { return (DecryptMetadata(db, id, key), false); }
+        catch (Exception ex) when (ex is CryptographicException or JsonException or InvalidCastException)
+        {
+            string title; bool favorite; int color; string? categoryId, category;
+            using (var cmd = Command(db, "SELECT n.Title,n.Favorite,n.Color,c.Id,c.Name FROM Notes n LEFT JOIN Categories c ON c.Id=n.CategoryId WHERE n.Id=$id", ("$id", id)))
+            using (var r = cmd.ExecuteReader())
+            {
+                r.Read();
+                (title, favorite, color) = (r.GetString(0), r.GetBoolean(1), r.GetInt32(2));
+                (categoryId, category) = r.IsDBNull(3) ? (null, null) : (r.GetString(3), r.GetString(4));
+            }
+            var tags = Strings(db, "SELECT t.Name FROM NoteTags nt JOIN Tags t ON t.Id=nt.TagId WHERE nt.NoteId=$id ORDER BY t.Normalized", ("$id", id));
+            return (new PrivateMetadata(title, favorite, (NoteColor)color, categoryId, category, tags.ToArray()), true);
+        }
+    });
 
     private void PutMetadata(SqliteConnection db, string id, PrivateMetadata value)
     {

@@ -137,6 +137,28 @@ public sealed class NoteProtectionTests : IDisposable
     }
 
     [Fact]
+    public async Task NoteWithDamagedMetadataCanStillBeSavedRecategorizedAndUnprotected()
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Visible title", "body");
+        await db.LockAsync();
+        Execute(db, $"UPDATE Notes SET Metadata=zeroblob(64) WHERE Id='{note.Summary.Id}'");
+        await db.UnlockAsync(Password);
+        Assert.Contains(note.Summary.Id, db.DamagedNoteIds);
+        await db.AcceptIntegrityAsync();
+
+        var opened = (await db.GetAsync(note.Summary.Id))!;
+        Assert.Equal("edited", (await db.SaveAsync(note.Summary.Id, "edited", opened.Version)).Markdown);
+        // Details were shown, so the public copy still had the title.
+        Assert.Equal("Visible title", (await db.SummaryAsync(note.Summary.Id))!.Title);
+        await db.SetPrivateCategoryAsync(note.Summary.Id, "Kept");
+        await db.UnprotectAsync(note.Summary.Id);
+        var plain = (await db.GetAsync(note.Summary.Id))!;
+        Assert.Equal(("edited", "Kept"), (plain.Markdown, plain.Summary.Category));
+    }
+
+    [Fact]
     public async Task TamperedFlagsAndRolledBackBodiesAreRejected()
     {
         var db = Database;
