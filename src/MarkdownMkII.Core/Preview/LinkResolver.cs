@@ -159,6 +159,7 @@ public static class LinkResolver
 
                 url = decoded;
             }
+
             var full = LocalPath(url, documentPath);
             return full is not null && File.Exists(full) ? full : null;
         }

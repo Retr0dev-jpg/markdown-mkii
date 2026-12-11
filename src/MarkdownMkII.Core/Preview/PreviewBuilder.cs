@@ -755,7 +755,7 @@ public static class PreviewBuilder
     // Titles can contain a colon ("Re: Budget"), so an archive link stays unchanged only with a name:// scheme or one of
     // these opaque schemes; any other target is a note title.
     private static bool IsArchiveScheme(string url)
-        => LinkResolver.HasScheme(url) && url.AsSpan(url.IndexOf(':')).StartsWith("://", StringComparison.Ordinal) ||
+        => (LinkResolver.HasScheme(url) && url.AsSpan(url.IndexOf(':')).StartsWith("://", StringComparison.Ordinal)) ||
            OpaqueSchemes.Any(scheme => url.StartsWith(scheme, StringComparison.OrdinalIgnoreCase));
 
     private static readonly string[] OpaqueSchemes = ["mailto:", "note:", "wiki:", "attachment:", "file:", "data:"];
