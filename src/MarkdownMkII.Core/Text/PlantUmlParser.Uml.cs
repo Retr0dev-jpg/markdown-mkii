@@ -119,7 +119,7 @@ public static partial class PlantUmlParser
                 var to = relation.Groups[3].Value;
                 nodes.TryAdd(from, from);
                 nodes.TryAdd(to, to);
-                edges.Add(new GraphEdge(from, to, relation.Groups[2].Value));
+                edges.Add(Relation(from, to, relation.Groups[2].Value, null));
                 continue;
             }
 
@@ -260,7 +260,7 @@ public static partial class PlantUmlParser
                 var to = ComponentId(relation.Groups[3].Value);
                 nodes.TryAdd(from, relation.Groups[1].Value);
                 nodes.TryAdd(to, relation.Groups[3].Value);
-                edges.Add(new GraphEdge(from, to, relation.Groups[2].Value));
+                edges.Add(Relation(from, to, relation.Groups[2].Value, null));
                 continue;
             }
 
@@ -295,6 +295,18 @@ public static partial class PlantUmlParser
         }
 
         return id;
+    }
+
+    /// <summary>Edge for a PlantUML relation token such as <c>&lt;|--</c> or <c>..&gt;</c>: the token is drawn, never printed.</summary>
+    private static GraphEdge Relation(string from, string to, string arrow, string? label)
+    {
+        var head = arrow.Contains('>', StringComparison.Ordinal) || arrow.Contains('<', StringComparison.Ordinal);
+        var style = arrow.Contains('.', StringComparison.Ordinal)
+            ? head ? EdgeStyle.DottedArrow : EdgeStyle.DottedLine
+            : head ? EdgeStyle.Arrow : EdgeStyle.Line;
+        return arrow.StartsWith('<') && !arrow.EndsWith('>')
+            ? new GraphEdge(to, from, label, style)
+            : new GraphEdge(from, to, label, style);
     }
 
     private static bool LooksLikeDeployment(string code)
@@ -345,7 +357,7 @@ public static partial class PlantUmlParser
                 var to = ComponentId(relation.Groups[3].Value);
                 nodes.TryAdd(from, relation.Groups[1].Value);
                 nodes.TryAdd(to, relation.Groups[3].Value);
-                edges.Add(new GraphEdge(from, to, relation.Groups[2].Value));
+                edges.Add(Relation(from, to, relation.Groups[2].Value, null));
                 continue;
             }
 
