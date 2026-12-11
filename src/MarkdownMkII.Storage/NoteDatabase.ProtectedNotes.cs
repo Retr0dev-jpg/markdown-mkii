@@ -208,8 +208,16 @@ public sealed partial class NoteDatabase
 
     private string AddProtectedAttachment(SqliteConnection db, string noteId, string name, byte[] bytes) => WithNoteKey(db, noteId, key =>
     {
-        // Keyed identifiers deduplicate within a note without exposing public content hashes.
-        var digest = HMACSHA256.HashData(key, bytes);
+        // Keyed identifiers deduplicate within a note without exposing public content hashes. Their HMAC key is
+        // derived, so the note key itself is only ever an AES-GCM key.
+        var idKey = SecretMemory.Pinned(32);
+        byte[] digest;
+        try
+        {
+            HKDF.DeriveKey(HashAlgorithmName.SHA256, key, idKey, ReadOnlySpan<byte>.Empty, "MarkdownMkII:asset-id"u8);
+            digest = HMACSHA256.HashData(idKey, bytes);
+        }
+        finally { CryptographicOperations.ZeroMemory(idKey); }
         var id = "p-" + noteId + "-" + Convert.ToHexString(digest).ToLowerInvariant();
         Execute(db, "INSERT OR IGNORE INTO Attachments(Id,Name,Data,OwnerId,CipherName) VALUES($id,'',$data,$owner,$name)",
             ("$id", id), ("$owner", noteId), ("$data", NoteCipher.EncryptPadded(key, bytes, Context(noteId, "asset:" + id))),

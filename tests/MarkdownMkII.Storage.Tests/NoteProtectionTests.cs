@@ -571,6 +571,24 @@ public sealed class NoteProtectionTests : IDisposable
         Assert.Null((await db.SummaryAsync(note.Summary.Id))!.CategoryId);
     }
 
+    [Fact]
+    public async Task ProtectedAttachmentsDeduplicateWithinANoteOnly()
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync(Password);
+        var first = await db.CreateProtectedAsync("First", "body");
+        var second = await db.CreateProtectedAsync("Second", "body");
+        async Task<string> Add(string noteId)
+        {
+            using var input = new MemoryStream([1, 2, 3]);
+            return await db.AddAttachmentAsync(input, "same.bin", noteId: noteId);
+        }
+        var id = await Add(first.Summary.Id);
+        Assert.Equal(id, await Add(first.Summary.Id));
+        Assert.NotEqual(id, await Add(second.Summary.Id));
+        Assert.Equal(2L, Scalar(db, "SELECT count(*) FROM Attachments"));
+    }
+
     private static object? Scalar(NoteDatabase db, string sql)
     {
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = db.FilePath, Pooling = false }.ToString());

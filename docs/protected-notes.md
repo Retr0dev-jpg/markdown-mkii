@@ -24,7 +24,7 @@ Unlock waits a growing interval after each wrong attempt (half a second per fail
 | --- | --- |
 | Content and revisions | AES-256-GCM with a distinct random key per note |
 | Metadata, outgoing links, and attachment names | Encrypted records of the owning note |
-| Attachments | A private scope per note; an identifier derived with HMAC so content can be deduplicated without publishing the content hash |
+| Attachments | A private scope per note; an identifier derived with HMAC, under a subkey that HKDF derives from the note key, so content can be deduplicated without publishing the content hash |
 | Note key | Encrypted with the archive's random master key |
 | Master key | Copies encrypted with the key derived from the password and with the recovery code |
 | Password | Not stored; PBKDF2-HMAC-SHA256, 600,000 iterations, a random 32-byte salt |
