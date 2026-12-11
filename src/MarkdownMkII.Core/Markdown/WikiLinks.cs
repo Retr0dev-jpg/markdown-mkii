@@ -3,6 +3,8 @@ using System.Text.RegularExpressions;
 using Markdig.Helpers;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
+using MarkdownMkII.Core.Text;
+using LinkResolver = MarkdownMkII.Core.Preview.LinkResolver;
 
 namespace MarkdownMkII.Core.Markdown;
 
@@ -226,41 +228,81 @@ public static class WikiLinks
     private static string EscapeLabel(string label)
         => label.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("[", "\\[", StringComparison.Ordinal).Replace("]", "\\]", StringComparison.Ordinal);
 
+    /// <summary>Turns inline links to relative <c>.md</c> files into wikilinks; web, mail and network links, images and references stay.</summary>
     public static string ToWikilinks(string text)
     {
         text ??= string.Empty;
-        try
-        {
-            return Regex.Replace(
-                text,
-                @"\[([^\]]+)\]\(([^)\s]+\.md)(#[^)\s]+)?\)",
-                match =>
-                {
-                    var label = match.Groups[1].Value.Trim();
-                    var file = match.Groups[2].Value.Trim();
-                    var heading = match.Groups[3].Success ? match.Groups[3].Value.Trim().TrimStart('#') : string.Empty;
-                    var stem = file.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? file[..^3] : file;
-                    stem = stem.Replace('\\', '/');
-                    if (stem.StartsWith("./", StringComparison.Ordinal))
-                    {
-                        stem = stem[2..];
-                    }
-                    var inner = heading.Length > 0 ? stem + "#" + heading : stem;
-                    if (string.Equals(label, stem, StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(label, inner, StringComparison.OrdinalIgnoreCase))
-                    {
-                        return "[[" + inner + "]]";
-                    }
-
-                    return "[[" + inner + "|" + label + "]]";
-                },
-                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-                TimeSpan.FromMilliseconds(250));
-        }
-        catch (RegexMatchTimeoutException)
+        if (!text.Contains("](", StringComparison.Ordinal))
         {
             return text;
         }
+
+        var links = Markdig.Markdown.Parse(text, PipelineFactory.Preview).Descendants<LinkInline>()
+            .Where(link => link is not WikiLinkInline && !link.IsImage && !link.IsAutoLink && link.Reference is null)
+            .OrderBy(link => link.Span.Start);
+        return Rewrite(text, links, ToWikilink);
+    }
+
+    private static string? ToWikilink(LinkInline link)
+    {
+        var (path, fragment) = LinkResolver.SplitFragment(link.Url ?? string.Empty);
+        if (!path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ||
+            HasScheme(path) ||
+            LocalPaths.IsNetworkPath(path) ||
+            link.Descendants<LinkInline>().Any())
+        {
+            return null;
+        }
+
+        var stem = Uri.UnescapeDataString(path[..^3]).Replace('\\', '/');
+        if (stem.StartsWith("./", StringComparison.Ordinal))
+        {
+            stem = stem[2..];
+        }
+
+        var heading = string.IsNullOrEmpty(fragment) ? null : Uri.UnescapeDataString(fragment).Trim();
+        var label = string.Join(' ', PlainText(link).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        // A wikilink cannot hold these characters, so such a link stays as it is.
+        if (stem.Length == 0 || stem.IndexOfAny(['#', '|', ']', '\r', '\n']) >= 0 ||
+            heading?.IndexOfAny(['|', ']', '\r', '\n']) >= 0 || label.Contains(']'))
+        {
+            return null;
+        }
+
+        var inner = string.IsNullOrEmpty(heading) ? stem : stem + "#" + heading;
+        return label.Length == 0 || string.Equals(label, inner, StringComparison.OrdinalIgnoreCase)
+            ? "[[" + inner + "]]"
+            : "[[" + inner + "|" + label + "]]";
+    }
+
+    /// <summary>True for <c>https:</c>, <c>mailto:</c>, <c>C:/</c> and other destinations with a colon before the first slash.</summary>
+    private static bool HasScheme(string path)
+    {
+        var colon = path.IndexOf(':');
+        var slash = path.IndexOfAny(['/', '\\']);
+        return colon >= 0 && (slash < 0 || colon < slash);
+    }
+
+    private static string PlainText(ContainerInline container)
+    {
+        var builder = new StringBuilder();
+        foreach (var inline in container.Descendants<Inline>())
+        {
+            switch (inline)
+            {
+                case LiteralInline literal:
+                    builder.Append(literal.Content);
+                    break;
+                case CodeInline code:
+                    builder.Append(code.Content);
+                    break;
+                case LineBreakInline:
+                    builder.Append(' ');
+                    break;
+            }
+        }
+
+        return builder.ToString();
     }
 
     public static string Unwrap(string text)

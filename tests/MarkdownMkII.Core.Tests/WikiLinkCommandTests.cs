@@ -55,4 +55,30 @@ public class WikiLinkCommandTests
             .Descendants<Markdig.Syntax.Inlines.LinkInline>();
         Assert.Equal(["My Note.md", "Spec.md#open-questions", "report.pdf", "Plan (draft).md"], links.Select(link => link.Url));
     }
+
+    [Theory]
+    [InlineData("[README](https://github.com/org/repo/blob/main/README.md)")]
+    [InlineData("[mail](mailto:someone@example.md)")]
+    [InlineData("[share](//host/share/a.md)")]
+    [InlineData("![diagram](flow.md)")]
+    [InlineData("`[x](a.md)`")]
+    [InlineData("[x][ref]\n\n[ref]: a.md\n")]
+    [InlineData("[![logo](logo.png)](Home.md)")]
+    public void OnlyRelativeNoteLinksBecomeWikilinks(string markdown)
+        => Assert.Equal(markdown, WikiLinks.ToWikilinks(markdown));
+
+    [Theory]
+    [InlineData("[My Note](My%20Note.md)", "[[My Note]]")]
+    [InlineData("[installation\nguide](install.md)", "[[install|installation guide]]")]
+    [InlineData("[x](<My Note.md#Next Steps> \"title\")", "[[My Note#Next Steps|x]]")]
+    [InlineData("[**Bold** note](./notes/a.md)", "[[notes/a|Bold note]]")]
+    public void MarkdownNoteLinksBecomeWikilinks(string markdown, string wiki)
+        => Assert.Equal(wiki, WikiLinks.ToWikilinks(markdown));
+
+    [Fact]
+    public void ConversionRoundTripKeepsTheTargets()
+    {
+        var back = WikiLinks.ToWikilinks(WikiLinks.ToMarkdownLinks("See [[My Note]], [[Spec#Open Questions|spec]] and [[Plan (draft)]]."));
+        Assert.Equal("See [[My Note]], [[Spec#open-questions|spec]] and [[Plan (draft)]].", back);
+    }
 }
