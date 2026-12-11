@@ -265,10 +265,12 @@ public static partial class MarkdownEditing
             return new EditResult(text, start, length);
         }
 
-        var lines = Lines(map);
-        var joined = string.Join(' ', lines.Skip(first).Take(last - first + 1).Select(l => l.Trim()).Where(l => l.Length > 0));
-        var rebuilt = lines.Take(first).Append(joined).Concat(lines.Skip(last + 1)).ToList();
-        return RebuildLines(rebuilt, text, map.OffsetOfLine(first), joined.Length);
+        // The joined line keeps the first line's indentation, so a nested item stays nested.
+        var parts = Lines(map).Skip(first).Take(last - first + 1).Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+        var firstText = map.LineText(first);
+        var indent = firstText.Trim().Length > 0 ? firstText[..(firstText.Length - firstText.TrimStart().Length)] : string.Empty;
+        var (rebuilt, blockStart, blockLength) = SpliceLines(text, map, first, last, [indent + string.Join(' ', parts)]);
+        return new EditResult(rebuilt, blockStart, blockLength);
     }
 
     public static EditResult ReflowParagraph(string text, int start, int length)

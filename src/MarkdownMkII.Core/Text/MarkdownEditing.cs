@@ -973,40 +973,30 @@ public static partial class MarkdownEditing
         }
 
         last = Math.Min(last, lastLine);
-        if (direction < 0)
-        {
-            if (first == 0)
-            {
-                return new EditResult(text, start, length);
-            }
-
-            var delta = map.OffsetOfLine(first) - map.OffsetOfLine(first - 1);
-            var lines = Lines(map);
-            var moved = lines[first - 1];
-            for (var i = first; i <= last; i++)
-            {
-                lines[i - 1] = lines[i];
-            }
-
-            lines[last] = moved;
-            return RebuildLines(lines, text, start - delta, length);
-        }
-
-        if (last >= lastLine)
+        if (direction < 0 ? first == 0 : last >= lastLine)
         {
             return new EditResult(text, start, length);
         }
 
-        var downDelta = map.LineText(last + 1).Length + PreferredNewline(text).Length;
-        var all = Lines(map);
-        var swapped = all[last + 1];
-        for (var i = last; i >= first; i--)
+        // The block swaps with the neighbouring line; each position keeps its line ending.
+        var lines = Lines(map);
+        var moved = direction < 0
+            ? lines.Skip(first).Take(last - first + 1).Append(lines[first - 1]).ToList()
+            : lines.Skip(first).Take(last - first + 1).Prepend(lines[last + 1]).ToList();
+        var (rebuilt, _, _) = direction < 0
+            ? SpliceLines(text, map, first - 1, last, moved)
+            : SpliceLines(text, map, first, last + 1, moved);
+        var shift = direction < 0 ? -1 : 1;
+        var rebuiltMap = new LineMap(rebuilt);
+        int Moved(int offset)
         {
-            all[i + 1] = all[i];
+            var line = map.LineOfOffset(offset);
+            return rebuiltMap.OffsetOfLine(line + shift) + offset - map.OffsetOfLine(line);
         }
 
-        all[first] = swapped;
-        return RebuildLines(all, text, start + downDelta, length);
+        (start, length) = Clamp(text, start, length);
+        var newStart = Moved(start);
+        return new EditResult(rebuilt, newStart, length == 0 ? 0 : Moved(start + length) - newStart);
     }
 
     /// <summary>
@@ -1174,14 +1164,9 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         var map = new LineMap(text);
         var (first, last) = SelectedLines(map, start, length);
-        var lines = Lines(map);
-        var slice = lines.Skip(first).Take(last - first + 1).OrderBy(line => line, StringComparer.OrdinalIgnoreCase).ToList();
-        for (var i = 0; i < slice.Count; i++)
-        {
-            lines[first + i] = slice[i];
-        }
-
-        return RebuildLines(lines, text, map.OffsetOfLine(first), slice.Sum(l => l.Length) + Math.Max(0, slice.Count - 1));
+        var slice = Lines(map).Skip(first).Take(last - first + 1).OrderBy(line => line, StringComparer.OrdinalIgnoreCase).ToList();
+        var (rebuilt, blockStart, blockLength) = SpliceLines(text, map, first, last, slice);
+        return new EditResult(rebuilt, blockStart, blockLength);
     }
 
     public static EditResult ReverseSelectedLines(string text, int start, int length)
@@ -1194,14 +1179,9 @@ public static partial class MarkdownEditing
             return new EditResult(text, start, length);
         }
 
-        var lines = Lines(map);
-        var slice = lines.Skip(first).Take(last - first + 1).Reverse().ToList();
-        for (var i = 0; i < slice.Count; i++)
-        {
-            lines[first + i] = slice[i];
-        }
-
-        return RebuildLines(lines, text, map.OffsetOfLine(first), slice.Sum(l => l.Length) + Math.Max(0, slice.Count - 1));
+        var slice = Lines(map).Skip(first).Take(last - first + 1).Reverse().ToList();
+        var (rebuilt, blockStart, blockLength) = SpliceLines(text, map, first, last, slice);
+        return new EditResult(rebuilt, blockStart, blockLength);
     }
 
     private static (int Start, int Length) CurrentWord(string text, int caret)

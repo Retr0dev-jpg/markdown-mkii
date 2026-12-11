@@ -20,4 +20,39 @@ public class LineCommandTests
         Assert.Equal("y" + newline + "x" + newline, up.Text);
         Assert.Equal(0, up.SelectionStart);
     }
+
+    [Fact]
+    public void JoinKeepsTheFirstLineIndentation()
+    {
+        var result = MarkdownEditing.JoinLines("- a\n  - b\n    more", 6, 0);
+        Assert.Equal("- a\n  - b more", result.Text);
+        Assert.Equal("  - b more", result.Text.Substring(result.SelectionStart, result.SelectionLength));
+    }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void SortAndReverseSelectTheirLinesWithAnyNewline(string newline)
+    {
+        var text = string.Join(newline, "c", "a", "b", "tail");
+        var length = 3 + 2 * newline.Length;
+        var sorted = MarkdownEditing.SortSelectedLines(text, 0, length);
+        Assert.Equal(string.Join(newline, "a", "b", "c", "tail"), sorted.Text);
+        Assert.Equal(string.Join(newline, "a", "b", "c"), sorted.Text.Substring(sorted.SelectionStart, sorted.SelectionLength));
+        var reversed = MarkdownEditing.ReverseSelectedLines(text, 0, length);
+        Assert.Equal(string.Join(newline, "b", "a", "c", "tail"), reversed.Text);
+        Assert.Equal(string.Join(newline, "b", "a", "c"), reversed.Text.Substring(reversed.SelectionStart, reversed.SelectionLength));
+    }
+
+    [Fact]
+    public void LineCommandsKeepTheLineEndingsOfOtherLines()
+    {
+        const string text = "p\r\nq\nr\ns";
+        var up = MarkdownEditing.MoveLines(text, 7, 0, -1);
+        Assert.Equal(new EditResult("p\r\nq\ns\nr", 5, 0), up);
+        var down = MarkdownEditing.MoveLines(text, 0, 1, 1);
+        Assert.Equal(new EditResult("q\r\np\nr\ns", 3, 1), down);
+        Assert.Equal("p\r\nq r\ns", MarkdownEditing.JoinLines(text, 3, 0).Text);
+        Assert.Equal("p\r\nq\nr\ns", MarkdownEditing.SortSelectedLines("p\r\nr\nq\ns", 3, 3).Text);
+    }
 }
