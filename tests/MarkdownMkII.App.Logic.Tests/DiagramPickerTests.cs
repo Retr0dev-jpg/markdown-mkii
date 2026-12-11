@@ -8,7 +8,8 @@ namespace MarkdownMkII.App.Logic.Tests;
 
 public sealed class DiagramPickerTests
 {
-    // Every native Mermaid type, plus the PlantUML families that the converter draws as their own kind of diagram.
+    // Every native Mermaid type, plus the PlantUML families that the converter draws as their own kind of diagram
+    // and the Graphviz engines, whose DOT graph is drawn as a flowchart.
     private static readonly Dictionary<string, DiagramKind> Offered = new()
     {
         ["flowchart"] = DiagramKind.Flowchart, ["sequence"] = DiagramKind.Sequence, ["class"] = DiagramKind.Class,
@@ -21,6 +22,9 @@ public sealed class DiagramPickerTests
         ["treemap"] = DiagramKind.Treemap, ["zenuml"] = DiagramKind.ZenUml,
         ["plantuml"] = DiagramKind.Sequence, ["usecase"] = DiagramKind.Flowchart, ["object"] = DiagramKind.Flowchart,
         ["deployment"] = DiagramKind.Flowchart,
+        ["dotpuml"] = DiagramKind.Flowchart, ["neato"] = DiagramKind.Flowchart, ["circo"] = DiagramKind.Flowchart,
+        ["fdp"] = DiagramKind.Flowchart, ["twopi"] = DiagramKind.Flowchart, ["osage"] = DiagramKind.Flowchart,
+        ["patchwork"] = DiagramKind.Flowchart, ["sfdp"] = DiagramKind.Flowchart,
     };
 
     [Fact]

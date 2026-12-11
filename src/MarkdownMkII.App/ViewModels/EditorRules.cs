@@ -28,13 +28,15 @@ internal static class EditorRules
 
     /// <summary>
     /// The diagrams the insert picker offers: every Mermaid type MkMermaid draws, plus the PlantUML families that
-    /// convert to a flowchart or a sequence diagram. Other PlantUML dialects would draw as unrelated flowcharts.
+    /// convert to a flowchart or a sequence diagram and the Graphviz engines, whose DOT graph draws as a flowchart.
+    /// Other PlantUML dialects would draw as unrelated flowcharts.
     /// </summary>
     public static IReadOnlyList<string> DiagramKinds { get; } =
     [
         "flowchart", "sequence", "class", "state", "er", "gantt", "pie", "journey", "gitgraph", "quadrant", "requirement", "c4",
         "mindmap", "timeline", "sankey", "xychart", "block", "packet", "kanban", "architecture", "radar", "treemap", "zenuml",
-        "plantuml", "usecase", "object", "deployment"
+        "plantuml", "usecase", "object", "deployment",
+        "dotpuml", "neato", "circo", "fdp", "twopi", "osage", "patchwork", "sfdp"
     ];
 
     /// <summary>The title of the daily, weekly, monthly, quarterly or yearly note that contains <paramref name="day"/>.</summary>
