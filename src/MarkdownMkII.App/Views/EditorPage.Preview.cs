@@ -77,6 +77,8 @@ public sealed partial class EditorPage
 
     private bool previewRefreshPending;
     private bool previewRefreshForce;
+    // The note the preview on screen was drawn for: no other note, possibly a protected one, may stay beside the editor.
+    private NoteEditorViewModel? previewShownFor;
 
     private async void RefreshPreview(bool force = false)
     {
@@ -97,6 +99,7 @@ public sealed partial class EditorPage
         if (tab is null)
         {
             PreviewHost.Content = null;
+            previewShownFor = null;
             return;
         }
 
@@ -188,6 +191,7 @@ public sealed partial class EditorPage
                 }
             }
 
+            previewShownFor = tab;
             if (!reparse) BindOutline();
             TagsLine.Text = tab.Metadata?.Tags.Count > 0
                 ? string.Join("  ", tab.Metadata.Tags.Select(tag => "#" + tag))
@@ -212,6 +216,11 @@ public sealed partial class EditorPage
         catch (Exception ex)
         {
             DiagnosticsService.LogError("Preview", "Preview could not be refreshed", ex);
+            if (!ReferenceEquals(previewShownFor, ViewModel.CurrentNote))
+            {
+                PreviewHost.Content = ViewModel.CurrentNote is null ? null : new TextBlock { Text = Strings.T("PreviewFailed"), Opacity = 0.7 };
+                previewShownFor = null;
+            }
         }
         finally
         {

@@ -185,6 +185,7 @@ public sealed partial class EditorPage : Page, IEditorHost
         }
         finally { isApplyingText = false; }
         PreviewHost.Content = null;
+        previewShownFor = null;
         GraphHost.Content = null;
         OutlineList.ItemsSource = null; BacklinksList.ItemsSource = null;
         OutgoingList.ItemsSource = null; GraphList.ItemsSource = null;

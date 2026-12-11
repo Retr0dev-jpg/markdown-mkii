@@ -100,6 +100,7 @@
   <data name="FindRegex.Content" xml:space="preserve"><value>Regex</value></data>
   <data name="FindCount" xml:space="preserve"><value>Matches: {0}</value></data>
   <data name="PreviewEmpty" xml:space="preserve"><value>Empty preview</value></data>
+  <data name="PreviewFailed" xml:space="preserve"><value>Could not show the preview.</value></data>
   <data name="FrontMatter" xml:space="preserve"><value>Front matter</value></data>
   <data name="CodeFence" xml:space="preserve"><value>code</value></data>
   <data name="TableTruncated" xml:space="preserve"><value>Table truncated ({0}×{1}).</value></data>
