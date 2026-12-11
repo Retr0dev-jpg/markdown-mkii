@@ -239,7 +239,7 @@ public sealed partial class NoteDatabase
 
             var changed = ChangedNotes(db);
             var anchor = ReadAnchor(key);
-            // An anchor this key cannot authenticate was sealed under a newer key than the file's.
+            // An anchor this key cannot authenticate was made under another seal key: the file is not the last sealed state.
             var rolledBack = AnchorAhead(anchor, generation, seal) || anchor is null && AnchorStored();
             if (rolledBack || changed.Count > 0) { IntegrityReport = new(rolledBack, false, changed); return; }
             // A newer file than the anchor means the anchor write was missed after a commit.
