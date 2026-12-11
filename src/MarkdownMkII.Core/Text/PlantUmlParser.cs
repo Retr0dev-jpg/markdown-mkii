@@ -1,313 +1,228 @@
 ﻿using System.Text.RegularExpressions;
+using MkMermaid;
 
 namespace MarkdownMkII.Core.Text;
 
 public static partial class PlantUmlParser
 {
-    private static readonly Regex SequenceArrow = new(
-        @"^\s*([A-Za-z][\w]*)\s*(->|-->|<-|<--)\s*([A-Za-z][\w]*)\s*(?::\s*(.+))?$",
-        RegexOptions.CultureInvariant);
-
-    private static readonly Regex ClassArrow = new(
-        @"^\s*([A-Za-z][\w]*)\s*(<\|--|--\|>|--\*|\*--|o--|--o|-->|<--|<\.\.|\.\.>|--)\s*([A-Za-z][\w]*)\s*$",
-        RegexOptions.CultureInvariant);
-
-    private static readonly Regex ClassDecl = new(
-        @"^\s*class\s+([A-Za-z][\w]*)\b",
-        RegexOptions.CultureInvariant);
-
-    private static readonly Regex ActivityStep = new(
-        @"^\s*:([^;]+);\s*$",
-        RegexOptions.CultureInvariant);
-
     public static bool TryParse(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Sequence);
         code ??= string.Empty;
-        if (LooksLikeClass(code) && TryParseClass(code, out diagram))
+        if (code.Length > MermaidEngine.MaxSourceLength)
         {
-            return true;
+            return false;
         }
 
-        if (LooksLikeBpmn(code) && TryParseBpmn(code, out diagram))
+        try
         {
-            return true;
-        }
-
-        if (LooksLikeActivity(code) && TryParseActivity(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeState(code) && TryParseState(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeUsecase(code) && TryParseUsecase(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeDeployment(code) && TryParseDeployment(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeTiming(code) && TryParseTiming(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeNwdiag(code) && TryParseNwdiag(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeSalt(code) && TryParseSalt(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeWbs(code) && TryParseWbs(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeGantt(code) && TryParseGantt(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeJson(code) && TryParseJson(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeYaml(code) && TryParseYaml(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeMindmap(code) && TryParseMindmap(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeDitaa(code) && TryParseDitaa(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeRegex(code) && TryParseRegex(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeEbnf(code) && TryParseEbnf(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeArchimate(code) && TryParseArchimate(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeChen(code) && TryParseChen(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeIe(code) && TryParseIe(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeMath(code) && TryParseMath(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeLatex(code) && TryParseLatex(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeChronology(code) && TryParseChronology(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeSdl(code) && TryParseSdl(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeBoard(code) && TryParseBoard(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeGitUml(code) && TryParseGitUml(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeFiles(code) && TryParseFiles(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeJcckit(code) && TryParseJcckit(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeWireviz(code) && TryParseWireviz(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeProject(code) && TryParseProject(code, out diagram))
-        {
-            return true;
-        }
-
-        foreach (var (marker, idPrefix) in GenericDialects)
-        {
-            if (code.Contains(marker, StringComparison.OrdinalIgnoreCase) &&
-                TryParseGenericFlow(code, idPrefix, out diagram))
+            if (TryParseDialect(code, out diagram) && diagram.FitsMermaid())
             {
                 return true;
             }
         }
-
-        if (LooksLikeComponent(code) && TryParseComponent(code, out diagram))
+        catch (RegexMatchTimeoutException)
         {
-            return true;
         }
 
-        return TryParseSequence(code, out diagram);
+        diagram = new GraphDiagram(false, [], [], GraphKind.Sequence);
+        return false;
     }
 
-    private static bool LooksLikeTiming(string code)
-        => code.Contains("robust ", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("concise ", StringComparison.OrdinalIgnoreCase);
-
-    private static readonly Regex TimingActor = new(
-        @"^\s*(?:robust|concise)\s+(?:""([^""]+)""|([A-Za-z][\w]*))(?:\s+as\s+([A-Za-z][\w]*))?\s*$",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static readonly Regex TimingState = new(
-        @"^\s*([A-Za-z][\w]*)\s+is\s+(.+)$",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    private static bool TryParseTiming(string code, out GraphDiagram diagram)
+    private static bool TryParseDialect(string code, out GraphDiagram diagram)
     {
-        diagram = new GraphDiagram(true, [], [], GraphKind.Sequence);
-        var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var edges = new List<GraphEdge>();
-        string? previous = null;
+        diagram = new GraphDiagram(false, [], [], GraphKind.Sequence);
+        return Dialect(code) switch
+        {
+            null or "uml" => TryParseUml(code, out diagram),
+            "wbs" => TryParseWbs(code, out diagram),
+            "gantt" => TryParseGantt(code, out diagram),
+            "json" => TryParseJson(code, out diagram),
+            "yaml" => TryParseYaml(code, out diagram),
+            "mindmap" => TryParseMindmap(code, out diagram),
+            "nwdiag" => TryParseNwdiag(code, out diagram),
+            // Graphviz bodies without a graph line keep the generic line list below.
+            "dot" or "neato" or "circo" or "fdp" or "twopi" or "osage" or "sfdp" or "patchwork" when ContainsDotGraph(code)
+                => DotParser.TryParse(WithoutDirectives(code), out diagram),
+            var other => LineDialects.TryGetValue(other, out var items) && TryParseLines(code, items, out diagram)
+        };
+    }
+
+    private static bool ContainsDotGraph(string code)
+        => Split(code).Any(line => DotHeader().IsMatch(line));
+
+    [GeneratedRegex(@"^\s*(?:strict\s+)?(?:di)?graph\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout)]
+    private static partial Regex DotHeader();
+
+    private static string WithoutDirectives(string code)
+        => string.Join('\n', Split(code).Where(line =>
+            !line.TrimStart().StartsWith("@start", StringComparison.OrdinalIgnoreCase) &&
+            !line.TrimStart().StartsWith("@end", StringComparison.OrdinalIgnoreCase)));
+
+    /// <summary>Name after the first <c>@start</c> directive line (<c>uml</c>, <c>json</c>, ...), lower case; null without one.</summary>
+    private static string? Dialect(string code)
+    {
         foreach (var raw in Split(code))
         {
             var line = raw.Trim();
-            if (line.Length == 0 ||
-                line.StartsWith("@startuml", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("@enduml", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("'", StringComparison.Ordinal) ||
-                line.StartsWith("@"))
+            if (!line.StartsWith("@start", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            var actor = TimingActor.Match(line);
+            var end = "@start".Length;
+            while (end < line.Length && (char.IsAsciiLetterOrDigit(line[end]) || line[end] == '_'))
+            {
+                end++;
+            }
+
+            return line["@start".Length..end].ToLowerInvariant();
+        }
+
+        return null;
+    }
+
+    [GeneratedRegex(@"^(?:robust|concise)\s+(?:""(?<label>[^""]+)""|(?<label>[\p{L}_][\w.]*))(?:\s+as\s+(?<alias>[\p{L}_][\w.]*))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout)]
+    private static partial Regex TimingActor();
+
+    [GeneratedRegex(@"^(?<actor>[\p{L}_][\w.]*)\s+is\s+(?<state>.+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout)]
+    private static partial Regex TimingState();
+
+    [GeneratedRegex(@"^@(?<time>[+-]?[\d.]+)$", RegexOptions.CultureInvariant, RegexTimeout)]
+    private static partial Regex TimingTime();
+
+    /// <summary>Timing diagram as lifelines; each "X is State" becomes a message from X to itself, after the current @time.</summary>
+    private static bool TryParseTiming(string code, out GraphDiagram diagram)
+    {
+        diagram = new GraphDiagram(false, [], [], GraphKind.Sequence);
+        var actors = new Dictionary<string, string>(StringComparer.Ordinal);
+        var messages = new List<GraphMessage>();
+        string? time = null;
+        foreach (var raw in Split(code))
+        {
+            var line = raw.Trim();
+            var tick = TimingTime().Match(line);
+            if (tick.Success)
+            {
+                time = tick.Groups["time"].Value;
+                continue;
+            }
+
+            var actor = TimingActor().Match(line);
             if (actor.Success)
             {
-                var label = actor.Groups[1].Success ? actor.Groups[1].Value.Trim() : actor.Groups[2].Value.Trim();
-                var id = actor.Groups[3].Success && actor.Groups[3].Value.Length > 0
-                    ? actor.Groups[3].Value.Trim()
-                    : ComponentId(label);
-                if (id.Length == 0)
-                {
-                    continue;
-                }
-
-                nodes.TryAdd(id, string.IsNullOrWhiteSpace(label) ? id : label);
-                if (previous is not null)
-                {
-                    edges.Add(new GraphEdge(previous, id, null));
-                }
-
-                previous = id;
+                var label = actor.Groups["label"].Value.Trim();
+                actors[actor.Groups["alias"].Success ? actor.Groups["alias"].Value : label] = label;
                 continue;
             }
 
-            var state = TimingState.Match(line);
+            var state = TimingState().Match(line);
             if (!state.Success)
             {
                 continue;
             }
 
-            var actorId = state.Groups[1].Value.Trim();
-            nodes.TryAdd(actorId, actorId);
+            var id = state.Groups["actor"].Value;
+            var value = Unquote(state.Groups["state"].Value.Trim());
+            actors.TryAdd(id, id);
+            messages.Add(new GraphMessage(id, id, time is null ? value : "@" + time + " " + value, false));
         }
 
-        if (nodes.Count == 0)
+        if (actors.Count == 0)
         {
             return false;
         }
 
-        diagram = new GraphDiagram(
-            true,
-            nodes.Select(pair => new GraphNode(pair.Key, pair.Value)).ToList(),
-            edges,
-            GraphKind.Sequence);
+        diagram = new GraphDiagram(false, Nodes(actors), [], GraphKind.Sequence, messages);
         return true;
     }
 
-    private static bool LooksLikeNwdiag(string code)
-        => code.Contains("nwdiag", StringComparison.OrdinalIgnoreCase);
+    [GeneratedRegex(@"^network(?:\s+(?<name>[^{]+?))?\s*\{$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout)]
+    private static partial Regex NwdiagNetwork();
 
+    [GeneratedRegex(@"^group\b[^{]*\{$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout)]
+    private static partial Regex NwdiagGroup();
+
+    [GeneratedRegex(@"^[\w.-]+\s*=", RegexOptions.CultureInvariant, RegexTimeout)]
+    private static partial Regex NwdiagAttribute();
+
+    [GeneratedRegex(@"^(?<from>""[^""]+""|[\w.-]+)\s*--\s*(?<to>""[^""]+""|[\w.-]+)(?:\s*\[.*\])?$", RegexOptions.CultureInvariant, RegexTimeout)]
+    private static partial Regex NwdiagPeer();
+
+    [GeneratedRegex(@"^(?<name>""[^""]+""|[\w.-]+)(?:\s*\[.*\])?$", RegexOptions.CultureInvariant, RegexTimeout)]
+    private static partial Regex NwdiagHost();
+
+    /// <summary>
+    /// Networks and hosts, each network linked to its hosts, so a host listed in two networks joins them. Attributes
+    /// (<c>address = ...</c>, <c>[shape = cloud]</c>) and group blocks are not drawn.
+    /// </summary>
     private static bool TryParseNwdiag(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
-        var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var nodes = new Dictionary<string, string>(StringComparer.Ordinal);
         var edges = new List<GraphEdge>();
-        string? previousInNetwork = null;
+        string? network = null;
+        var groupDepth = 0;
         foreach (var raw in Split(code))
         {
-            var line = raw.Trim();
-            if (line.Length == 0 ||
-                line.StartsWith("@startuml", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("@enduml", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("'", StringComparison.Ordinal) ||
-                line.StartsWith("nwdiag", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("network ", StringComparison.OrdinalIgnoreCase) ||
-                line is "{" or "}")
+            var line = raw.Trim().TrimEnd(';').TrimEnd();
+            if (groupDepth > 0)
             {
-                if (line.StartsWith("network ", StringComparison.OrdinalIgnoreCase) || line == "}")
-                {
-                    previousInNetwork = null;
-                }
-
+                groupDepth += line.EndsWith('{') ? 1 : line == "}" ? -1 : 0;
                 continue;
             }
 
-            var name = line.TrimEnd(';').Trim();
-            if (name.Length == 0 || !char.IsLetter(name[0]))
+            if (line.Length == 0 || line.StartsWith('\'') || line.StartsWith('@') || line.StartsWith("nwdiag", StringComparison.OrdinalIgnoreCase) ||
+                NwdiagAttribute().IsMatch(line))
             {
                 continue;
             }
 
-            var id = ComponentId(name);
-            nodes.TryAdd(id, name);
-            if (previousInNetwork is not null)
+            if (NwdiagGroup().IsMatch(line))
             {
-                edges.Add(new GraphEdge(previousInNetwork, id, null));
+                groupDepth = 1;
+                continue;
             }
 
-            previousInNetwork = id;
+            if (line == "}")
+            {
+                network = null;
+                continue;
+            }
+
+            var block = NwdiagNetwork().Match(line);
+            if (block.Success)
+            {
+                // A space cannot occur in a host name, so network keys never collide with hosts.
+                var name = Unquote(block.Groups["name"].Value.Trim());
+                network = "network " + (name.Length > 0 ? name : nodes.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                nodes.TryAdd(network, name.Length > 0 ? name : "network");
+                continue;
+            }
+
+            var peer = NwdiagPeer().Match(line);
+            if (peer.Success)
+            {
+                var from = Unquote(peer.Groups["from"].Value);
+                var to = Unquote(peer.Groups["to"].Value);
+                nodes.TryAdd(from, from);
+                nodes.TryAdd(to, to);
+                edges.Add(new GraphEdge(from, to, null, EdgeStyle.Line));
+                continue;
+            }
+
+            var host = NwdiagHost().Match(line);
+            if (!host.Success)
+            {
+                continue;
+            }
+
+            var key = Unquote(host.Groups["name"].Value);
+            nodes.TryAdd(key, key);
+            if (network is not null)
+            {
+                edges.Add(new GraphEdge(network, key, null, EdgeStyle.Line));
+            }
         }
 
         if (nodes.Count == 0)
@@ -315,64 +230,9 @@ public static partial class PlantUmlParser
             return false;
         }
 
-        diagram = new GraphDiagram(
-            false,
-            nodes.Select(pair => new GraphNode(pair.Key, pair.Value)).ToList(),
-            edges,
-            GraphKind.Flow);
+        diagram = new GraphDiagram(false, Nodes(nodes), edges, GraphKind.Flow);
         return true;
     }
-
-    private static bool LooksLikeSalt(string code)
-        => code.Contains("@startsalt", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startsalt", StringComparison.OrdinalIgnoreCase);
-
-    private static readonly Regex SaltWidget = new(
-        @"\[([^\]]+)\]",
-        RegexOptions.CultureInvariant);
-
-    private static bool TryParseSalt(string code, out GraphDiagram diagram)
-    {
-        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
-        var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var edges = new List<GraphEdge>();
-        string? previous = null;
-        var index = 0;
-        foreach (Match match in SaltWidget.Matches(code ?? string.Empty))
-        {
-            var label = match.Groups[1].Value.Trim();
-            if (label.Length == 0)
-            {
-                continue;
-            }
-
-            var id = "w" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            index++;
-            nodes.TryAdd(id, label);
-            if (previous is not null)
-            {
-                edges.Add(new GraphEdge(previous, id, null));
-            }
-
-            previous = id;
-        }
-
-        if (nodes.Count == 0)
-        {
-            return false;
-        }
-
-        diagram = new GraphDiagram(
-            false,
-            nodes.Select(pair => new GraphNode(pair.Key, pair.Value)).ToList(),
-            edges,
-            GraphKind.Flow);
-        return true;
-    }
-
-    private static bool LooksLikeWbs(string code)
-        => code.Contains("@startwbs", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startwbs", StringComparison.OrdinalIgnoreCase);
 
     private static bool TryParseWbs(string code, out GraphDiagram diagram)
     {
@@ -437,118 +297,59 @@ public static partial class PlantUmlParser
         return true;
     }
 
-    private static bool LooksLikeGantt(string code)
-        => code.Contains("@startgantt", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startgantt", StringComparison.OrdinalIgnoreCase);
+    [GeneratedRegex(@"\[(?<name>[^\[\]]+)\](?<reference>'s\s+(?:end|start))?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout)]
+    private static partial Regex GanttTask();
 
-    private static readonly Regex GanttTask = new(
-        @"\[([^\]]+)\]",
-        RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"^\[(?<name>[^\[\]]+)\]\s+as\s+\[(?<alias>[^\[\]]+)\]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout)]
+    private static partial Regex GanttAlias();
 
+    [GeneratedRegex(@"^\[(?<from>[^\[\]]+)\]\s*->\s*\[(?<to>[^\[\]]+)\]", RegexOptions.CultureInvariant, RegexTimeout)]
+    private static partial Regex GanttArrow();
+
+    /// <summary>
+    /// One node per task (the first bracket on a line), and an edge only where the source links two tasks:
+    /// "[B] starts at [A]'s end" or "[A] -> [B]". Unrelated tasks are not chained.
+    /// </summary>
     private static bool TryParseGantt(string code, out GraphDiagram diagram)
     {
-        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
-        var nodes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        diagram = new GraphDiagram(true, [], [], GraphKind.Flow);
+        var nodes = new Dictionary<string, string>(StringComparer.Ordinal);
+        var aliases = new Dictionary<string, string>(StringComparer.Ordinal);
         var edges = new List<GraphEdge>();
-        string? previous = null;
-        var index = 0;
-        foreach (Match match in GanttTask.Matches(code ?? string.Empty))
+        string Task(string name)
         {
-            var label = match.Groups[1].Value.Trim();
-            if (label.Length == 0)
-            {
-                continue;
-            }
-
-            var id = "g" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            index++;
-            nodes.TryAdd(id, label);
-            if (previous is not null)
-            {
-                edges.Add(new GraphEdge(previous, id, null));
-            }
-
-            previous = id;
+            var key = aliases.GetValueOrDefault(name.Trim(), name.Trim());
+            nodes.TryAdd(key, key);
+            return key;
         }
 
-        if (nodes.Count == 0)
-        {
-            return false;
-        }
-
-        diagram = new GraphDiagram(
-            false,
-            nodes.Select(pair => new GraphNode(pair.Key, pair.Value)).ToList(),
-            edges,
-            GraphKind.Flow);
-        return true;
-    }
-
-    private static bool LooksLikeFiles(string code)
-        => code.Contains("@startfiles", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startfiles", StringComparison.OrdinalIgnoreCase);
-
-    private static bool LooksLikeJcckit(string code)
-        => code.Contains("@startjcckit", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startjcckit", StringComparison.OrdinalIgnoreCase);
-
-    private static bool LooksLikeWireviz(string code)
-        => code.Contains("@startwireviz", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startwireviz", StringComparison.OrdinalIgnoreCase);
-
-    private static bool LooksLikeProject(string code)
-        => code.Contains("@startproject", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startproject", StringComparison.OrdinalIgnoreCase);
-
-    private static bool TryParseFiles(string code, out GraphDiagram diagram)
-    {
-        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
-        var nodes = new List<GraphNode>();
-        var edges = new List<GraphEdge>();
-        string? previous = null;
-        var index = 0;
         foreach (var raw in Split(code))
         {
             var line = raw.Trim();
-            if (line.StartsWith("file ", StringComparison.OrdinalIgnoreCase))
+            var alias = GanttAlias().Match(line);
+            if (alias.Success)
             {
-                line = line["file ".Length..].Trim();
+                aliases[alias.Groups["alias"].Value.Trim()] = alias.Groups["name"].Value.Trim();
             }
 
-            if (line.Length == 0 ||
-                line.StartsWith("@startfiles", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("@endfiles", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("@startuml", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("@enduml", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("title", StringComparison.OrdinalIgnoreCase))
+            var arrow = GanttArrow().Match(line);
+            if (arrow.Success)
+            {
+                edges.Add(new GraphEdge(Task(arrow.Groups["from"].Value), Task(arrow.Groups["to"].Value), null));
+                continue;
+            }
+
+            var tasks = GanttTask().Matches(line);
+            if (tasks.Count == 0 || tasks[0].Groups["reference"].Success)
             {
                 continue;
             }
 
-            var hasLetter = false;
-            foreach (var ch in line)
+            var task = Task(tasks[0].Groups["name"].Value);
+            foreach (Match reference in tasks.Skip(1).Where(match => match.Groups["reference"].Success))
             {
-                if (char.IsLetter(ch))
-                {
-                    hasLetter = true;
-                    break;
-                }
+                edges.Add(new GraphEdge(Task(reference.Groups["name"].Value), task, null));
             }
-
-            if (!hasLetter)
-            {
-                continue;
-            }
-
-            var id = "z" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            index++;
-            nodes.Add(new GraphNode(id, line));
-            if (previous is not null)
-            {
-                edges.Add(new GraphEdge(previous, id, null));
-            }
-
-            previous = id;
         }
 
         if (nodes.Count == 0)
@@ -556,166 +357,7 @@ public static partial class PlantUmlParser
             return false;
         }
 
-        diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
-        return true;
-    }
-
-    private static bool TryParseJcckit(string code, out GraphDiagram diagram)
-    {
-        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
-        var nodes = new List<GraphNode>();
-        var edges = new List<GraphEdge>();
-        string? previous = null;
-        var index = 0;
-        foreach (var raw in Split(code))
-        {
-            var line = raw.Trim();
-            if (line.Length == 0 ||
-                line.StartsWith("@start", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("@end", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("title", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var hasLetter = false;
-            foreach (var ch in line)
-            {
-                if (char.IsLetter(ch))
-                {
-                    hasLetter = true;
-                    break;
-                }
-            }
-
-            if (!hasLetter)
-            {
-                continue;
-            }
-
-            var id = "q" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            index++;
-            nodes.Add(new GraphNode(id, line));
-            if (previous is not null)
-            {
-                edges.Add(new GraphEdge(previous, id, null));
-            }
-
-            previous = id;
-        }
-
-        if (nodes.Count == 0)
-        {
-            return false;
-        }
-
-        diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
-        return true;
-    }
-
-    private static bool TryParseWireviz(string code, out GraphDiagram diagram)
-    {
-        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
-        var nodes = new List<GraphNode>();
-        var edges = new List<GraphEdge>();
-        string? previous = null;
-        var index = 0;
-        foreach (var raw in Split(code))
-        {
-            var line = raw.Trim();
-            if (line.Length == 0 ||
-                line.StartsWith("@start", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("@end", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("title", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var hasLetter = false;
-            foreach (var ch in line)
-            {
-                if (char.IsLetter(ch))
-                {
-                    hasLetter = true;
-                    break;
-                }
-            }
-
-            if (!hasLetter)
-            {
-                continue;
-            }
-
-            var id = "y" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            index++;
-            nodes.Add(new GraphNode(id, line));
-            if (previous is not null)
-            {
-                edges.Add(new GraphEdge(previous, id, null));
-            }
-
-            previous = id;
-        }
-
-        if (nodes.Count == 0)
-        {
-            return false;
-        }
-
-        diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
-        return true;
-    }
-
-    private static bool TryParseProject(string code, out GraphDiagram diagram)
-    {
-        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
-        var nodes = new List<GraphNode>();
-        var edges = new List<GraphEdge>();
-        string? previous = null;
-        var index = 0;
-        foreach (var raw in Split(code))
-        {
-            var line = raw.Trim().TrimStart('[', ']').Trim();
-            if (line.Length == 0 ||
-                line.StartsWith("@start", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("@end", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("title", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var hasLetter = false;
-            foreach (var ch in line)
-            {
-                if (char.IsLetter(ch))
-                {
-                    hasLetter = true;
-                    break;
-                }
-            }
-
-            if (!hasLetter)
-            {
-                continue;
-            }
-
-            var id = "o" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            index++;
-            nodes.Add(new GraphNode(id, line));
-            if (previous is not null)
-            {
-                edges.Add(new GraphEdge(previous, id, null));
-            }
-
-            previous = id;
-        }
-
-        if (nodes.Count == 0)
-        {
-            return false;
-        }
-
-        diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
+        diagram = new GraphDiagram(true, Nodes(nodes), edges, GraphKind.Flow);
         return true;
     }
 
