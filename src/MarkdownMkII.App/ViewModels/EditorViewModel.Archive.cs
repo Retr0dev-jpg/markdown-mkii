@@ -591,10 +591,10 @@ public partial class EditorViewModel
         if (matches.FirstOrDefault()?.Id is { } id)
             await OpenNoteAsync(id);
         else
-            await CreateAndOpenAsync(title, MarkdownTemplates.Render(template, title));
+            await CreateAndOpenAsync(title, MarkdownTemplates.Render(template, title, TemplateText.FromResources(Strings.T)));
     }
 
     [RelayCommand]
     public Task NewFromTemplateAsync()
-        => CreateAndOpenAsync(Strings.T("Untitled"), MarkdownTemplates.Render(SettingsService.Instance.Library.DefaultTemplate, Strings.T("Untitled")));
+        => CreateAndOpenAsync(Strings.T("Untitled"), MarkdownTemplates.Render(SettingsService.Instance.Library.DefaultTemplate, Strings.T("Untitled"), TemplateText.FromResources(Strings.T)));
 }
