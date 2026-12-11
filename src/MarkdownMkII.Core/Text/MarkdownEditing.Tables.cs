@@ -12,7 +12,7 @@ public static partial class MarkdownEditing
 
         var map = new LineMap(text);
         var line = map.LineOfOffset(Math.Clamp(start, 0, text.Length));
-        if (!IsTableRow(map.LineText(line)) || MarkdownFence.CodeLines(map)[line])
+        if (TableLineRange(map, line) is null)
         {
             return null;
         }
@@ -141,7 +141,7 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         var map = new LineMap(text);
         var line = map.LineOfOffset(Math.Clamp(start, 0, text.Length));
-        if (!IsTableRow(map.LineText(line)) || AnyCodeLine(map, line, line))
+        if (TableLineRange(map, line) is null)
         {
             return null;
         }
@@ -183,7 +183,7 @@ public static partial class MarkdownEditing
         var map = new LineMap(text);
         var line = map.LineOfOffset(Math.Clamp(start, 0, text.Length));
         var raw = map.LineText(line);
-        if (!IsTableRow(raw) || IsSeparatorRow(raw) || AnyCodeLine(map, line, line))
+        if (TableLineRange(map, line) is null || IsSeparatorRow(raw))
         {
             return null;
         }
@@ -935,7 +935,8 @@ public static partial class MarkdownEditing
             last++;
         }
 
-        return (first, last);
+        // Without a delimiter row under the header, Markdig renders the lines as text.
+        return last > first && IsSeparatorRow(map.LineText(first + 1)) ? (first, last) : null;
     }
 
     private static List<string> SplitTableRow(string line)
