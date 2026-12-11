@@ -10,6 +10,7 @@ namespace MarkdownMkII;
 public partial class App : Application
 {
     private MainWindow? window;
+    private Microsoft.UI.Dispatching.DispatcherQueue? dispatcher;
 
     public static Window? MainWindow { get; private set; }
 
@@ -57,6 +58,8 @@ public partial class App : Application
             return;
         }
 
+        // Activated is raised on a background thread, possibly while the window below is still being built.
+        dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         main.Activated += OnRedirectedActivation;
         window = new MainWindow();
         MainWindow = window;
@@ -67,7 +70,7 @@ public partial class App : Application
     }
 
     private void OnRedirectedActivation(object? sender, AppActivationArguments e)
-        => window?.DispatcherQueue.TryEnqueue(() => _ = HandleActivationAsync(e));
+        => dispatcher?.TryEnqueue(() => _ = HandleActivationAsync(e));
 
     private static async Task HandleActivationAsync(AppActivationArguments activated)
     {
