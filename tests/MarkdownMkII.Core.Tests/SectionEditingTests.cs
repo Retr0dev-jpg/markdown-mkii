@@ -27,4 +27,25 @@ public class SectionEditingTests
         Assert.Equal(text, MarkdownEditing.MoveHeadingSection(text, caret, 1)!.Value.Text);
         Assert.Null(MarkdownEditing.MoveHeadingSection("no headings\nhere", 0, 1));
     }
+
+    [Fact]
+    public void UnwrapDetails_Only_Unwraps_The_Innermost_Block_Around_The_Caret()
+    {
+        const string text = "<details>\n<summary>X</summary>\n\nbody\n</details>\n\nOther para";
+        Assert.Null(MarkdownEditing.UnwrapDetails(text, text.IndexOf("Other", StringComparison.Ordinal)));
+        Assert.Null(MarkdownEditing.UnwrapDetails("Intro\n\n" + text, 0));
+        Assert.Equal("body\n\nOther para", MarkdownEditing.UnwrapDetails(text, text.IndexOf("body", StringComparison.Ordinal))!.Value.Text);
+
+        const string nested = "<details>\n<summary>Outer</summary>\n\n<details>\n<summary>Inner</summary>\n\nin\n</details>\n\nafter\n</details>\n";
+        Assert.Equal(
+            "<details>\n<summary>Inner</summary>\n\nin\n</details>\n\nafter\n",
+            MarkdownEditing.UnwrapDetails(nested, nested.IndexOf("after", StringComparison.Ordinal))!.Value.Text);
+        Assert.Equal(
+            "<details>\n<summary>Outer</summary>\n\nin\n\nafter\n</details>\n",
+            MarkdownEditing.UnwrapDetails(nested, nested.IndexOf("in\n", StringComparison.Ordinal))!.Value.Text);
+
+        Assert.Equal("x\n", MarkdownEditing.UnwrapDetails("<details open>\n<summary>S</summary>\n\nx\n</details>\n", 20)!.Value.Text);
+        Assert.Null(MarkdownEditing.UnwrapDetails("```\n<details>\nx\n</details>\n```\n", 15));
+        Assert.Null(MarkdownEditing.UnwrapDetails("Use `<details>` and `</details>` here", 8));
+    }
 }

@@ -1136,13 +1136,8 @@ public static partial class MarkdownEditing
                     break;
                 case '`':
                     var run = BacktickRun(line, i);
-                    var close = i + run;
-                    while (close < line.Length && (line[close] != '`' || BacktickRun(line, close) != run))
-                    {
-                        close += line[close] == '`' ? BacktickRun(line, close) : 1;
-                    }
-
-                    i = (close < line.Length ? close + run : i + run) - 1;
+                    var close = ClosingBackticks(line, i + run, run);
+                    i = (close < 0 ? i + run : close + run) - 1;
                     break;
                 case '|':
                     delimiters.Add(i);
@@ -1162,6 +1157,65 @@ public static partial class MarkdownEditing
         }
 
         return end - start;
+    }
+
+    /// <summary>Start of the next run of exactly <paramref name="run"/> backticks from <paramref name="from"/>, which closes a code span; -1 if none.</summary>
+    private static int ClosingBackticks(string line, int from, int run)
+    {
+        var i = from;
+        while (i < line.Length)
+        {
+            if (line[i] != '`')
+            {
+                i++;
+                continue;
+            }
+
+            var length = BacktickRun(line, i);
+            if (length == run)
+            {
+                return i;
+            }
+
+            i += length;
+        }
+
+        return -1;
+    }
+
+    /// <summary>Whether <paramref name="index"/> falls inside an inline code span of the line.</summary>
+    private static bool InCodeSpan(string line, int index)
+    {
+        for (var i = 0; i < line.Length && i <= index; i++)
+        {
+            if (line[i] == '\\')
+            {
+                i++;
+                continue;
+            }
+
+            if (line[i] != '`')
+            {
+                continue;
+            }
+
+            var run = BacktickRun(line, i);
+            var close = ClosingBackticks(line, i + run, run);
+            if (close < 0)
+            {
+                i += run - 1;
+                continue;
+            }
+
+            if (index < close + run)
+            {
+                return true;
+            }
+
+            i = close + run - 1;
+        }
+
+        return false;
     }
 
     private static List<(int Start, int Length)> TableCellRanges(string line)

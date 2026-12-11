@@ -1,4 +1,6 @@
-﻿namespace MarkdownMkII.Core.Text;
+﻿using System.Text.RegularExpressions;
+
+namespace MarkdownMkII.Core.Text;
 
 public static partial class MarkdownEditing
 {
@@ -180,47 +182,71 @@ public static partial class MarkdownEditing
         }
 
         start = Math.Clamp(start, 0, text.Length);
-        var searchFrom = text.Length == 0 ? 0 : Math.Min(start, text.Length - 1);
-        var open = text.LastIndexOf("<details>", searchFrom, StringComparison.OrdinalIgnoreCase);
-        if (open < 0)
+        var map = new LineMap(text);
+        var code = MarkdownFence.CodeLines(map);
+        var opened = new Stack<(int Start, int InnerStart)>();
+        (int Open, int InnerStart, int Close, int End)? block = null;
+        foreach (Match tag in DetailsTag().Matches(text))
         {
-            open = text.IndexOf("<details>", StringComparison.OrdinalIgnoreCase);
+            var line = map.LineOfOffset(tag.Index);
+            if (code[line] || InCodeSpan(map.LineText(line), tag.Index - map.OffsetOfLine(line)))
+            {
+                continue;
+            }
+
+            if (tag.Value[1] != '/')
+            {
+                opened.Push((tag.Index, tag.Index + tag.Length));
+                continue;
+            }
+
+            if (opened.Count == 0)
+            {
+                continue;
+            }
+
+            // Pairs close inner first, so the innermost block around the caret has the latest opening tag.
+            var (open, innerStart) = opened.Pop();
+            var close = tag.Index + tag.Length;
+            if (start >= open && start <= close && (block is null || open > block.Value.Open))
+            {
+                block = (open, innerStart, tag.Index, close);
+            }
         }
 
-        if (open < 0)
+        if (block is not { } found)
         {
             return null;
         }
 
-        var close = text.IndexOf("</details>", open, StringComparison.OrdinalIgnoreCase);
-        if (close < 0)
+        var inner = text[found.InnerStart..found.Close];
+        var content = inner.Length - inner.TrimStart().Length;
+        if (inner.AsSpan(content).StartsWith("<summary", StringComparison.OrdinalIgnoreCase))
         {
-            return null;
-        }
-
-        var innerStart = open + "<details>".Length;
-        var inner = text[innerStart..close];
-        var summaryOpen = inner.IndexOf("<summary>", StringComparison.OrdinalIgnoreCase);
-        var summaryClose = inner.IndexOf("</summary>", StringComparison.OrdinalIgnoreCase);
-        if (summaryOpen >= 0 && summaryClose > summaryOpen)
-        {
-            inner = inner[(summaryClose + "</summary>".Length)..];
+            var summaryClose = inner.IndexOf("</summary>", content, StringComparison.OrdinalIgnoreCase);
+            if (summaryClose >= 0)
+            {
+                inner = inner[(summaryClose + "</summary>".Length)..];
+            }
         }
 
         inner = inner.Trim('\r', '\n');
         if (inner.Length > 0)
         {
-            inner += "\n";
+            inner += PreferredNewline(text);
         }
 
-        var end = close + "</details>".Length;
+        var end = found.End;
         if (end < text.Length && text[end] is '\n' or '\r')
         {
             end += text[end] == '\r' && end + 1 < text.Length && text[end + 1] == '\n' ? 2 : 1;
         }
 
-        return Replace(text, open, end - open, inner, open, inner.Length);
+        return Replace(text, found.Open, end - found.Open, inner, found.Open, inner.Length);
     }
+
+    [GeneratedRegex(@"<details(?=[\s>/])[^>]*>|</details\s*>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DetailsTag();
 
     public static EditResult NormalizeListMarkers(string text)
     {
