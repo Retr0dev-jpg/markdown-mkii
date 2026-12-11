@@ -2,7 +2,15 @@
 
 namespace MarkdownMkII.Core.Text;
 
-public readonly record struct EditResult(string Text, int SelectionStart, int SelectionLength);
+/// <summary>
+/// The text after an edit and the selection to show. A command that computes no selection reports (0, 0), and the
+/// editor carries the previous selection through the edit (<see cref="MarkdownEditing.CarrySelection"/>).
+/// </summary>
+public readonly record struct EditResult(string Text, int SelectionStart, int SelectionLength)
+{
+    /// <summary>Set when a command put the caret at the very start itself, so that (0, 0) is kept.</summary>
+    public bool CaretAtStart { get; init; }
+}
 
 /// <summary>UI-independent Markdown text transforms: wrapping, headings, lists, tables, fences.</summary>
 public static partial class MarkdownEditing
@@ -42,6 +50,20 @@ public static partial class MarkdownEditing
         var wrapped = prefix + selected + suffix;
         return Replace(text, start, length, wrapped, start + prefix.Length, selected.Length);
     }
+
+    /// <summary>
+    /// The result of a command run on the selection (<paramref name="start"/>, <paramref name="length"/>) of
+    /// <paramref name="before"/>. A command that computes no selection reports (0, 0), and the previous selection is
+    /// then carried through the edit instead of jumping to the start.
+    /// </summary>
+    public static EditResult CarrySelection(string before, EditResult result, int start, int length)
+        => result is { SelectionStart: 0, SelectionLength: 0, CaretAtStart: false } && (start != 0 || length != 0)
+            ? MapSelection(before, result.Text, start, length)
+            : result;
+
+    /// <summary>A selection the command computed, kept by <see cref="CarrySelection"/> even at (0, 0).</summary>
+    private static EditResult Selected(string text, int start, int length)
+        => new(text, start, length) { CaretAtStart = start == 0 && length == 0 };
 
     /// <summary>
     /// Carries a selection from <paramref name="before"/> into <paramref name="after"/>: it keeps its place
@@ -623,7 +645,7 @@ public static partial class MarkdownEditing
         var spanEnd = last + 1 < map.LineCount ? map.OffsetOfLine(last + 1) : text.Length;
         var rebuilt = text[..spanStart] + text[spanEnd..];
         var caret = Math.Min(spanStart, rebuilt.Length);
-        return new EditResult(rebuilt, caret, 0);
+        return Selected(rebuilt, caret, 0);
     }
 
     public static (int Start, int Length) LineSelection(string text, int start, int length)
@@ -1086,7 +1108,7 @@ public static partial class MarkdownEditing
 
         (start, length) = Clamp(text, start, length);
         var newStart = Moved(start);
-        return new EditResult(rebuilt, newStart, length == 0 ? 0 : Moved(start + length) - newStart);
+        return Selected(rebuilt, newStart, length == 0 ? 0 : Moved(start + length) - newStart);
     }
 
     /// <summary>

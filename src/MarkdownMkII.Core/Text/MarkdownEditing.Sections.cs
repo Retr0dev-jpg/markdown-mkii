@@ -100,7 +100,7 @@ public static partial class MarkdownEditing
         var middle = text[aEnd..bStart];
         var rebuilt = text[..aStart] + blockB + middle + blockA + text[bEnd..];
         var caret = direction < 0 ? aStart : aStart + blockB.Length + middle.Length;
-        return new EditResult(rebuilt, Math.Clamp(caret, 0, rebuilt.Length), 0);
+        return Selected(rebuilt, Math.Clamp(caret, 0, rebuilt.Length), 0);
     }
 
     public static EditResult? SelectHeadingSection(string text, int start)

@@ -100,10 +100,7 @@ public partial class EditorViewModel : ObservableObject
         var start = Math.Clamp(selection.Item1, 0, tab.Text.Length);
         var length = Math.Clamp(selection.Item2, 0, tab.Text.Length - start);
         tab.UpdateSelection(start, length);
-        var result = transform(tab.Text, start, length);
-        // Whole-document transforms report (0, 0) when they do not compute a selection.
-        if (result.SelectionStart == 0 && result.SelectionLength == 0 && (start != 0 || length != 0))
-            result = MarkdownEditing.MapSelection(tab.Text, result.Text, start, length);
+        var result = MarkdownEditing.CarrySelection(tab.Text, transform(tab.Text, start, length), start, length);
         ApplyResult(tab, result, focus);
     }
 

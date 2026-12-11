@@ -234,7 +234,7 @@ public static partial class MarkdownEditing
         var rebuilt = text[..span.Start] + (span.Start + span.Length < text.Length
             ? text[(span.Start + span.Length)..]
             : string.Empty);
-        return new EditResult(rebuilt, Math.Min(span.Start, rebuilt.Length), 0);
+        return Selected(rebuilt, Math.Min(span.Start, rebuilt.Length), 0);
     }
 
     public static EditResult? DeleteTableRow(string text, int start, int length)
