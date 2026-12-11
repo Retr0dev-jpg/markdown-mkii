@@ -43,4 +43,13 @@ public class MarkdownKanbanTests
         Assert.Contains(declared.Single(column => column.Name == "Inbox").Cards, card => card.Title == "Draft");
         Assert.Contains(declared.Single(column => column.Name == "Done").Cards, card => card.Title == "Shipped");
     }
+
+    [Fact]
+    public void Moving_To_A_Heading_On_The_Last_Line_Keeps_The_Heading()
+    {
+        const string text = "---\nkanban: [Todo, Done]\n---\n## Todo\n- [ ] a\n## Done";
+        var moved = MarkdownKanban.Move(text, 4, 1);
+        Assert.Equal("---\nkanban: [Todo, Done]\n---\n## Todo\n## Done\n- [ ] a\n", moved.Text);
+        Assert.Equal("- [ ] a", moved.Text.Substring(moved.SelectionStart, moved.SelectionLength));
+    }
 }

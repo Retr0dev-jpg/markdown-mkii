@@ -159,8 +159,10 @@ public static class MarkdownKanban
 
         var remainingMap = new LineMap(remaining);
         var insert = remainingMap.OffsetOfLine(Math.Clamp(insertLine, 0, remainingMap.LineCount));
-        var next = remaining[..insert] + extracted + remaining[insert..];
-        return new EditResult(next, insert, extracted.TrimEnd('\n').Length);
+        // A heading on the last line has no line break of its own to insert after.
+        var glue = insert == remaining.Length && remaining.Length > 0 && remaining[^1] is not ('\n' or '\r') ? "\n" : string.Empty;
+        var next = remaining[..insert] + glue + extracted + remaining[insert..];
+        return new EditResult(next, insert + glue.Length, extracted.TrimEnd('\n').Length);
     }
 
     private static string ColumnFor(
