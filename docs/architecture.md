@@ -54,7 +54,7 @@ Local resources are copied only when selected; import downloads no remote resour
 
 `EditorPalette` is the command registry: id, label, category, scope, availability, and default shortcut. Menus, tooltips, command search, and `ShortcutService` use the same registry. The **Recent** group of command search lists commands run from the search or a menu; shortcuts are not recorded, so they never rewrite the preferences. Custom assignments are saved in preferences; conflicts are not overwritten. The dispatcher protects AltGr, typing, modal windows, and shortcut capture; symbols are resolved from the keyboard layout, so default shortcuts avoid symbols that need AltGr on Italian, German, or French keyboards (`CommandRegistryTests`). A recorded key is saved under the name that the current layout maps back to it (`ShortcutGestures`; on an Italian keyboard, where Shift+7 types `/`, Ctrl+Shift+7 is saved as `Ctrl+Shift+7` and conflicts with `Ctrl+/`); a key with no such name cannot be assigned, and a shortcut that the layout can type only with AltGr conflicts with nothing.
 
-The editor bar contains four menus, bold and italic (hidden in narrow windows), **Commands** (search of every command, Ctrl+Shift+P), and closing the editor. Menus are built in `EditorPage.Menus.cs` from `EditorPalette`:
+The editor bar contains four menus (their labels hide in very narrow windows, leaving the arrow and the tooltip), bold and italic (hidden in narrow windows), **Commands** (search of every command, Ctrl+Shift+P), and closing the editor. Menus are built in `EditorPage.Menus.cs` from `EditorPalette`:
 
 | Menu | Contents |
 | --- | --- |
