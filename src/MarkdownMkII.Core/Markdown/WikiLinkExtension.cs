@@ -88,7 +88,7 @@ public sealed class WikiLinkInlineParser : InlineParser
         while (!slice.IsEmpty)
         {
             var current = slice.CurrentChar;
-            if (current is '\n' or '\0')
+            if (current is '\n' or '\r' or '\0')
             {
                 slice = saved;
                 return false;

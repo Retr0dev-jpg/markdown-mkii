@@ -90,6 +90,32 @@ public class WikiLinkParserTests
         Assert.Equal("Project Plan.md", wiki.Url);
     }
 
+    // Find and the preview must agree on every candidate, including where each link starts and ends.
+    [Theory]
+    [InlineData("See [[Note]] here", "4:8:Note::Note:False")]
+    [InlineData("![[Pic.png|Logo]]", "0:17:Pic.png::Logo:True")]
+    [InlineData("[[#Local]]", "0:10::Local:Local:False")]
+    [InlineData("a [[Budget|]] b", "2:11:Budget::Budget:False")]
+    [InlineData("[[Budget#]]", "0:11:Budget::Budget:False")]
+    [InlineData("the matrix [[1, 2], [3, 4]] is singular", "")]
+    [InlineData("| [[Plan\\|P]] | x |\n|---|---|\n", "2:11:Plan::P:False")]
+    [InlineData("[[One\nTwo]]", "")]
+    [InlineData("`[[Code]]` \\[[Escaped]]", "")]
+    [InlineData("- item [[A#H|x]]\n> quote ![[B]]\r\nnext", "7:9:A:H:x:False;25:6:B::B:True")]
+    [InlineData("[[A]][[B]]", "0:5:A::A:False;5:5:B::B:False")]
+    public void FindAgreesWithTheInlineParser(string markdown, string expected)
+    {
+        static string Format(int start, int length, string target, string? heading, string label, bool embed)
+            => $"{start}:{length}:{target}:{heading}:{label}:{embed}";
+
+        var parsed = Markdig.Markdown.Parse(markdown, PipelineFactory.Preview).Descendants<WikiLinkInline>()
+            .Select(link => Format(link.Span.Start, link.Span.Length, link.Target, link.Heading, link.Text, link.IsEmbed));
+        var found = WikiLinks.Find(markdown)
+            .Select(hit => Format(hit.Start, hit.Length, hit.Target, hit.Heading, hit.Label, hit.IsEmbed));
+        Assert.Equal(expected, string.Join(';', parsed));
+        Assert.Equal(expected, string.Join(';', found));
+    }
+
     [Fact]
     public void ExportedEmbedsHaveNoTitleAndOnlyImagesBecomeImages()
     {
