@@ -29,6 +29,20 @@ public class MarkdownFenceTests
     }
 
     [Fact]
+    public void A_Quoted_Fence_Ends_With_Its_Quote()
+    {
+        const string text = "> ```\n> pasted snippet\n\n## Todo\n- [ ] write tests\n";
+        Assert.Equal(["write tests"], MarkdownKanban.Extract(text).SelectMany(column => column.Cards).Select(card => card.Title));
+        var caret = text.IndexOf("tests", StringComparison.Ordinal) + "tests".Length;
+        Assert.Equal(text.Insert(caret, "\n- [ ] "), MarkdownEditing.ContinueBlockOnEnter(text, caret)?.Text);
+        Assert.Empty(FenceFold.Ranges(text));
+        Assert.Empty(FenceFold.Ranges("> ```\n> a\n\n> b\n> ```\n"));
+        Assert.Empty(FenceFold.Ranges("> ```\n> a\nlazy\n```"));
+        Assert.Equal([new FenceRange(2, 4)], FenceFold.Ranges("> ```\n> x\n```\ny\n```\n"));
+        Assert.Equal([new FenceRange(3, 4)], FenceFold.Ranges(">> ```\n>> x\n> y\n> ```\n> ```"));
+    }
+
+    [Fact]
     public void Indented_Code_And_Quote_Lines_Inside_Code_Stay_What_They_Are()
     {
         Assert.Empty(FenceFold.Ranges("    ```\ntext\n    ```"));

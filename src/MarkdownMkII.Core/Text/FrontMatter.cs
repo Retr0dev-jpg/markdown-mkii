@@ -232,7 +232,10 @@ public static partial class FrontMatter
         }
 
         value = StripComment(value);
-        var lines = rest.Where(line => !line.TrimStart().StartsWith('#')).Select(line => StripComment(line.Trim())).ToList();
+        // A block list item's value starts after its "- ", where a quote opens a scalar.
+        var lines = rest.Where(line => !line.TrimStart().StartsWith('#')).Select(line => line.Trim())
+            .Select(line => line.StartsWith("- ", StringComparison.Ordinal) ? "- " + StripComment(line[2..].TrimStart()) : StripComment(line))
+            .ToList();
         var items = lines.Where(line => line.StartsWith("- ", StringComparison.Ordinal)).ToList();
         if (value.Length == 0 && items.Count > 0)
         {
@@ -355,7 +358,10 @@ public static partial class FrontMatter
     private static string Quote(string value)
         => "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", "\\n") + "\"";
 
-    /// <summary>A single flow list whose items hold no brackets or braces outside quotes.</summary>
+    /// <summary>
+    /// A single flow list whose items hold no brackets or braces outside quotes. As in YAML, a quote opens only at the
+    /// start of an item, so an apostrophe inside a plain item is text.
+    /// </summary>
     private static bool IsFlowList(string value)
     {
         if (value.Length < 2 || value[0] != '[' || value[^1] != ']')
@@ -363,24 +369,31 @@ public static partial class FrontMatter
             return false;
         }
 
-        var quote = '\0';
-        foreach (var c in value.AsSpan(1, value.Length - 2))
+        var itemStart = true;
+        for (var i = 1; i < value.Length - 1; i++)
         {
-            if (quote != '\0')
+            var c = value[i];
+            if (c is '"' or '\'' && itemStart)
             {
-                quote = c == quote ? '\0' : quote;
-            }
-            else if (c is '"' or '\'')
-            {
-                quote = c;
+                i = ClosingQuote(value, i);
+                if (i < 0)
+                {
+                    return false;
+                }
+
+                itemStart = false;
             }
             else if (c is '[' or ']' or '{' or '}')
             {
                 return false;
             }
+            else if (c is not (' ' or '\t'))
+            {
+                itemStart = c == ',';
+            }
         }
 
-        return quote == '\0';
+        return true;
     }
 
     // YAML reads these as numbers, for example 12345678, 1234e567 or 0.5.
@@ -394,7 +407,7 @@ public static partial class FrontMatter
 
     private static string FormatList(IEnumerable<string> items) => "[" + string.Join(", ", items.Select(FormatListItem)) + "]";
 
-    /// <summary>Splits a flow list on commas, semicolons or pipes outside quotes.</summary>
+    /// <summary>Splits a flow list on commas, semicolons or pipes outside quotes; a quote opens only at the start of an item.</summary>
     private static IEnumerable<string> SplitList(string raw)
     {
         raw = raw.Trim();
@@ -404,29 +417,28 @@ public static partial class FrontMatter
         }
 
         var builder = new StringBuilder();
-        char quote = '\0';
+        var itemStart = true;
         for (var i = 0; i < raw.Length; i++)
         {
             var c = raw[i];
-            if (quote != '\0')
+            if (c is '"' or '\'' && itemStart)
             {
-                if (c == '\\' && quote == '"' && i + 1 < raw.Length) { builder.Append(c).Append(raw[++i]); continue; }
-                if (c == quote) quote = '\0';
-                builder.Append(c);
-            }
-            else if (c is '"' or '\'')
-            {
-                quote = c;
-                builder.Append(c);
+                // An unclosed quote takes in the rest of the list.
+                var end = ClosingQuote(raw, i) is >= 0 and var closing ? closing : raw.Length - 1;
+                builder.Append(raw, i, end - i + 1);
+                i = end;
+                itemStart = false;
             }
             else if (c is ',' or ';' or '|')
             {
                 yield return builder.ToString();
                 builder.Clear();
+                itemStart = true;
             }
             else
             {
                 builder.Append(c);
+                itemStart &= c is ' ' or '\t';
             }
         }
 

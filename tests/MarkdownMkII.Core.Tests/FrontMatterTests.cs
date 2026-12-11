@@ -105,6 +105,15 @@ public class FrontMatterTests
     }
 
     [Fact]
+    public void Quoted_Block_List_Items_Keep_A_Hash()
+    {
+        const string text = "---\naliases:\n  - \"Issue #42\"\n  - 'Chapter #3' # comment\n  - x # first\n---\n";
+        FrontMatter.TrySplit(text, out var fields, out _);
+        Assert.Equal(["Issue #42", "Chapter #3", "x"], FrontMatter.Aliases(fields));
+        Assert.Contains("aliases: [\"Issue #42\", \"Chapter #3\", x, New]", FrontMatter.EnsureAlias(text, "New"));
+    }
+
+    [Fact]
     public void Flow_Lists_And_Quoted_Values_May_Span_Lines()
     {
         Assert.True(FrontMatter.TryParse("tags: [a,\n  b]\ntitle: \"Hello\n  # world\"\nnext: x\n", out var fields));
@@ -148,6 +157,20 @@ public class FrontMatterTests
         Assert.Equal("---\ntags: [a, b]\n---\n", FrontMatter.Upsert(string.Empty, "tags", "[a, b]"));
         Assert.Equal("---\ndraft: true\n---\n", FrontMatter.Upsert(string.Empty, "draft", "true"));
         Assert.Equal("---\naliases: [\"a[1]\"]\n---\n", FrontMatter.EnsureAlias(string.Empty, "a[1]"));
+    }
+
+    [Fact]
+    public void Apostrophes_And_Escaped_Quotes_In_Items_Keep_A_Flow_List()
+    {
+        var tags = FrontMatter.Upsert(string.Empty, "tags", "[don't-forget, todo]");
+        Assert.Equal("---\ntags: [don't-forget, todo]\n---\n", tags);
+        FrontMatter.TrySplit(tags, out var fields, out _);
+        Assert.Equal(["don't-forget", "todo"], FrontMatter.List(fields, "tags"));
+        Assert.Equal(["don't-forget", "todo"], MarkdownTags.Extract(string.Empty, fields));
+
+        Assert.Equal("---\naliases: [\"5\\\" screen\"]\n---\n", FrontMatter.Upsert(string.Empty, "aliases", "[\"5\\\" screen\"]"));
+        FrontMatter.TrySplit("---\naliases: ['It''s', \"5\\\" x\", a'b]\n---\n", out var quoted, out _);
+        Assert.Equal(["It's", "5\" x", "a'b"], FrontMatter.Aliases(quoted));
     }
 
     [Fact]

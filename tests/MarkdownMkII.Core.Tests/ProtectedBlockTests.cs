@@ -38,4 +38,14 @@ public class ProtectedBlockTests
         const string yaml = "---\n# generated\n---\n# H\n";
         Assert.Equal("---\n# generated\n---\n## H\n", MarkdownEditing.ShiftHeadingLevel(yaml, 0, yaml.Length, 1).Text);
     }
+
+    [Theory]
+    [InlineData("Note:\n```bash\nnpm install\n```\nDone.")]
+    [InlineData("Note:\n```\n> code that starts with a quote marker\n```\n<div>\nhtml\n</div>")]
+    [InlineData("- step\n\n      indented code\n> quoted")]
+    public void UnnestingAQuoteAlsoUnquotesTheCodeInsideIt(string text)
+    {
+        var nested = MarkdownEditing.NestQuote(text, 0, text.Length).Text;
+        Assert.Equal(text, MarkdownEditing.UnnestQuote(nested, 0, nested.Length).Text);
+    }
 }

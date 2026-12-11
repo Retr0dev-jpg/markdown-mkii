@@ -140,6 +140,13 @@ public static partial class MarkdownEditing
             return null;
         }
 
+        // Quote markers repeat on every body line, but a list marker on the opening line would go with it.
+        var opener = map.LineText(fence.StartLine).TrimStart(' ', '\t', '>');
+        if (opener.Length == 0 || opener[0] is not ('`' or '~'))
+        {
+            return null;
+        }
+
         var body = Lines(map).Skip(fence.StartLine + 1).Take(fence.EndLine - fence.StartLine - 1).ToList();
         if (body.Count == 0)
         {

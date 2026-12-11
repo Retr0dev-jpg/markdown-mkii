@@ -14,12 +14,19 @@ public static class FenceFold
         var open = -1;
         for (var line = 0; line < map.LineCount; line++)
         {
-            if (!state.Advance(map.LineText(line)))
+            var fenceLine = state.Advance(map.LineText(line));
+            if (!state.IsOpen && !fenceLine)
+            {
+                // A quoted fence that ends with its quote has no closing line to fold to.
+                open = -1;
+            }
+
+            if (!fenceLine)
             {
                 continue;
             }
 
-            if (open < 0)
+            if (open < 0 || state.IsOpen)
             {
                 open = line;
                 continue;

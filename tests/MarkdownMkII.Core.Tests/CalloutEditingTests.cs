@@ -58,5 +58,21 @@ public class CalloutEditingTests
         Assert.Equal("> ```\n> :::warning\n> :::\n> ```\n> body\n", MarkdownEditing.CalloutToQuote(sample, body, 0)!.Value.Text);
     }
 
+    [Theory]
+    [InlineData("Note text")]
+    [InlineData("code")]
+    [InlineData("```js")]
+    public void Quote_To_Callout_Takes_In_Code_Inside_The_Quote(string caretAt)
+    {
+        const string text = "> Note text\n> ```js\n> code\n> ```\n";
+        Assert.Equal(":::info\nNote text\n```js\ncode\n```\n:::\n", MarkdownEditing.QuoteToCallout(text, text.IndexOf(caretAt, StringComparison.Ordinal), 0)!.Value.Text);
+        Assert.Equal(":::info\nNote text\n```js\ncode\n```\n:::\n", MarkdownEditing.QuoteToCallout(text, 0, text.Length)!.Value.Text);
+        Assert.Null(MarkdownEditing.QuoteToCallout(text, 0, text.IndexOf("code", StringComparison.Ordinal)));
+
+        const string sample = ":::info\n```\n:::warning\n:::\n```\nbody\n:::\n";
+        var quoted = MarkdownEditing.CalloutToQuote(sample, sample.IndexOf("body", StringComparison.Ordinal), 0)!.Value.Text;
+        Assert.Equal(sample, MarkdownEditing.QuoteToCallout(quoted, quoted.IndexOf("body", StringComparison.Ordinal), 0)!.Value.Text);
+    }
+
     private static string Cycle(string text) => MarkdownEditing.CycleCalloutKind(text, 0, 0)!.Value.Text;
 }

@@ -14,23 +14,35 @@ internal sealed class MarkdownFence
 
     public bool IsOpen => length > 0;
 
-    public static bool[] CodeLines(LineMap map)
+    public static bool[] CodeLines(LineMap map) => Array.ConvertAll(QuoteDepths(map), depth => depth >= 0);
+
+    /// <summary>For each line, the number of block quotes around the fence it belongs to, or -1 outside fenced code.</summary>
+    public static int[] QuoteDepths(LineMap map)
     {
-        var lines = new bool[map.LineCount];
+        var depths = new int[map.LineCount];
         var state = new MarkdownFence();
-        for (var i = 0; i < lines.Length; i++)
+        for (var i = 0; i < depths.Length; i++)
         {
-            var inside = state.IsOpen;
-            lines[i] = state.Advance(map.LineText(i)) || inside;
+            depths[i] = state.Advance(map.LineText(i)) || state.IsOpen ? state.quotes : -1;
         }
 
-        return lines;
+        return depths;
     }
 
-    /// <returns>True when this line opens or closes the active fence.</returns>
+    /// <returns>
+    /// True when this line opens or closes the active fence. A fence in a block quote also ends, without a closing
+    /// line, where the quote ends; that line then reports only whether it opens a new fence.
+    /// </returns>
     public bool Advance(string line)
     {
         var depth = SkipQuotes(line, IsOpen ? quotes : int.MaxValue, out var start);
+        if (IsOpen && depth < quotes)
+        {
+            // Fenced code has no lazy continuation: a line without the quote's markers ends the quote and the code.
+            length = 0;
+            depth = SkipQuotes(line, int.MaxValue, out start);
+        }
+
         var indent = Indentation(line, ref start);
         if (IsOpen)
         {

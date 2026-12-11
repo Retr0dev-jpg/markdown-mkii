@@ -29,6 +29,19 @@ public class SectionEditingTests
     }
 
     [Fact]
+    public void MoveHeadingSection_Swaps_Only_Headings_With_The_Same_Nesting()
+    {
+        const string text = "## One\nintro\n> ## Quoted\n> body\n\noutro\n## Two\ntwo body\n";
+        const string swapped = "## Two\ntwo body\n## One\nintro\n> ## Quoted\n> body\n\noutro\n";
+        Assert.Equal(swapped, MarkdownEditing.MoveHeadingSection(text, text.IndexOf("intro", StringComparison.Ordinal), 1)!.Value.Text);
+        Assert.Equal(swapped, MarkdownEditing.MoveHeadingSection(text, text.IndexOf("two body", StringComparison.Ordinal), -1)!.Value.Text);
+
+        const string quoted = "## One\n> ## A\n> a\n> ## B\n> b\n## Two\n";
+        Assert.Equal("## One\n> ## B\n> b\n> ## A\n> a\n## Two\n", MarkdownEditing.MoveHeadingSection(quoted, quoted.IndexOf("> a", StringComparison.Ordinal), 1)!.Value.Text);
+        Assert.Equal(quoted, MarkdownEditing.MoveHeadingSection(quoted, quoted.IndexOf("> b", StringComparison.Ordinal), 1)!.Value.Text);
+    }
+
+    [Fact]
     public void UnwrapDetails_Only_Unwraps_The_Innermost_Block_Around_The_Caret()
     {
         const string text = "<details>\n<summary>X</summary>\n\nbody\n</details>\n\nOther para";

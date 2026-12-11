@@ -2,7 +2,15 @@
 
 namespace MarkdownMkII.Core.Text;
 
-public readonly record struct EditResult(string Text, int SelectionStart, int SelectionLength);
+/// <summary>
+/// The text after an edit and the selection to show. A command that computes no selection reports (0, 0), and the
+/// editor carries the previous selection through the edit (<see cref="MarkdownEditing.CarrySelection"/>).
+/// </summary>
+public readonly record struct EditResult(string Text, int SelectionStart, int SelectionLength)
+{
+    /// <summary>Set when a command put the caret at the very start itself, so that (0, 0) is kept.</summary>
+    public bool CaretAtStart { get; init; }
+}
 
 /// <summary>UI-independent Markdown text transforms: wrapping, headings, lists, tables, fences.</summary>
 public static partial class MarkdownEditing
@@ -42,6 +50,20 @@ public static partial class MarkdownEditing
         var wrapped = prefix + selected + suffix;
         return Replace(text, start, length, wrapped, start + prefix.Length, selected.Length);
     }
+
+    /// <summary>
+    /// The result of a command run on the selection (<paramref name="start"/>, <paramref name="length"/>) of
+    /// <paramref name="before"/>. A command that computes no selection reports (0, 0), and the previous selection is
+    /// then carried through the edit instead of jumping to the start.
+    /// </summary>
+    public static EditResult CarrySelection(string before, EditResult result, int start, int length)
+        => result is { SelectionStart: 0, SelectionLength: 0, CaretAtStart: false } && (start != 0 || length != 0)
+            ? MapSelection(before, result.Text, start, length)
+            : result;
+
+    /// <summary>A selection the command computed, kept by <see cref="CarrySelection"/> even at (0, 0).</summary>
+    private static EditResult Selected(string text, int start, int length)
+        => new(text, start, length) { CaretAtStart = start == 0 && length == 0 };
 
     /// <summary>
     /// Carries a selection from <paramref name="before"/> into <paramref name="after"/>: it keeps its place
@@ -274,8 +296,9 @@ public static partial class MarkdownEditing
         }
 
         var prefix = level == 0 ? string.Empty : new string('#', level) + " ";
+        var hasText = NonBlankLines(map, first, last).Count > 0;
         return TransformLines(text, first, last,
-            (index, line) => protectedLines[index] || KeepBlank(line, content) ? line : prefix + StripHeading(line), start, length);
+            (index, line) => protectedLines[index] || KeepBlank(line, hasText) ? line : prefix + StripHeading(line), start, length);
     }
 
     /// <summary>The non-blank selected lines, leaving out code, front matter and HTML when <paramref name="protectedLines"/> is given.</summary>
@@ -283,8 +306,11 @@ public static partial class MarkdownEditing
         => Enumerable.Range(first, last - first + 1).Where(line => protectedLines is null || !protectedLines[line])
             .Select(map.LineText).Where(line => line.Trim().Length > 0).ToList();
 
-    /// <summary>Blank lines inside a selection stay blank; a caret on an empty line still gets the marker.</summary>
-    private static bool KeepBlank(string line, List<string> content) => content.Count > 0 && line.Trim().Length == 0;
+    /// <summary>
+    /// Blank lines inside a selection stay blank; a caret on an empty line, or a selection of blank lines only, still
+    /// gets the marker. Code and other protected lines count as text of the selection here.
+    /// </summary>
+    private static bool KeepBlank(string line, bool selectionHasText) => selectionHasText && line.Trim().Length == 0;
 
     public static EditResult CycleHeading(string text, int start, int length)
     {
@@ -411,12 +437,25 @@ public static partial class MarkdownEditing
         var protectedLines = ProtectedLines(text, map);
         var content = NonBlankLines(map, first, last, protectedLines);
         var allListed = content.Count > 0 && content.All(line => IsListLine(line, ordered));
+        var hasText = NonBlankLines(map, first, last).Count > 0;
         var nesting = new ListNesting();
-        return TransformLines(text, first, last, (index, line) =>
+        return TransformLines(text, first, ProtectedBlockEnd(protectedLines, last), (index, line) =>
         {
-            if (protectedLines[index] || KeepBlank(line, content)) return line;
+            if (protectedLines[index]) return allListed ? line : nesting.Shift(line);
+            if (KeepBlank(line, hasText)) return line;
             return allListed ? StripList(line) : nesting.Mark(line, number => ordered ? $"{number}. " : "- ");
         }, start, length);
+    }
+
+    /// <summary>The last line of the code or other protected block that <paramref name="last"/> falls in.</summary>
+    private static int ProtectedBlockEnd(bool[] protectedLines, int last)
+    {
+        while (last + 1 < protectedLines.Length && protectedLines[last] && protectedLines[last + 1])
+        {
+            last++;
+        }
+
+        return last;
     }
 
     /// <summary>
@@ -426,7 +465,7 @@ public static partial class MarkdownEditing
     /// </summary>
     private sealed class ListNesting
     {
-        private readonly List<(int Indent, string NewIndent, int Next, int Content)> levels = [];
+        private readonly List<(int Indent, string NewIndent, int Next, int Content, int OldContent)> levels = [];
 
         /// <param name="contentWidth">Columns of the marker that belong to the list syntax, when not all of them do.</param>
         public string Mark(string line, Func<int, string> marker, int? contentWidth = null)
@@ -442,7 +481,7 @@ public static partial class MarkdownEditing
             var number = 1;
             if (levels.Count > 0 && levels[^1].Indent == indent)
             {
-                (_, newIndent, number, _) = levels[^1];
+                (_, newIndent, number, _, _) = levels[^1];
                 levels.RemoveAt(levels.Count - 1);
             }
             else
@@ -451,8 +490,39 @@ public static partial class MarkdownEditing
             }
 
             var text = marker(number);
-            levels.Add((indent, newIndent, number + 1, newIndent.Length + (contentWidth ?? text.Length)));
+            // Only a line that already was an item can hold nested blocks, which start at its content column.
+            var oldContent = TryListPrefix(line, out var oldIndent, out var oldMarker, out _, out _)
+                ? IndentWidth(oldIndent) + (oldMarker.Contains('[') ? 2 : oldMarker.Length)
+                : int.MaxValue;
+            levels.Add((indent, newIndent, number + 1, newIndent.Length + (contentWidth ?? text.Length), oldContent));
             return newIndent + text + stripped[indent..];
+        }
+
+        /// <summary>
+        /// Moves a line that gets no marker, such as code nested in an item, as far as the content column of that item
+        /// moved, so the block stays inside it.
+        /// </summary>
+        public string Shift(string line)
+        {
+            if (line.Trim().Length == 0)
+            {
+                return line;
+            }
+
+            var indent = IndentWidth(line);
+            for (var i = levels.Count - 1; i >= 0; i--)
+            {
+                if (indent < levels[i].OldContent)
+                {
+                    continue;
+                }
+
+                var delta = levels[i].Content - levels[i].OldContent;
+                return delta >= 0 ? new string(' ', delta) + line
+                    : line.StartsWith(new string(' ', -delta), StringComparison.Ordinal) ? line[-delta..] : line;
+            }
+
+            return line;
         }
     }
 
@@ -503,8 +573,15 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         var map = new LineMap(text);
         var (firstLine, lastLine) = SelectedLines(map, start, length);
-        return TransformTextLines(text, firstLine, lastLine, static line =>
+        // Code outside quotes keeps a leading '>' as text; inside the quote being unnested it loses the marker too.
+        var protectedLines = ProtectedLines(text, map, quoted: false);
+        return TransformLines(text, firstLine, lastLine, (index, line) =>
         {
+            if (protectedLines[index])
+            {
+                return line;
+            }
+
             var indentEnd = 0;
             while (indentEnd < line.Length && (line[indentEnd] == ' ' || line[indentEnd] == '\t'))
             {
@@ -534,10 +611,16 @@ public static partial class MarkdownEditing
         var protectedLines = ProtectedLines(text, map);
         var content = NonBlankLines(map, firstLine, lastLine, protectedLines);
         var allTasks = content.Count > 0 && content.All(IsTaskLine);
+        var hasText = NonBlankLines(map, firstLine, lastLine).Count > 0;
         var nesting = new ListNesting();
-        return TransformLines(text, firstLine, lastLine, (index, lineText) =>
+        return TransformLines(text, firstLine, ProtectedBlockEnd(protectedLines, lastLine), (index, lineText) =>
         {
-            if (protectedLines[index] || KeepBlank(lineText, content))
+            if (protectedLines[index])
+            {
+                return allTasks ? lineText : nesting.Shift(lineText);
+            }
+
+            if (KeepBlank(lineText, hasText))
             {
                 return lineText;
             }
@@ -623,7 +706,7 @@ public static partial class MarkdownEditing
         var spanEnd = last + 1 < map.LineCount ? map.OffsetOfLine(last + 1) : text.Length;
         var rebuilt = text[..spanStart] + text[spanEnd..];
         var caret = Math.Min(spanStart, rebuilt.Length);
-        return new EditResult(rebuilt, caret, 0);
+        return Selected(rebuilt, caret, 0);
     }
 
     public static (int Start, int Length) LineSelection(string text, int start, int length)
@@ -1086,7 +1169,7 @@ public static partial class MarkdownEditing
 
         (start, length) = Clamp(text, start, length);
         var newStart = Moved(start);
-        return new EditResult(rebuilt, newStart, length == 0 ? 0 : Moved(start + length) - newStart);
+        return Selected(rebuilt, newStart, length == 0 ? 0 : Moved(start + length) - newStart);
     }
 
     /// <summary>
@@ -1151,9 +1234,22 @@ public static partial class MarkdownEditing
         var line = map.LineOfOffset(caret);
         var lineText = map.LineText(line);
         var span = map.LineSpan(line);
-        if (caret < span.Start + lineText.Length || MarkdownFence.CodeLines(map)[line])
+        if (caret < span.Start + lineText.Length)
         {
             return null;
+        }
+
+        if (MarkdownFence.QuoteDepths(map)[line] is >= 0 and var depth)
+        {
+            // Code continues with the markers of its quotes alone: a line without them would end the quote and the code.
+            var markers = lineText[..QuotePrefixLength(lineText, depth)];
+            if (markers.Length == 0)
+            {
+                return null;
+            }
+
+            var codeInsert = PreferredNewline(text) + markers;
+            return Replace(text, caret, 0, codeInsert, caret + codeInsert.Length, 0);
         }
 
         // A quote prefix is every '>' marker with its indentation; a list inside the quote continues after it.
@@ -1188,8 +1284,11 @@ public static partial class MarkdownEditing
         return Replace(text, caret, 0, insertion, caret + insertion.Length, 0);
     }
 
-    /// <summary>Length of the leading <c>&gt;</c> markers of a quote line, with their indentation and optional space.</summary>
-    private static int QuotePrefixLength(string line)
+    /// <summary>
+    /// Length of the leading <c>&gt;</c> markers of a quote line, at most <paramref name="max"/> of them, with their
+    /// indentation and optional space.
+    /// </summary>
+    private static int QuotePrefixLength(string line, int max = int.MaxValue)
     {
         var i = 0;
         while (i < line.Length && line[i] is ' ' or '\t')
@@ -1198,7 +1297,7 @@ public static partial class MarkdownEditing
         }
 
         var end = 0;
-        while (i < line.Length && line[i] == '>')
+        for (var markers = 0; markers < max && i < line.Length && line[i] == '>'; markers++)
         {
             i++;
             if (i < line.Length && line[i] is ' ' or '\t')

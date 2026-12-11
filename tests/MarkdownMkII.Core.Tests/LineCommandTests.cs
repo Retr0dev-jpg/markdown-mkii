@@ -21,6 +21,17 @@ public class LineCommandTests
         Assert.Equal(0, up.SelectionStart);
     }
 
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void JoiningTheLastLineKeepsTheFinalNewline(string newline)
+    {
+        var text = "a" + newline + "b" + newline;
+        var onLast = text.IndexOf('b');
+        Assert.Equal(new EditResult(text, onLast, 1), MarkdownEditing.JoinLines(text, onLast, 0));
+        Assert.Equal("a" + newline + "b c" + newline, MarkdownEditing.JoinLines(text.Replace("b", "b" + newline + "c"), onLast, 0).Text);
+    }
+
     [Fact]
     public void JoinKeepsTheFirstLineIndentation()
     {
@@ -64,5 +75,15 @@ public class LineCommandTests
         Assert.Equal(new EditResult("a\r\nb\nx\nc", 5, 0), MarkdownEditing.UnwrapFence(text, inside, 0));
         Assert.Equal(new EditResult("a\r\nb\n```js\nx\n```\nc", 5, 5), MarkdownEditing.SetFenceLanguage(text, inside, "js"));
         Assert.Equal(new EditResult("x\ny", 2, 0), MarkdownEditing.UnwrapFence("x\n```\n```\ny", 3, 0));
+    }
+
+    [Fact]
+    public void UnwrapFenceLeavesAFenceThatOpensOnAListItemLine()
+    {
+        const string item = "- ```js\n  code\n  ```\n";
+        Assert.Null(MarkdownEditing.UnwrapFence(item, item.IndexOf("code", StringComparison.Ordinal), 0));
+        Assert.Null(MarkdownEditing.UnwrapFence("1. ```\n   ```\n", 0, 0));
+        const string quoted = "> ```js\n> code\n> ```\n> after";
+        Assert.Equal("> code\n> after", MarkdownEditing.UnwrapFence(quoted, quoted.IndexOf("code", StringComparison.Ordinal), 0)!.Value.Text);
     }
 }

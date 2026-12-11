@@ -8,6 +8,9 @@ public sealed record OutlineNode(int Level, string Title, string Id, int SourceL
 {
     /// <summary>The heading's own last line: the underline of a Setext heading, otherwise <see cref="SourceLine"/>.</summary>
     public int TitleEndLine { get; init; } = SourceLine;
+
+    /// <summary>True for a heading inside a block quote or list item, whose section ends with that block.</summary>
+    public bool Nested { get; init; }
 }
 
 public static class TocExtractor
@@ -37,7 +40,11 @@ public static class TocExtractor
             var sourceLine = sourceLines?.LineOfOffset(heading.Span.Start)
                 ?? Math.Max(0, heading.Line - (heading.IsSetext ? 1 : 0));
             var titleEnd = Math.Max(sourceLine, sourceLines?.LineOfOffset(heading.Span.End) ?? heading.Line);
-            nodes.Add(new OutlineNode(heading.Level, title, id, sourceLine, titleEnd) { TitleEndLine = titleEnd });
+            nodes.Add(new OutlineNode(heading.Level, title, id, sourceLine, titleEnd)
+            {
+                TitleEndLine = titleEnd,
+                Nested = heading.Parent is not (null or MarkdownDocument),
+            });
             limits.Add(heading.Parent is null or MarkdownDocument ? -1 : LastLine(heading.Parent, sourceLines));
         }
 
