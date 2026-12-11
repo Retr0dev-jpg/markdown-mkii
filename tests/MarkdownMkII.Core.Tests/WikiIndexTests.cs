@@ -1,6 +1,5 @@
 ﻿using MarkdownMkII.Core.Markdown;
 using MarkdownMkII.Core.Preview;
-using MarkdownMkII.Core.Text;
 
 namespace MarkdownMkII.Core.Tests;
 
@@ -42,24 +41,6 @@ public class WikiIndexTests
                 child => child.Inlines.OfType<TextInline>().Any(text => text.Text.Contains("Skip me")));
             Assert.Contains("Inside hello", WikiIndex.ExtractHeadingSection(File.ReadAllText(target), "Hello"));
             Assert.DoesNotContain("Skip me", WikiIndex.ExtractHeadingSection(File.ReadAllText(target), "Hello"));
-        }
-        finally
-        {
-            Directory.Delete(dir, recursive: true);
-        }
-    }
-
-    [Fact]
-    public void AnalyzeVault_Reports_Unresolved_Wikilinks()
-    {
-        var dir = Path.Combine(Path.GetTempPath(), "mkii-unresolved-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        try
-        {
-            File.WriteAllText(Path.Combine(dir, "Alpha.md"), "See [[Missing]] and #inbox\n");
-            File.WriteAllText(Path.Combine(dir, "Beta.md"), "root #done\n");
-            var vault = MarkdownDiagnostics.AnalyzeVault([dir]);
-            Assert.Contains(vault, issue => issue.Issue.Code == "wiki");
         }
         finally
         {

@@ -2,7 +2,7 @@
 
 namespace MarkdownMkII.Core.Tests;
 
-public class KanbanDiffMinimapTests
+public class MarkdownKanbanTests
 {
     [Fact]
     public void Kanban_Extracts_And_Moves_Between_Headings()
@@ -42,16 +42,5 @@ public class KanbanDiffMinimapTests
         Assert.Equal(["Inbox", "Doing", "Done"], declared.Select(column => column.Name).ToList());
         Assert.Contains(declared.Single(column => column.Name == "Inbox").Cards, card => card.Title == "Draft");
         Assert.Contains(declared.Single(column => column.Name == "Done").Cards, card => card.Title == "Shipped");
-    }
-
-    [Fact]
-    public void Diff_Summarizes_Line_Changes()
-    {
-        var summary = TextDiff.Summarize("alpha\nkeep\n", "beta\nkeep\ngamma\n");
-        Assert.Contains("+", summary);
-        Assert.Contains("−", summary);
-        Assert.Contains("- alpha", summary);
-        Assert.Contains("+ beta", summary);
-        Assert.Contains("+ gamma", summary);
     }
 }

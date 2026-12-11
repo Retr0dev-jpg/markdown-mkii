@@ -21,34 +21,6 @@ public static class TextDiff
         return Lcs(a, b);
     }
 
-    public static string Summarize(string? left, string right, int maxLines = 16)
-    {
-        var lines = Lines(left, right);
-        var added = lines.Count(line => line.Kind == '+');
-        var removed = lines.Count(line => line.Kind == '-');
-        var builder = new System.Text.StringBuilder();
-        builder.Append('+').Append(added).Append(" −").Append(removed);
-        var shown = 0;
-        foreach (var line in lines)
-        {
-            if (line.Kind == ' ')
-            {
-                continue;
-            }
-
-            if (shown >= maxLines)
-            {
-                builder.Append("\n…");
-                break;
-            }
-
-            builder.Append('\n').Append(line.Kind).Append(' ').Append(line.Text);
-            shown++;
-        }
-
-        return builder.ToString();
-    }
-
     private static IReadOnlyList<DiffLine> Lcs(string[] a, string[] b)
     {
         var dp = new int[a.Length + 1, b.Length + 1];
@@ -87,20 +59,6 @@ public static class TextDiff
 
         result.Reverse();
         return result;
-    }
-
-    public static string ToUnified(string? left, string right, string? path = null)
-    {
-        var name = string.IsNullOrWhiteSpace(path) ? "note.md" : path.Trim().Replace('\\', '/');
-        var builder = new System.Text.StringBuilder();
-        builder.Append("--- a/").Append(name).Append('\n');
-        builder.Append("+++ b/").Append(name).Append('\n');
-        foreach (var line in Lines(left, right))
-        {
-            builder.Append(line.Kind == ' ' ? ' ' : line.Kind).Append(line.Text).Append('\n');
-        }
-
-        return builder.ToString();
     }
 
     private static IReadOnlyList<DiffLine> Coarse(string[] a, string[] b)

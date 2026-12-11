@@ -306,10 +306,6 @@ public partial class FoldGitSnippetTests
         Assert.Contains("| A | B |", rebuilt.Text, StringComparison.Ordinal);
         Assert.Contains("| 1 | 2 |", rebuilt.Text, StringComparison.Ordinal);
 
-        var unified = TextDiff.ToUnified("hello\n", "hello\nworld\n", "note.md");
-        Assert.Contains("--- a/note.md", unified, StringComparison.Ordinal);
-        Assert.Contains("+world", unified, StringComparison.Ordinal);
-
         Assert.True(PlantUmlParser.TryParse("""
             @startuml
             [*] --> Idle

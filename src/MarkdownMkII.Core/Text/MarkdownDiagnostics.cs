@@ -1,10 +1,6 @@
-﻿using MarkdownMkII.Core.Services;
-
-namespace MarkdownMkII.Core.Text;
+﻿namespace MarkdownMkII.Core.Text;
 
 public sealed record MarkdownIssue(int Line, string Code, string Message);
-
-public sealed record VaultIssue(string Path, MarkdownIssue Issue);
 
 public static class MarkdownDiagnostics
 {
@@ -29,43 +25,6 @@ public static class MarkdownDiagnostics
         AnalyzeEmptyAlts(markdown, map, issues);
         AnalyzeDuplicateHeadings(markdown, issues);
         AnalyzeSkippedHeadings(markdown, issues);
-        return issues;
-    }
-
-    public static IReadOnlyList<VaultIssue> AnalyzeVault(IEnumerable<string> folders, int max = 80)
-    {
-        max = Math.Clamp(max, 1, 200);
-        var folderList = folders?.ToList() ?? [];
-        var issues = new List<VaultIssue>();
-        foreach (var folder in folderList)
-        {
-            foreach (var path in WorkspaceScanner.EnumerateMarkdownFiles(folder))
-            {
-                string text;
-                try
-                {
-                    text = File.ReadAllText(path);
-                }
-                catch (IOException)
-                {
-                    continue;
-                }
-                catch (UnauthorizedAccessException)
-                {
-                    continue;
-                }
-
-                foreach (var issue in Analyze(text, path, folderList))
-                {
-                    issues.Add(new VaultIssue(path, issue));
-                    if (issues.Count >= max)
-                    {
-                        return issues;
-                    }
-                }
-            }
-        }
-
         return issues;
     }
 
