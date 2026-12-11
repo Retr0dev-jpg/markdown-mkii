@@ -93,6 +93,14 @@ public static class ArchiveDialogs
         await ShowAsync(dialog);
     }
 
+    /// <summary>Asks before a destructive action. Enter cancels.</summary>
+    public static async Task<bool> ConfirmAsync(string title, string message, string action)
+    {
+        var dialog = Dialog(title, new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 520 }, action);
+        dialog.DefaultButton = ContentDialogButton.Close;
+        return await ShowAsync(dialog) == ContentDialogResult.Primary;
+    }
+
     public static async Task<LocalFileChoice> LocalFileChangedAsync(string fileName)
     {
         var dialog = Dialog(Strings.T("LocalFileChangedTitle"),

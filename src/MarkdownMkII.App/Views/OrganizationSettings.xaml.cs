@@ -74,8 +74,14 @@ public sealed partial class OrganizationSettings : UserControl
 
     private async void OnDelete(object sender, RoutedEventArgs e)
     {
+        if (sender is not FrameworkElement { Tag: string id })
+            return;
+        var categories = Categories;
         if ((await NoteArchive.Database.ProtectionSettingsAsync()).Configured && !await NoteSecurity.EnsureUnlockedAsync()) return;
-        if (sender is FrameworkElement { Tag: string id })
-            await ChangeAsync(() => NoteArchive.Database.DeleteLabelAsync(Categories, id), id);
+        var label = (await NoteArchive.Database.LabelsAsync(categories)).FirstOrDefault(l => l.Id == id);
+        if (label is null || !await ArchiveDialogs.ConfirmAsync(Strings.T("OrganizationDeleteTitle"),
+                Strings.Format(Strings.DefaultMap, "OrganizationDeleteConfirm", label.Name, label.Count), Strings.T("OrganizationDeleteTitle")))
+            return;
+        await ChangeAsync(() => NoteArchive.Database.DeleteLabelAsync(categories, id), id);
     }
 }

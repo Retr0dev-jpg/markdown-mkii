@@ -1148,6 +1148,8 @@
   <data name="CommandNoResults" xml:space="preserve"><value>Nessun comando trovato.</value></data>
   <data name="CommandKeyboardHint" xml:space="preserve"><value>↑ ↓ per scegliere · Invio per eseguire · Esc per chiudere</value></data>
   <data name="OrganizationNameConflict" xml:space="preserve"><value>Questo nome è già utilizzato. Scegline un altro.</value></data>
+  <data name="OrganizationDeleteTitle" xml:space="preserve"><value>Elimina etichetta</value></data>
+  <data name="OrganizationDeleteConfirm" xml:space="preserve"><value>Eliminare l’etichetta «{0}»? Verrà tolta dalle note che la usano (note interessate: {1}). Le note restano, ma l’operazione non si può annullare.</value></data>
   <data name="ShortcutPressKeys" xml:space="preserve"><value>Premi la combinazione desiderata…</value></data>
   <data name="ShortcutReady" xml:space="preserve"><value>Combinazione disponibile.</value></data>
   <data name="ShortcutRemove" xml:space="preserve"><value>Rimuovi combinazione</value></data>

@@ -1148,6 +1148,8 @@
   <data name="CommandNoResults" xml:space="preserve"><value>No matching commands.</value></data>
   <data name="CommandKeyboardHint" xml:space="preserve"><value>↑ ↓ to choose · Enter to run · Esc to close</value></data>
   <data name="OrganizationNameConflict" xml:space="preserve"><value>This name is already in use. Choose another.</value></data>
+  <data name="OrganizationDeleteTitle" xml:space="preserve"><value>Delete label</value></data>
+  <data name="OrganizationDeleteConfirm" xml:space="preserve"><value>Delete the label “{0}”? It will be removed from the notes that use it (notes affected: {1}). The notes stay, but this cannot be undone.</value></data>
   <data name="ShortcutPressKeys" xml:space="preserve"><value>Press the desired shortcut…</value></data>
   <data name="ShortcutReady" xml:space="preserve"><value>Shortcut available.</value></data>
   <data name="ShortcutRemove" xml:space="preserve"><value>Remove shortcut</value></data>
