@@ -47,7 +47,8 @@ public static partial class MarkdownTables
     public static bool TryFromDelimited(string text, out string markdown)
     {
         markdown = string.Empty;
-        text = (text ?? string.Empty).Trim();
+        // Only line breaks: a leading tab is the empty top-left cell of a cross table.
+        text = (text ?? string.Empty).Trim('\r', '\n');
         if (text.Length == 0 || LooksLikeMarkdownTable(text) || DelimitedText.Separator(text) != '\t')
         {
             return false;
@@ -88,8 +89,10 @@ public static partial class MarkdownTables
     private static bool TryRows(IReadOnlyList<IReadOnlyList<string>> rows, out string markdown)
     {
         markdown = string.Empty;
-        if (rows.Count < 2 || rows[0].Count < 2 || rows.Any(row => row.Count != rows[0].Count || BlockMarker().IsMatch(row[0])))
+        if (rows.Count < 2 || rows[0].Count < 2 || rows.Any(row => row.Count != rows[0].Count || BlockMarker().IsMatch(row[0])) ||
+            rows.All(row => string.IsNullOrWhiteSpace(row[0])))
         {
+            // An empty first cell on every row is tab-indented text, such as code.
             return false;
         }
 

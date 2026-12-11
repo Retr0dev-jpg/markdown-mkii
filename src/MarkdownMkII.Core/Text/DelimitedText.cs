@@ -22,7 +22,7 @@ internal static class DelimitedText
         void EndRow()
         {
             EndCell();
-            if (row.Any(value => value.Length > 0))
+            if (row.Any(value => !string.IsNullOrWhiteSpace(value)))
             {
                 rows.Add(row);
             }

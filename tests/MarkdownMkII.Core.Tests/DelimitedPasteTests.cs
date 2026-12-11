@@ -27,4 +27,11 @@ public class DelimitedPasteTests
         Assert.True(MarkdownTables.TryFromDelimited("A\tB\tC\r\n1\t\t3\r\n", out var gaps));
         Assert.Equal("| A | B | C |\n| --- | --- | --- |\n| 1 |  | 3 |\n", gaps);
     }
+
+    [Fact]
+    public void Paste_Keeps_An_Empty_Top_Left_Cell()
+    {
+        Assert.True(MarkdownTables.TryFromDelimited("\tQ1\tQ2\nNord\t10\t20\nSud\t5\t7\n  \n", out var table));
+        Assert.Equal("|  | Q1 | Q2 |\n| --- | --- | --- |\n| Nord | 10 | 20 |\n| Sud | 5 | 7 |\n", table);
+    }
 }
