@@ -556,23 +556,25 @@ public static partial class MarkdownEditing
 
         var raw = lines[open];
         var lead = raw.Length - raw.TrimStart().Length;
-        var kind = raw.Trim()[3..].Trim();
+        var fence = raw.Trim();
+        var colons = fence.TakeWhile(ch => ch == ':').Count();
+        var info = fence[colons..].Trim();
+        var space = info.IndexOfAny([' ', '\t']);
+        var kind = space < 0 ? info : info[..space];
         if (kind.Length == 0)
         {
             return null;
         }
 
-        string[] kinds = ["info", "warning", "tip", "danger", "note"];
-        var index = Array.FindIndex(kinds, item => string.Equals(item, kind, StringComparison.OrdinalIgnoreCase));
-        var next = kinds[(index + 1) % kinds.Length];
-        if (string.Equals(next, kind, StringComparison.OrdinalIgnoreCase) && index >= 0)
-        {
-            next = kinds[(index + 1) % kinds.Length];
-        }
-
-        lines[open] = raw[..lead] + ":::" + next;
+        var index = CalloutKinds.ToList().FindIndex(item => string.Equals(item, kind, StringComparison.OrdinalIgnoreCase));
+        var next = CalloutKinds[(index + 1) % CalloutKinds.Count];
+        // Text after the kind is the callout title.
+        lines[open] = raw[..lead] + fence[..colons] + next + (space < 0 ? string.Empty : info[space..]);
         return RebuildLines(lines, text, map.OffsetOfLine(open), 0);
     }
+
+    /// <summary>Callout kinds in picker and cycling order.</summary>
+    public static IReadOnlyList<string> CalloutKinds { get; } = ["info", "warning", "danger", "tip", "note", "abstract"];
 
     public static EditResult InsertCallout(string text, int start, int length, string kind = "info")
     {
