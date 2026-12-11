@@ -576,7 +576,14 @@ public static partial class MarkdownEditing
     public static bool LooksLikeWebUrl(string value)
     {
         value = (value ?? string.Empty).Trim();
+        // Uri escapes spaces and line breaks after the host instead of rejecting them, so text around a URL would pass.
+        if (value.Any(static c => char.IsWhiteSpace(c) || char.IsControl(c)))
+        {
+            return false;
+        }
+
         return Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
+               uri.Host.Length > 0 &&
                (uri.Scheme == Uri.UriSchemeHttp ||
                 uri.Scheme == Uri.UriSchemeHttps ||
                 uri.Scheme == Uri.UriSchemeMailto);
