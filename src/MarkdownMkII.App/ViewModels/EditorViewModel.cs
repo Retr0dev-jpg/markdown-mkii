@@ -625,7 +625,7 @@ public partial class EditorViewModel : ObservableObject
         var kind = await host.PickAsync(
             Strings.T("CmdCallout.Label"),
             Strings.T("CmdCallout.Label"),
-            ["info", "warning", "danger", "tip", "note", "abstract"]);
+            MarkdownEditing.CalloutKinds);
         if (kind is null) return;
         ApplyEdit(sourceTab, (t, s, l) => MarkdownEditing.InsertCallout(t, s, l, kind));
     }
