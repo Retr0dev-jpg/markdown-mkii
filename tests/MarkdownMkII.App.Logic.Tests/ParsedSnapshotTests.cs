@@ -111,4 +111,36 @@ public sealed class ParsedSnapshotTests
 
         Assert.NotSame(parsed, tab.Parsed);
     }
+
+    [Fact]
+    public void EnsureParsedRefreshesTheOutlineAfterTyping()
+    {
+        var tab = Note("# A\n");
+        tab.SetTextFromEditor("# A\n# B\n", 8, 0);
+        Assert.Single(tab.Outline);
+
+        tab.EnsureParsed();
+
+        Assert.Equal(["A", "B"], tab.Outline.Select(node => node.Title));
+    }
+
+    [Fact]
+    public void PreviewLinesAreMappedToTheCurrentText()
+    {
+        var tab = Note("- [ ] one\n- [ ] two\n");
+        // Typing does not parse: the preview still shows the tasks on lines 0 and 1.
+        tab.SetTextFromEditor("x\ny\n- [ ] one\n- [ ] two\n", 4, 0);
+
+        Assert.Equal(3, tab.CurrentLine(1));
+        Assert.Equal(2, tab.CurrentLine(0));
+    }
+
+    [Theory]
+    [InlineData("a\nb\nc\n", "a\nb\nc\n", 1, 1)]
+    [InlineData("- [ ] a\n- [ ] a\n", "new\n- [ ] a\n- [ ] a\n", 1, 2)]
+    [InlineData("- [ ] a\n- [ ] b\n", "- [ ] b\n", 1, 0)]
+    [InlineData("- [ ] a\n- [ ] b\n", "- [ ] a\n- [ ] changed\n", 1, null)]
+    [InlineData("a\n", "a\nb\n", 5, null)]
+    public void RelocatedLineIsTheSameOccurrenceOfTheSameContent(string snapshot, string current, int line, int? expected)
+        => Assert.Equal(expected, EditorRules.RelocateLine(snapshot, current, line));
 }

@@ -36,6 +36,25 @@ internal static class EditorRules
         _ => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
     };
 
+    /// <summary>
+    /// Maps a line of <paramref name="snapshot"/> to <paramref name="current"/>: the same occurrence of the same content,
+    /// so lines inserted or removed elsewhere do not shift it. Null when that line was edited or removed.
+    /// </summary>
+    public static int? RelocateLine(string snapshot, string current, int line)
+    {
+        if (string.Equals(snapshot, current, StringComparison.Ordinal)) return line;
+        var before = new LineMap(snapshot);
+        if (line < 0 || line >= before.LineCount) return null;
+        var target = before.LineText(line);
+        var occurrence = 0;
+        for (var i = 0; i < line; i++)
+            if (before.LineText(i) == target) occurrence++;
+        var after = new LineMap(current);
+        for (var i = 0; i < after.LineCount; i++)
+            if (after.LineText(i) == target && occurrence-- == 0) return i;
+        return null;
+    }
+
     public static string EscapeLinkText(string text)
     {
         var escaped = new StringBuilder(text.Length);

@@ -411,6 +411,16 @@ public partial class NoteEditorViewModel : ObservableObject
     }
 
     public void NotifyOutline() => OnPropertyChanged(nameof(Outline));
+
+    /// <summary>Parses first when typing made the parse stale, so commands that read the outline or diagnostics see the current text.</summary>
+    public void EnsureParsed()
+    {
+        if (Parsed is null || !string.Equals(Parsed.Text, Text, StringComparison.Ordinal)) ParseAhead();
+    }
+
+    /// <summary>Maps a line of the parsed text, which the preview and the outline show, to the current text; null when that line is gone.</summary>
+    public int? CurrentLine(int parsedLine)
+        => Parsed is { } parsed ? EditorRules.RelocateLine(parsed.Text, Text, parsedLine) : parsedLine;
 }
 
 internal sealed record EditorSaveSnapshot(string Text);

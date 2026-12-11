@@ -279,6 +279,7 @@ public partial class EditorViewModel : ObservableObject
             return;
         }
 
+        CurrentNote.EnsureParsed();
         var line = CurrentNote.Parsed?.Lines.LineOfOffset(host.GetSelection().Start) ?? 0;
         if (!HeadingFold.Toggle(CurrentNote.FoldedHeadings, CurrentNote.Outline, line) &&
             !FenceFold.Toggle(CurrentNote.FoldedHeadings, CurrentNote.Text, line) &&
@@ -298,6 +299,7 @@ public partial class EditorViewModel : ObservableObject
             return;
         }
 
+        CurrentNote.EnsureParsed();
         HeadingFold.FoldAll(CurrentNote.FoldedHeadings, CurrentNote.Outline, CurrentNote.Text);
         CurrentNote.NotifyOutline();
     }
@@ -314,13 +316,15 @@ public partial class EditorViewModel : ObservableObject
         CurrentNote.NotifyOutline();
     }
 
-    public void ToggleFoldHeadingAt(int line)
+    public void ToggleFoldHeadingAt(int outlineLine)
     {
-        if (CurrentNote is null)
+        // The outline row comes from the last parse, which typing may have made stale.
+        if (CurrentNote?.CurrentLine(outlineLine) is not { } line)
         {
             return;
         }
 
+        CurrentNote.EnsureParsed();
         if (!HeadingFold.Toggle(CurrentNote.FoldedHeadings, CurrentNote.Outline, line) &&
             !FenceFold.Toggle(CurrentNote.FoldedHeadings, CurrentNote.Text, line) &&
             !ListFold.Toggle(CurrentNote.FoldedHeadings, CurrentNote.Text, line))
@@ -360,6 +364,7 @@ public partial class EditorViewModel : ObservableObject
             return;
         }
 
+        CurrentNote.EnsureParsed();
         var node = CurrentNote.Outline.FirstOrDefault(item =>
             string.Equals(item.Id, id, StringComparison.OrdinalIgnoreCase) ||
             string.Equals(item.Title, id, StringComparison.OrdinalIgnoreCase) ||
@@ -461,7 +466,13 @@ public partial class EditorViewModel : ObservableObject
 
     private void GoToIssue(int direction)
     {
-        if (CurrentNote?.Parsed is null || host is null)
+        if (CurrentNote is null || host is null)
+        {
+            return;
+        }
+
+        CurrentNote.EnsureParsed();
+        if (CurrentNote.Parsed is null)
         {
             return;
         }
@@ -872,11 +883,25 @@ public partial class EditorViewModel : ObservableObject
     public void InsertBibliography()
         => ApplyEdit((text, _, _) => MarkdownCitations.Upsert(text, Strings.T("BibliographyHeading")));
 
-    public void CycleKanbanCard(int line)
-        => ApplyEdit((text, _, _) => MarkdownKanban.Toggle(text, line));
+    public void CycleKanbanCard(int boardLine)
+    {
+        if (PreviewLine(boardLine) is { } line)
+            ApplyEdit((text, _, _) => MarkdownKanban.Toggle(text, line));
+    }
 
-    public void MoveKanbanCard(int line, int delta)
-        => ApplyEdit((text, _, _) => MarkdownKanban.Move(text, line, delta));
+    public void MoveKanbanCard(int boardLine, int delta)
+    {
+        if (PreviewLine(boardLine) is { } line)
+            ApplyEdit((text, _, _) => MarkdownKanban.Move(text, line, delta));
+    }
+
+    // The preview and the board can be older than the text (Live preview off): find the clicked line again.
+    private int? PreviewLine(int previewLine)
+    {
+        if (CurrentNote?.CurrentLine(previewLine) is { } line) return line;
+        host?.RefreshPreviewNow();
+        return null;
+    }
 
     [RelayCommand(CanExecute = nameof(HasNote))]
     public void NextSlide()
@@ -997,6 +1022,7 @@ public partial class EditorViewModel : ObservableObject
             return;
         }
 
+        CurrentNote.EnsureParsed();
         var (start, _) = host.GetSelection();
         var line = new LineMap(CurrentNote.Text).LineOfOffset(start);
         var node = CurrentNote.Outline.LastOrDefault(item => item.SourceLine <= line) ??
@@ -1006,15 +1032,15 @@ public partial class EditorViewModel : ObservableObject
         _ = CopyToClipboardAsync($"[{title}](#{id})");
     }
 
-    public void SetTaskChecked(int sourceLine, bool isChecked)
+    public void SetTaskChecked(int previewLine, bool isChecked)
     {
-        if (CurrentNote is null)
+        if (CurrentNote is not { } tab || PreviewLine(previewLine) is not { } line)
         {
             return;
         }
 
-        var result = MarkdownEditing.SetTaskChecked(CurrentNote.Text, sourceLine, isChecked);
-        ApplyResult(CurrentNote, result);
+        var result = MarkdownEditing.SetTaskChecked(tab.Text, line, isChecked);
+        ApplyResult(tab, result);
     }
 
     private void NotifySelectionCommands()
