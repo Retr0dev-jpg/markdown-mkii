@@ -340,14 +340,14 @@ public sealed partial class NoteDatabase
     {
         var value = pendingAnchor;
         pendingAnchor = null;
-        if (value is null || Anchor is null || archiveId.Length == 0) return;
+        if (value is null || Anchor is null || string.IsNullOrEmpty(archiveId)) return;
         try { Anchor.Store(archiveId, value); }
         catch (Exception) { }
     }
 
     private void ForgetAnchor()
     {
-        if (Anchor is null || archiveId.Length == 0) return;
+        if (Anchor is null || string.IsNullOrEmpty(archiveId)) return;
         try { Anchor.Forget(archiveId); }
         catch (Exception) { }
     }
