@@ -375,6 +375,7 @@ public sealed partial class EditorPage
                 var delta = top - (editorScroller.ViewportHeight * 0.42);
                 if (Math.Abs(delta) > 8)
                 {
+                    anchorHeld = false;
                     editorScroller.ChangeView(null, Math.Clamp(editorScroller.VerticalOffset + delta, 0, editorScroller.ScrollableHeight), null, true);
                 }
             }

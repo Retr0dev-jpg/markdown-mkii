@@ -250,6 +250,8 @@ public sealed partial class EditorPage : Page, IEditorHost
 
     public void SetSelection(int start, int length)
     {
+        // A programmatic jump wins over a rewrap anchor, which would scroll back to the old top line.
+        anchorHeld = false;
         EditorBox.Document.Selection.SetRange(start, start + length);
         try
         {
