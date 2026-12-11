@@ -186,44 +186,48 @@ public partial class EditorViewModel
     private static Task ZoomAsync(int delta) => SettingsService.Instance.UpdateAsync(MarkdownMkII.Core.Models.SettingsArea.Editor, s => s.Editor.FontSize = Math.Clamp(s.Editor.FontSize + delta, 10, 32));
     [RelayCommand]
     public Task SaveAsync() => FlushAsync();
+    // Also called without a command wrapper (graph, links), so it reports its own failures.
     public async Task OpenNoteAsync(string id)
     {
-        if (NoteSecurity.Blocking || !await NoteSecurity.EnsureNoteAccessAsync(id)) return;
-        if (HasVolatileProtectedDraft && !await NoteSecurity.EnsureUnlockedAsync()) return;
-        var session = NoteArchive.Database.SessionVersion;
         string? failure = null;
-        await navigationGate.WaitAsync();
         try
         {
-            if (NoteSecurity.Blocking) return;
-            if (CurrentNote?.NoteId == id)
+            if (NoteSecurity.Blocking || !await NoteSecurity.EnsureNoteAccessAsync(id)) return;
+            if (HasVolatileProtectedDraft && !await NoteSecurity.EnsureUnlockedAsync()) return;
+            var session = NoteArchive.Database.SessionVersion;
+            await navigationGate.WaitAsync();
+            try
             {
-                NavigateToEditor();
-                return;
-            }
+                if (NoteSecurity.Blocking) return;
+                if (CurrentNote?.NoteId == id)
+                {
+                    NavigateToEditor();
+                    return;
+                }
 
-            var note = await NoteArchive.Database.GetAsync(id);
-            if (note is null || note.Summary.Trashed)
-                return;
-            // Load first; edits made while reading must be included in the final flush.
-            if (!await FlushAsync(true))
-                return;
-            if (NoteSecurity.Blocking || session != NoteArchive.Database.SessionVersion) return;
-            var previous = CurrentNote;
-            var tab = new NoteEditorViewModel();
-            tab.LoadArchiveNote(note);
-            CurrentNote = tab;
-            if (previous?.Metadata?.IsProtected == true) previous.ClearSensitiveState();
-            NavigateToEditor();
+                var note = await NoteArchive.Database.GetAsync(id);
+                if (note is null || note.Summary.Trashed)
+                    return;
+                // Load first; edits made while reading must be included in the final flush.
+                if (!await FlushAsync(true))
+                    return;
+                if (NoteSecurity.Blocking || session != NoteArchive.Database.SessionVersion) return;
+                var previous = CurrentNote;
+                var tab = new NoteEditorViewModel();
+                tab.LoadArchiveNote(note);
+                CurrentNote = tab;
+                if (previous?.Metadata?.IsProtected == true) previous.ClearSensitiveState();
+                NavigateToEditor();
+            }
+            finally
+            {
+                navigationGate.Release();
+            }
         }
         catch (Exception ex)
         {
             DiagnosticsService.LogError("Archive", "Opening the note failed", ex);
             failure = ex.Message;
-        }
-        finally
-        {
-            navigationGate.Release();
         }
 
         // Not the save status: its Retry button would retry a save, not the open.
@@ -349,32 +353,32 @@ public partial class EditorViewModel
             await InsertPastedImageAsync(file.Path);
     }
 
+    // Paste and drop call this directly; a lock during the copy makes the archive refuse the attachment.
     public async Task InsertPastedImageAsync(string path)
     {
         if (CurrentNote is not { } tab)
             return;
-        if (tab.FilePath is { } documentPath)
-        {
-            ApplyEdit(tab, (t, s, l) => MarkdownEditing.InsertImage(t, s, l,
-                MarkdownMkII.Core.Preview.LinkResolver.ToMarkdownRelativePath(documentPath, path).Replace(" ", "%20"),
-                Path.GetFileNameWithoutExtension(path)));
-            return;
-        }
-        string id;
         try
         {
-            await using var stream = File.OpenRead(path);
-            id = await NoteArchive.Database.AddAttachmentAsync(stream, Path.GetFileName(path), noteId: tab.NoteId);
+            if (tab.FilePath is { } documentPath)
+            {
+                ApplyEdit(tab, (t, s, l) => MarkdownEditing.InsertImage(t, s, l,
+                    MarkdownMkII.Core.Preview.LinkResolver.ToMarkdownRelativePath(documentPath, path).Replace(" ", "%20"),
+                    Path.GetFileNameWithoutExtension(path)));
+                return;
+            }
+            string id;
+            await using (var stream = File.OpenRead(path))
+                id = await NoteArchive.Database.AddAttachmentAsync(stream, Path.GetFileName(path), noteId: tab.NoteId);
+            if (!ReferenceEquals(CurrentNote, tab))
+                return;
+            ApplyEdit(tab, (t, s, l) => MarkdownEditing.InsertImage(t, s, l, "attachment://" + id, Path.GetFileNameWithoutExtension(path)));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex)
         {
-            DiagnosticsService.LogError("Editor", "Immagine non allegata", ex);
+            DiagnosticsService.LogError("Editor", "Image not attached", ex);
             await ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"), ex.Message);
-            return;
         }
-        if (!ReferenceEquals(CurrentNote, tab))
-            return;
-        ApplyEdit(tab, (t, s, l) => MarkdownEditing.InsertImage(t, s, l, "attachment://" + id, Path.GetFileNameWithoutExtension(path)));
     }
 
     [RelayCommand(CanExecute = nameof(HasArchiveNote))]
@@ -393,7 +397,10 @@ public partial class EditorViewModel
         ApplyEdit(tab, (t, s, l) => EditorRules.InsertNoteLink(t, s, l, note.Id, label));
     }
 
-    public async Task OpenTargetAsync(string target)
+    // Preview and panel clicks call this directly, so failures are reported here.
+    public Task OpenTargetAsync(string target) => ArchiveDialogs.RunAsync(() => OpenTargetCoreAsync(target));
+
+    private async Task OpenTargetCoreAsync(string target)
     {
         var(path, heading) = MarkdownMkII.Core.Preview.LinkResolver.SplitFragment(target);
         if (path.Length == 0)

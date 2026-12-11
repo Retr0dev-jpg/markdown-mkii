@@ -642,7 +642,10 @@ public partial class EditorViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(HasNote))]
     public Task FrontMatterAsync() => EditFrontMatterAsync(null);
 
-    public async Task EditFrontMatterAsync(string? key)
+    // The editor context menu calls this directly, so failures are reported here.
+    public Task EditFrontMatterAsync(string? key) => ArchiveDialogs.RunAsync(() => EditFrontMatterCoreAsync(key));
+
+    private async Task EditFrontMatterCoreAsync(string? key)
     {
         if (CurrentNote is not { } sourceTab) return;
         if (!FrontMatter.TrySplit(sourceTab.Text, out var fields, out _))
