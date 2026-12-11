@@ -495,21 +495,22 @@ public partial class EditorViewModel
 
     private bool HasArchiveNote() => CurrentNote?.NoteId is not null;
     [RelayCommand]
-    public Task NewDailyAsync() => PeriodicAsync(DateTime.Today.ToString("yyyy-MM-dd"), "daily");
+    public Task NewDailyAsync() => PeriodicAsync(MarkdownTemplates.DailyId, DateTime.Today);
     [RelayCommand]
-    public Task NewYesterdayAsync() => PeriodicAsync(DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd"), "daily");
+    public Task NewYesterdayAsync() => PeriodicAsync(MarkdownTemplates.DailyId, DateTime.Today.AddDays(-1));
     [RelayCommand]
-    public Task NewTomorrowAsync() => PeriodicAsync(DateTime.Today.AddDays(1).ToString("yyyy-MM-dd"), "daily");
+    public Task NewTomorrowAsync() => PeriodicAsync(MarkdownTemplates.DailyId, DateTime.Today.AddDays(1));
     [RelayCommand]
-    public Task NewWeeklyAsync() => PeriodicAsync($"{DateTime.Today.Year}-W{System.Globalization.ISOWeek.GetWeekOfYear(DateTime.Today):00}", "weekly");
+    public Task NewWeeklyAsync() => PeriodicAsync(MarkdownTemplates.WeeklyId, DateTime.Today);
     [RelayCommand]
-    public Task NewMonthlyAsync() => PeriodicAsync(DateTime.Today.ToString("yyyy-MM"), "monthly");
+    public Task NewMonthlyAsync() => PeriodicAsync(MarkdownTemplates.MonthlyId, DateTime.Today);
     [RelayCommand]
-    public Task NewQuarterlyAsync() => PeriodicAsync($"{DateTime.Today.Year}-Q{(DateTime.Today.Month - 1) / 3 + 1}", "quarterly");
+    public Task NewQuarterlyAsync() => PeriodicAsync(MarkdownTemplates.QuarterlyId, DateTime.Today);
     [RelayCommand]
-    public Task NewYearlyAsync() => PeriodicAsync(DateTime.Today.ToString("yyyy"), "yearly");
-    private async Task PeriodicAsync(string title, string template)
+    public Task NewYearlyAsync() => PeriodicAsync(MarkdownTemplates.YearlyId, DateTime.Today);
+    private async Task PeriodicAsync(string template, DateTime day)
     {
+        var title = EditorRules.PeriodicTitle(template, day);
         var matches = await NoteArchive.Database.ResolveAsync(title);
         var id = matches.FirstOrDefault()?.Id;
         if (id is null)
