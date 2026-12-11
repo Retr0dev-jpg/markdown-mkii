@@ -195,13 +195,4 @@ public class DiagnosticsTests
         }
         finally { Directory.Delete(folder, recursive: true); }
     }
-
-    [Fact]
-    public void HeadingRail_Plans_Marks()
-    {
-        var outline = TocExtractor.Extract("# One\n\n## Two\n\ntext\n");
-        var marks = HeadingRail.Plan(outline, 6, 200, currentLine: 0);
-        Assert.True(marks.Count >= 1);
-        Assert.Contains(marks, mark => mark.Title == "One" && mark.Current);
-    }
 }

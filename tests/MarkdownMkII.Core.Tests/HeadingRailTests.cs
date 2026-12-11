@@ -5,6 +5,15 @@ namespace MarkdownMkII.Core.Tests;
 public class HeadingRailTests
 {
     [Fact]
+    public void Plans_Marks()
+    {
+        var outline = TocExtractor.Extract("# One\n\n## Two\n\ntext\n");
+        var marks = HeadingRail.Plan(outline, 6, 200, currentLine: 0);
+        Assert.True(marks.Count >= 1);
+        Assert.Contains(marks, mark => mark.Title == "One" && mark.Current);
+    }
+
+    [Fact]
     public void Marks_Span_The_Whole_Document_And_Keep_The_Current_Section()
     {
         var outline = TocExtractor.Extract(string.Concat(Enumerable.Range(0, 60).Select(i => $"## H{i}\n\ntext\n\n")));
