@@ -215,10 +215,25 @@ public static partial class MarkdownEditing
             return null;
         }
 
+        // A trailing block ID and a closing hash sequence are not part of the title, and the renamed heading keeps them.
         var oldTitle = raw.TrimStart()[level..].Trim();
-        if (oldTitle.StartsWith(' '))
+        var suffix = string.Empty;
+        if (BlockIdSuffix().Match(oldTitle) is { Success: true } id)
         {
-            oldTitle = oldTitle.Trim();
+            suffix = " ^" + id.Groups[1].Value;
+            oldTitle = oldTitle[..id.Index].TrimEnd();
+        }
+
+        var closing = oldTitle.Length;
+        while (closing > 0 && oldTitle[closing - 1] == '#')
+        {
+            closing--;
+        }
+
+        if (closing < oldTitle.Length && (closing == 0 || oldTitle[closing - 1] is ' ' or '\t'))
+        {
+            suffix = " " + oldTitle[closing..] + suffix;
+            oldTitle = oldTitle[..closing].TrimEnd();
         }
 
         if (oldTitle.Length == 0 || string.Equals(oldTitle, newTitle, StringComparison.Ordinal))
@@ -227,7 +242,7 @@ public static partial class MarkdownEditing
         }
 
         var hashes = new string('#', level);
-        var replacement = hashes + " " + newTitle;
+        var replacement = hashes + " " + newTitle + suffix;
         var span = map.LineSpan(line);
         var contentLength = map.LineText(line).Length;
         var next = text[..span.Start] + replacement + text[(span.Start + contentLength)..];

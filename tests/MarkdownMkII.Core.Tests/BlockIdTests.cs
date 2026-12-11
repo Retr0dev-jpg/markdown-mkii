@@ -21,4 +21,16 @@ public class BlockIdTests
         var result = MarkdownEditing.AssignMissingBlockIds("Para ^perché\n## Perché\n");
         Assert.Equal("Para ^perché\n## Perché ^perché-2\n", result!.Value.Text);
     }
+
+    [Fact]
+    public void RenamingAHeadingKeepsItsBlockIdAndClosingHashes()
+    {
+        const string text = "## Intro ^intro\n\nSee [[#Intro]].\n";
+        var renamed = MarkdownEditing.RenameHeading(text, 0, "Overview");
+        Assert.NotNull(renamed);
+        Assert.Equal("Intro", renamed.Value.OldTitle);
+        Assert.Equal("## Overview ^intro\n\nSee [[#Overview]].\n", renamed.Value.Result.Text);
+        Assert.Equal("# Overview #", MarkdownEditing.RenameHeading("# Intro #", 0, "Overview")!.Value.Result.Text);
+        Assert.Equal("# C# notes", MarkdownEditing.RenameHeading("# C#", 0, "C# notes")!.Value.Result.Text);
+    }
 }
