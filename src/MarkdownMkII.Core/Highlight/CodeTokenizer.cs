@@ -143,10 +143,6 @@ public static class CodeTokenizer
             {
                 var lineBreak = code.AsSpan(i).IndexOfAny('\r', '\n');
                 var end = lineBreak < 0 ? code.Length : i + lineBreak;
-                if (end < 0)
-                {
-                    end = code.Length;
-                }
 
                 tokens.Add(new Preview.CodeToken(i, end - i, Preview.CodeTokenKind.Comment));
                 i = end;
@@ -230,10 +226,6 @@ public static class CodeTokenizer
             {
                 var lineBreak = code.AsSpan(i).IndexOfAny('\r', '\n');
                 var end = lineBreak < 0 ? code.Length : i + lineBreak;
-                if (end < 0)
-                {
-                    end = code.Length;
-                }
 
                 tokens.Add(new Preview.CodeToken(i, end - i, Preview.CodeTokenKind.Comment));
                 i = end;

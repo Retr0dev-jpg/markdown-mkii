@@ -67,7 +67,7 @@ public sealed record ListBlockIr(
             return Math.Max(1, total);
         }
 
-        return int.TryParse(start, out var parsed) ? parsed : 1;
+        return 1;
     }
 
     private static string Alphabetic(int number)

@@ -48,7 +48,7 @@ public static class PreviewBuilder
             {
                 frontMatterRaw = yaml.Lines.ToString();
                 FrontMatter.TryParse(frontMatterRaw, out frontMatter);
-                blocks.Add(new FrontMatterIr(frontMatter, frontMatterRaw ?? string.Empty, Line(block), EndLine(block, ctx)));
+                blocks.Add(new FrontMatterIr(frontMatter, frontMatterRaw, Line(block), EndLine(block, ctx)));
                 continue;
             }
 
@@ -97,7 +97,7 @@ public static class PreviewBuilder
         {
             HeadingBlock heading => new HeadingBlockIr(
                 heading.Level,
-                heading.TryGetAttributes()?.Id ?? Slug(heading),
+                heading.TryGetAttributes()?.Id ?? string.Empty,
                 ConvertInlines(heading.Inline, ctx),
                 ctx.Lines.LineOfOffset(heading.Span.Start),
                 EndLine(heading, ctx)),
@@ -627,16 +627,6 @@ public static class PreviewBuilder
            url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
            url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase) ||
            url.StartsWith("file:", StringComparison.OrdinalIgnoreCase);
-
-    private static string Slug(HeadingBlock heading)
-    {
-        var text = heading.Inline?.FirstChild is LiteralInline literal
-            ? literal.Content.ToString()
-            : heading.ToString() ?? "heading";
-        var chars = text.Trim().ToLowerInvariant().Select(ch =>
-            char.IsLetterOrDigit(ch) ? ch : ch is ' ' or '-' ? '-' : '\0').Where(ch => ch != '\0');
-        return new string(chars.ToArray()).Trim('-');
-    }
 
     private static int Line(MarkdownObject obj) => obj.Line;
 

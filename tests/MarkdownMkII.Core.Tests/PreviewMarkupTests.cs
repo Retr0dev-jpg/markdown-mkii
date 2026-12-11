@@ -17,4 +17,16 @@ public class PreviewMarkupTests
         Assert.Contains("<b>bold</b>", text, StringComparison.Ordinal);
         Assert.DoesNotContain(MarkdownSpanClassifier.Classify(markdown), span => span.Kind == MarkdownSpanKind.Html);
     }
+
+    [Fact]
+    public void Heading_Ids_Front_Matter_And_List_Starts_Need_No_Fallbacks()
+    {
+        var preview = PreviewBuilder.Build("---\ntitle: T\n---\n# Hello, World!\n\n#\n");
+        Assert.Equal("title: T", Assert.IsType<FrontMatterIr>(preview.Blocks[0]).Raw.Trim());
+        var headings = preview.Blocks.OfType<HeadingBlockIr>().ToList();
+        Assert.Equal("hello-world", headings[0].Id);
+        Assert.False(string.IsNullOrEmpty(headings[1].Id));
+        Assert.Equal(1, ListBlockIr.ParseStart("?", '1'));
+        Assert.Equal(7, ListBlockIr.ParseStart("7", '1'));
+    }
 }
