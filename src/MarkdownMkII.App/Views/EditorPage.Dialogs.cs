@@ -32,17 +32,17 @@ public sealed partial class EditorPage
 
     public void ShowCommandPalette()
     {
-        _ = ShowCommandPaletteAsync();
+        _ = SafeTask.RunAsync("Editor", ShowCommandPaletteAsync);
     }
 
     public void ShowQuickOpen()
     {
-        _ = ShowQuickOpenAsync();
+        _ = SafeTask.RunAsync("Editor", ShowQuickOpenAsync);
     }
 
     public void ShowGoToHeading()
     {
-        _ = ShowGoToHeadingAsync();
+        _ = SafeTask.RunAsync("Editor", ShowGoToHeadingAsync);
     }
 
     private Task ShowCommandPaletteAsync() => CommandPaletteDialog.ShowForAsync(ViewModel);

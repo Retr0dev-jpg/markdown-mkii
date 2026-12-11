@@ -268,9 +268,9 @@ public sealed partial class EditorPage
     {
         if (OutlinePanel.Visibility == Visibility.Visible)
         {
-            _ = RefreshBacklinksAsync();
-            _ = RefreshOutgoingAsync();
-            _ = RefreshGraphAsync();
+            _ = SafeTask.RunAsync("Editor", RefreshBacklinksAsync);
+            _ = SafeTask.RunAsync("Editor", RefreshOutgoingAsync);
+            _ = SafeTask.RunAsync("Editor", RefreshGraphAsync);
             return;
         }
 
@@ -298,7 +298,7 @@ public sealed partial class EditorPage
         }
         if (!ReferenceEquals(tab,ViewModel.CurrentNote)) return;
         GraphList.ItemsSource = nodes.Select(n => new BacklinkRow(n.Key,1,n.Value)).ToArray();
-        GraphHost.Content = NoteGraphView.Render(nodes,edges,target => _ = ViewModel.OpenNoteAsync(target));
+        GraphHost.Content = NoteGraphView.Render(nodes,edges,target => _ = SafeTask.RunAsync("Editor", () => ViewModel.OpenNoteAsync(target)));
     }
     private void OnLibraryChanged(object? sender, ArchiveChangedEventArgs e)
     {
@@ -309,9 +309,9 @@ public sealed partial class EditorPage
             // Saving the open note changes neither other notes' links to it nor where its own links lead.
             var ownSave = e.Kind == ArchiveChangeKind.Content && e.Ids.Count == 1 && e.Ids[0] == tab.NoteId;
             if (!ownSave) resolvedLinks.Clear();
-            if (!ownSave && BacklinksList.ActualHeight > 0 && BacklinksList.Visibility == Visibility.Visible) _ = RefreshBacklinksAsync();
-            if (OutgoingList.ActualHeight > 0 && OutgoingList.Visibility == Visibility.Visible) _ = RefreshOutgoingAsync();
-            if (GraphHost.ActualHeight > 0 && GraphHost.Visibility == Visibility.Visible) _ = RefreshGraphAsync();
+            if (!ownSave && BacklinksList.ActualHeight > 0 && BacklinksList.Visibility == Visibility.Visible) _ = SafeTask.RunAsync("Editor", RefreshBacklinksAsync);
+            if (OutgoingList.ActualHeight > 0 && OutgoingList.Visibility == Visibility.Visible) _ = SafeTask.RunAsync("Editor", RefreshOutgoingAsync);
+            if (GraphHost.ActualHeight > 0 && GraphHost.Visibility == Visibility.Visible) _ = SafeTask.RunAsync("Editor", RefreshGraphAsync);
         });
     }
     private async Task RefreshOutgoingAsync()

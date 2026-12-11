@@ -275,12 +275,12 @@ public sealed partial class EditorPage
     private void OnStatusPathTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
     {
         if (ViewModel.CurrentNote?.FilePath is { } path) LocalFileLauncher.RevealInExplorer(path);
-        else _ = ViewModel.RenameAsync();
+        else _ = SafeTask.RunAsync("Editor", ViewModel.RenameAsync);
     }
     private void OnStatusLineTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
-        => _ = ViewModel.GoToLineCommand.ExecuteAsync(null);
+        => _ = SafeTask.RunAsync("Editor", () => ViewModel.GoToLineCommand.ExecuteAsync(null));
     private void OnRetrySave(object sender, RoutedEventArgs e)
-        => _ = ViewModel.FlushAsync();
+        => _ = SafeTask.RunAsync("Editor", () => ViewModel.FlushAsync());
 
     private void OnStatusIssuesTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
         => ViewModel.GoToNextIssue();

@@ -183,7 +183,7 @@ public sealed partial class EditorPage
                 ? string.Join("  ", tab.Metadata.Tags.Select(tag => "#" + tag))
                 : string.Empty;
             UpdateStatus();
-            if (OutlinePanel.Visibility == Visibility.Visible) _ = RefreshOutgoingAsync();
+            if (OutlinePanel.Visibility == Visibility.Visible) _ = SafeTask.RunAsync("Editor", RefreshOutgoingAsync);
             if (SettingsService.Instance.Preview.SyncScroll)
             {
                 SyncPreviewToEditor();
