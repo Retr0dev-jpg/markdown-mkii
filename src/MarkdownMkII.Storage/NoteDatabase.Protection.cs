@@ -4,7 +4,7 @@ using Microsoft.Data.Sqlite;
 
 namespace MarkdownMkII.Storage;
 
-public sealed partial class NoteDatabase : INoteProtection
+public sealed partial class NoteDatabase
 {
     private volatile byte[]? masterKey;
     private readonly Dictionary<string, byte[]> noteKeys = new(StringComparer.Ordinal);
@@ -154,28 +154,8 @@ public sealed partial class NoteDatabase : INoteProtection
         Execute(db, "UPDATE Protection SET HideDetails=1 WHERE Id=1");
     }
 
-    public async Task<string> ConfigureProtectionAsync(string password)
-    {
-        NoteCipher.ValidatePassword(password);
-        var code = await Write(db =>
-        {
-            if (Scalar(db, "SELECT PasswordKey FROM Protection WHERE Id=1") is byte[])
-                throw new InvalidOperationException("Protection is already configured.");
-            var key = SecretMemory.Random(32);
-            try
-            {
-                StorePassword(db, password, key);
-                return StoreRecovery(db, key);
-            }
-            finally { CryptographicOperations.ZeroMemory(key); }
-        });
-        await UnlockAsync(password);
-        return code;
-    }
-
     private void StorePassword(SqliteConnection db, string password, byte[] key)
     {
-        IsProtectionConfigured = true;
         var salt = RandomNumberGenerator.GetBytes(32);
         var derived = NoteCipher.PasswordKey(password, salt, NoteCipher.Iterations);
         try
@@ -184,17 +164,6 @@ public sealed partial class NoteDatabase : INoteProtection
                 ("$verifier", NoteCipher.EncryptText(key, archiveId, VerifierContext(db))), ("$salt", salt), ("$iterations", NoteCipher.Iterations), ("$key", NoteCipher.Encrypt(derived, key, Context("vault", "password"))));
         }
         finally { CryptographicOperations.ZeroMemory(derived); }
-    }
-
-    private string StoreRecovery(SqliteConnection db, byte[] key)
-    {
-        var recovery = SecretMemory.Random(32);
-        try
-        {
-            StoreRecoveryWrappers(db, key, recovery);
-            return NoteCipher.RecoveryCode(recovery);
-        }
-        finally { CryptographicOperations.ZeroMemory(recovery); }
     }
 
     // The recovery secret is also kept under the master key, so a password change can rotate the master
@@ -244,10 +213,10 @@ public sealed partial class NoteDatabase : INoteProtection
     }
 
     /// <summary>
-    /// Runs a credential change in one transaction, then scrubs the WAL and free pages so the previous
+    /// Runs a password change in one transaction, then scrubs the WAL and free pages so the previous
     /// wrappers do not survive in the main file. A failed scrub stays pending and is retried later.
     /// </summary>
-    private async Task<T> CredentialMutation<T>(Func<SqliteConnection, (T Result, byte[]? Master)> action, bool install)
+    private async Task<T> CredentialMutation<T>(Func<SqliteConnection, (T Result, byte[]? Master)> action)
     {
         await InitializeAsync().ConfigureAwait(false);
         await writer.WaitAsync().ConfigureAwait(false);
@@ -271,8 +240,7 @@ public sealed partial class NoteDatabase : INoteProtection
 
                 try { Scrub(db); }
                 catch (Exception ex) when (ex is IOException or SqliteException) { }
-                if (install) InstallSession(db, outcome.Master);
-                else ReplaceSessionMaster(outcome.Master);
+                ReplaceSessionMaster(outcome.Master);
                 return outcome.Result;
             }).ConfigureAwait(false);
         }
@@ -290,23 +258,6 @@ public sealed partial class NoteDatabase : INoteProtection
         if (previous is null) { CryptographicOperations.ZeroMemory(master); return; }
         masterKey = SecretMemory.Adopt(master);
         CryptographicOperations.ZeroMemory(previous);
-    }
-
-    private byte[] Authenticate(SqliteConnection db, string password)
-    {
-        using var cmd = Command(db, "SELECT Salt,Iterations,PasswordKey FROM Protection WHERE Id=1");
-        using var r = cmd.ExecuteReader();
-        if (!r.Read() || r.IsDBNull(0)) throw new ProtectionAuthenticationException();
-        var derived = NoteCipher.PasswordKey(password, (byte[])r[0], r.GetInt32(1));
-        try { return NoteCipher.Decrypt(derived, (byte[])r[2], Context("vault", "password")); }
-        catch (CryptographicException) { throw new ProtectionAuthenticationException(); }
-        finally { CryptographicOperations.ZeroMemory(derived); }
-    }
-
-    public async Task UnlockAsync(string password)
-    {
-        await Read(db => { InstallSession(db, Authenticate(db, password)); return true; });
-        ProtectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void InstallSession(SqliteConnection db, byte[] key)
@@ -377,11 +328,6 @@ public sealed partial class NoteDatabase : INoteProtection
         ProtectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    public async Task ChangePasswordAsync(string oldPassword, string newPassword)
-    {
-        if (!await TryChangePasswordAsync(oldPassword, newPassword)) throw new ProtectionAuthenticationException();
-    }
-
     /// <summary>
     /// Replaces the password and rotates the master key when the recovery secret is available, so the
     /// old password no longer opens this file. Copies made before the change still open with it.
@@ -417,49 +363,8 @@ public sealed partial class NoteDatabase : INoteProtection
                 finally { CryptographicOperations.ZeroMemory(recovery); }
             }
             finally { CryptographicOperations.ZeroMemory(key); }
-        }, install: false);
+        });
     }
-
-    public async Task<string> RecoverAsync(string recoveryCode, string newPassword)
-    {
-        NoteCipher.ValidatePassword(newPassword);
-        var code = await CredentialMutation(db =>
-        {
-            var recovery = NoteCipher.RecoveryKey(recoveryCode);
-            byte[] key;
-            try { key = NoteCipher.Decrypt(recovery, (byte[])Scalar(db, "SELECT RecoveryKey FROM Protection WHERE Id=1")!, Context("vault", "recovery")); }
-            catch (CryptographicException) { throw new ProtectionAuthenticationException(); }
-            finally { CryptographicOperations.ZeroMemory(recovery); }
-            try
-            {
-                var master = RekeyNotes(db, key);
-                StorePassword(db, newPassword, master);
-                return (StoreRecovery(db, master), master);
-            }
-            finally { CryptographicOperations.ZeroMemory(key); }
-        }, install: true);
-        return code;
-    }
-
-    public Task<string> RenewRecoveryCodeAsync(string password) => CredentialMutation(db =>
-    {
-        var key = Authenticate(db, password);
-        try
-        {
-            var master = RekeyNotes(db, key);
-            StorePassword(db, password, master);
-            return (StoreRecovery(db, master), master);
-        }
-        finally { CryptographicOperations.ZeroMemory(key); }
-    }, install: false);
-
-    // Only the Windows adapter supplies wrapping; raw key material is never returned to UI callers.
-    public Task<byte[]> WrapForDeviceAsync(string password, Func<byte[], byte[]> wrap) => Read(db =>
-    {
-        var key = Authenticate(db, password);
-        try { return wrap(key); }
-        finally { CryptographicOperations.ZeroMemory(key); }
-    });
 
     public Task<string> ArchiveIdentityAsync() => Read(db => archiveId);
     public async Task UnlockWithDeviceAsync(Func<byte[]> unwrap)

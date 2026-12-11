@@ -26,28 +26,6 @@ public interface IIntegrityAnchor
     void Forget(string archiveId);
 }
 
-public interface INoteProtection
-{
-    bool IsUnlocked { get; }
-    long SessionVersion { get; }
-    event EventHandler? ProtectionChanged;
-    Task<ProtectionSettings> ProtectionSettingsAsync();
-    Task<string> ConfigureProtectionAsync(string password);
-    Task UnlockAsync(string password);
-    Task<bool> TryUnlockAsync(string password);
-    Task<bool> TryChangePasswordAsync(string current, string replacement);
-    Task<PreparedCredentials?> PrepareCredentialsAsync(CredentialChange change, string credential, string? newPassword = null);
-    Task CommitCredentialsAsync(PreparedCredentials prepared);
-    Task CancelCredentialsAsync(PreparedCredentials prepared);
-    Task LockAsync();
-    Task ChangePasswordAsync(string oldPassword, string newPassword);
-    Task<string> RecoverAsync(string recoveryCode, string newPassword);
-    Task<string> RenewRecoveryCodeAsync(string password);
-    Task SetProtectionSettingsAsync(bool hideDetails, int idleMinutes);
-    Task ProtectAsync(string noteId);
-    Task UnprotectAsync(string noteId);
-}
-
 /// <summary>Shared by the UI and the archive: at least 12 characters, at least 5 of them different.</summary>
 public static class PasswordPolicy
 {

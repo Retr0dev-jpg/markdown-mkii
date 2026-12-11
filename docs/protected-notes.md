@@ -18,7 +18,7 @@ Unlock waits a growing interval after each wrong attempt (half a second per fail
 
 ## Archive and keys
 
-`NoteDatabase.Protection.cs`, `NoteDatabase.ProtectedNotes.cs`, and `NoteProtection.cs` implement the `INoteProtection` contract and the SQLite 1 → 2 migration; `NoteDatabase.Integrity.cs` adds the integrity seal (schema 3, below).
+`NoteDatabase.Protection.cs`, `NoteDatabase.ProtectedNotes.cs`, and `NoteProtection.cs` implement protected notes and the SQLite 1 → 2 migration; `NoteDatabase.Credentials.cs` holds the credential flows the app uses (unlock, password change, and the prepare/commit of setup, recovery, and renewal); `NoteDatabase.Integrity.cs` adds the integrity seal (schema 3, below).
 
 | Item | Persistence |
 | --- | --- |
