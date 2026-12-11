@@ -13,17 +13,10 @@ public class XamlThemeResourceTests
     [Fact]
     public void Theme_Dependent_Resources_Live_In_Theme_Dictionaries()
     {
-        var app = Path.Combine(ResourceParityTests.FindRepoRoot(), "src", "MarkdownMkII.App");
         var violations = new List<string>();
-        foreach (var path in Directory.EnumerateFiles(app, "*.xaml", SearchOption.AllDirectories))
+        foreach (var (relative, document) in AppSources.AppXaml())
         {
-            var relative = Path.GetRelativePath(app, path);
-            if (relative.StartsWith("bin" + Path.DirectorySeparatorChar) || relative.StartsWith("obj" + Path.DirectorySeparatorChar))
-            {
-                continue;
-            }
-
-            foreach (var resources in XDocument.Load(path).Descendants().Where(e => e.Name.LocalName.EndsWith(".Resources", StringComparison.Ordinal)))
+            foreach (var resources in document.Descendants().Where(e => e.Name.LocalName.EndsWith(".Resources", StringComparison.Ordinal)))
             {
                 foreach (var resource in resources.Descendants())
                 {
