@@ -34,7 +34,8 @@ public sealed partial class NoteDatabase
         if (target.Length == 0)
             return [];
         var id = target.StartsWith("note:", StringComparison.OrdinalIgnoreCase) ? target[5..].TrimStart('/') : target;
-        var sql = $"SELECT {SummaryColumns} FROM Catalog n LEFT JOIN CatalogCategories c ON c.Id=n.CategoryId WHERE n.Trashed=0 AND (n.Id=$id OR n.Title=$title COLLATE NOCASE) ORDER BY n.Modified DESC LIMIT 100";
+        // The catalog title is the session one when present, else the public one (indexed by NotesTitle).
+        var sql = $"SELECT {SummaryColumns} FROM Catalog n LEFT JOIN CatalogCategories c ON c.Id=n.CategoryId WHERE n.rowid IN(SELECT rowid FROM main.Notes WHERE Id=$id AND Trashed=0 UNION ALL SELECT rowid FROM main.Notes WHERE Title=$title COLLATE NOCASE AND Trashed=0 AND rowid NOT IN({SessionRows}) UNION ALL SELECT x.rowid FROM session.Metadata m CROSS JOIN main.Notes x ON x.Id=m.Id WHERE m.Title=$title COLLATE NOCASE AND x.Trashed=0) ORDER BY n.Modified DESC LIMIT 100";
         using var cmd = Command(db, sql, ("$id", id), ("$title", target));
         using var r = cmd.ExecuteReader();
         var result = new List<NoteSummary>();
@@ -44,8 +45,9 @@ public sealed partial class NoteDatabase
     }, token);
     public Task<IReadOnlyList<(string Id, string Title, int Line)>> BacklinksAsync(string id, string title) => Read<IReadOnlyList<(string, string, int)>>(db =>
     {
+        // One indexed lookup per kind of target (LinksTarget, LinksTargetNoCase), then the linking notes by id.
         // An empty title would match every link indexed with an empty target.
-        using var cmd = Command(db, "SELECT DISTINCT n.Id,n.Title,l.Line FROM (SELECT NoteId,Target,Label,Line FROM NoteLinks UNION ALL SELECT NoteId,Target,Label,Line FROM session.Links) l JOIN Catalog n ON n.Id=l.NoteId WHERE n.Trashed=0 AND (l.Target=$uri OR l.Target=$short OR l.Target=$title COLLATE NOCASE AND $title<>'') LIMIT 200", ("$uri", "note://" + id), ("$short", "note:" + id), ("$title", title.Trim()));
+        using var cmd = Command(db, "SELECT DISTINCT n.Id,n.Title,l.Line FROM (SELECT NoteId,Line FROM NoteLinks WHERE Target IN($uri,$short) UNION ALL SELECT NoteId,Line FROM NoteLinks WHERE Target=$title COLLATE NOCASE AND $title<>'' UNION ALL SELECT NoteId,Line FROM session.Links WHERE Target IN($uri,$short) OR Target=$title COLLATE NOCASE AND $title<>'') l CROSS JOIN Catalog n ON n.Id=l.NoteId WHERE n.Trashed=0 LIMIT 200", ("$uri", "note://" + id), ("$short", "note:" + id), ("$title", title.Trim()));
         using var r = cmd.ExecuteReader();
         var result = new List<(string, string, int)>();
         while (r.Read())
@@ -244,6 +246,7 @@ public sealed partial class NoteDatabase
                 ForgetAnchor();
                 backup.BackupDatabase(db);
                 MigrateProtection(db);
+                EnsureIndexes(db);
                 // Restoring is an explicit choice of an older state: the restored seal becomes the new reference.
                 ForgetAnchor();
             }).ConfigureAwait(false);

@@ -15,6 +15,38 @@ public sealed class CategoryTests : IDisposable
     }
 
     [Fact]
+    public async Task FiltersUsePrivateValuesWhileUnlockedAndPublicOnesWhileLocked()
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync("test passphrase for notes");
+        var work = await db.AddCategoryAsync("Lavoro");
+        var secret = await db.CreateProtectedAsync("Segreto", "hidden");
+        await db.SetProtectionSettingsAsync(true, 5);
+        await db.UpdateMetadataAsync(secret.Summary.Id, "Segreto", true, NoteColor.None, work, ["x"]);
+        var marked = await db.CreateAsync("Marked", "text");
+        await db.UpdateMetadataAsync(marked.Summary.Id, "Marked", true, NoteColor.None, work, ["x"]);
+        var plain = await db.CreateAsync("Plain", "text");
+        async Task<string[]> Ids(NoteQuery query) => (await db.QueryAsync(query)).Items.Select(n => n.Id).Order().ToArray();
+        string[] Sorted(params string[] ids) => ids.Order().ToArray();
+
+        Assert.Equal(Sorted(secret.Summary.Id, marked.Summary.Id), await Ids(new(Collection: NoteCollection.Favorites)));
+        Assert.Equal(Sorted(secret.Summary.Id, marked.Summary.Id), await Ids(new(CategoryId: work)));
+        Assert.Equal(Sorted(plain.Summary.Id), await Ids(new(CategoryId: "")));
+        Assert.Equal(Sorted(secret.Summary.Id, marked.Summary.Id), await Ids(new(Tag: "X")));
+        Assert.Equal(2, Assert.Single(await db.LabelsAsync(true)).Count);
+        Assert.Equal(secret.Summary.Id, Assert.Single(await db.ResolveAsync("segreto")).Id);
+
+        await db.LockAsync();
+
+        Assert.Equal(Sorted(marked.Summary.Id), await Ids(new(Collection: NoteCollection.Favorites)));
+        Assert.Equal(Sorted(marked.Summary.Id), await Ids(new(CategoryId: work)));
+        Assert.Equal(Sorted(secret.Summary.Id, plain.Summary.Id), await Ids(new(CategoryId: "")));
+        Assert.Equal(Sorted(marked.Summary.Id), await Ids(new(Tag: "x")));
+        Assert.Equal(1, Assert.Single(await db.LabelsAsync(true)).Count);
+        Assert.Empty(await db.ResolveAsync("segreto"));
+    }
+
+    [Fact]
     public async Task ACategoryOnlyHiddenProtectedNotesUseCanBeGivenToPublicNotes()
     {
         var db = Database;

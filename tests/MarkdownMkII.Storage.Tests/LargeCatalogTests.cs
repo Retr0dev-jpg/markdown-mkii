@@ -14,14 +14,20 @@ public sealed class LargeCatalogTests(ITestOutputHelper output)
         {
             var db = new NoteDatabase(path);
             await db.InitializeAsync();
+            var category = await db.AddCategoryAsync("Lavoro");
+            var tag = await db.AddTagAsync("finanza");
             using (var connection = new SqliteConnection("Data Source=" + path))
             {
                 connection.Open();
                 using var command = connection.CreateCommand();
-                command.CommandText = """
+                // Bodies of about 1 KB make every query that reads whole rows visibly slow.
+                command.CommandText = $"""
                     WITH RECURSIVE sample(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM sample WHERE n<100000)
-                    INSERT INTO Notes(Id,Title,Markdown,Preview,Created,Modified)
-                    SELECT printf('%032d',n),'Nota '||n,'Contenuto caffè '||n,'Contenuto',n,n FROM sample;
+                    INSERT INTO Notes(Id,Title,Markdown,Preview,Created,Modified,Favorite,CategoryId)
+                    SELECT printf('%032d',n),'Nota '||n,'Contenuto caffè '||n||' '||hex(zeroblob(500)),'Contenuto',n,n,n%100=0,CASE WHEN n%50=0 THEN '{category}' END FROM sample;
+                    INSERT INTO NoteTags(NoteId,TagId) SELECT Id,'{tag}' FROM Notes WHERE rowid%70=0;
+                    WITH RECURSIVE sample(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM sample WHERE n<300000)
+                    INSERT INTO NoteLinks(NoteId,Target,Label,Line) SELECT printf('%032d',1+n%100000),'Nota '||(1+n*7%100000),'link',n%40 FROM sample;
                     """;
                 command.ExecuteNonQuery();
             }
@@ -43,6 +49,33 @@ public sealed class LargeCatalogTests(ITestOutputHelper output)
             Assert.Empty(first.Items.Select(n => n.Id).Intersect(last.Items.Select(n => n.Id)));
             Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"Catalog queries took {stopwatch.Elapsed}");
             output.WriteLine($"100,000 notes: first page + last page + FTS search in {stopwatch.ElapsedMilliseconds} ms.");
+
+            // Filters, resolution, backlinks and label counts must use the indexes, not scan every note.
+            stopwatch.Restart();
+            var favorites = await db.QueryAsync(new(Collection: NoteCollection.Favorites));
+            var inCategory = await db.QueryAsync(new(CategoryId: category));
+            var withoutCategory = await db.QueryAsync(new(CategoryId: "", Offset: 100));
+            var tagged = await db.QueryAsync(new(Tag: "finanza"));
+            var labels = await db.LabelsAsync(true);
+            for (var i = 1; i <= 20; i++)
+            {
+                var id = (i * 4999).ToString("D32");
+                Assert.Equal(id, Assert.Single(await db.ResolveAsync("nota " + i * 4999)).Id);
+                Assert.Equal(id, Assert.Single(await db.ResolveAsync("note://" + id)).Id);
+                Assert.Single(await db.BacklinksAsync(id, "Nota " + i * 4999));
+            }
+            stopwatch.Stop();
+            Assert.Equal(1000, favorites.Total);
+            Assert.All(favorites.Items, n => Assert.True(n.Favorite));
+            Assert.Equal(2000, inCategory.Total);
+            Assert.All(inCategory.Items, n => Assert.Equal("Lavoro", n.Category));
+            Assert.Equal(98000, withoutCategory.Total);
+            Assert.Equal(100, withoutCategory.Items.Count);
+            Assert.All(withoutCategory.Items, n => Assert.Null(n.CategoryId));
+            Assert.Equal(1428, tagged.Total);
+            Assert.Equal(("Lavoro", 2000), (Assert.Single(labels).Name, labels[0].Count));
+            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(3), $"Filtered queries took {stopwatch.Elapsed}");
+            output.WriteLine($"100,000 notes: filters, 40 resolves, 20 backlink lists and label counts in {stopwatch.ElapsedMilliseconds} ms.");
         }
         finally
         {

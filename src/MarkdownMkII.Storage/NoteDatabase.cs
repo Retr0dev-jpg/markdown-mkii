@@ -52,7 +52,7 @@ public sealed partial class NoteDatabase : INoteRepository, INoteResources
         Execute(db, "PRAGMA journal_mode=WAL;");
         if (version >= 1)
         {
-            Execute(db, "CREATE INDEX IF NOT EXISTS NotesTitle ON Notes(Title COLLATE NOCASE) WHERE Trashed=0;");
+            EnsureIndexes(db);
             MigrateProtection(db);
             return;
         }
@@ -93,8 +93,16 @@ public sealed partial class NoteDatabase : INoteRepository, INoteResources
             PRAGMA user_version=1;
             """);
         transaction.Commit();
+        EnsureIndexes(db);
         MigrateProtection(db);
     });
+
+    // Indexes added after schema 1. They change no data, so archives without them (older ones, restored
+    // backups) get them on open and stay readable by earlier versions.
+    private static void EnsureIndexes(SqliteConnection db) => Execute(db, """
+        CREATE INDEX IF NOT EXISTS NotesTitle ON Notes(Title COLLATE NOCASE) WHERE Trashed=0;
+        CREATE INDEX IF NOT EXISTS LinksTargetNoCase ON NoteLinks(Target COLLATE NOCASE);
+        """);
     private async Task<T> Read<T>(Func<SqliteConnection, T> action, CancellationToken token = default)
     {
         await InitializeAsync().ConfigureAwait(false);
@@ -168,6 +176,9 @@ public sealed partial class NoteDatabase : INoteRepository, INoteResources
     }
 
     private const string SummaryColumns = "n.Id,n.Title,n.Preview,n.Modified,n.Favorite,n.Color,n.CategoryId,c.Name,n.Archived,n.Trashed,n.Protected";
+    // Rows whose catalog values come from the session metadata rather than from the public columns.
+    // CROSS JOIN keeps the small session table as the outer loop.
+    private const string SessionRows = "SELECT x.rowid FROM session.Metadata m CROSS JOIN main.Notes x ON x.Id=m.Id";
     private NoteSummary Summary(SqliteDataReader r, IReadOnlyList<string>? tags = null) => new(r.GetString(0), r.GetString(1), r.GetString(2), DateTimeOffset.FromUnixTimeMilliseconds(r.GetInt64(3)), r.GetBoolean(4), (NoteColor)r.GetInt32(5), r.IsDBNull(6) ? null : r.GetString(6), r.IsDBNull(7) ? null : r.GetString(7), tags ?? [], r.GetBoolean(8), r.GetBoolean(9), r.GetBoolean(10), r.GetBoolean(10) && !IsUnlocked);
     private static string[] Tags(SqliteConnection db, string id)
     {
@@ -312,23 +323,26 @@ public sealed partial class NoteDatabase : INoteRepository, INoteResources
     private static (string Where, List<(string, object?)> Parameters) QueryPredicate(NoteQuery query)
     {
         var parameters = new List<(string, object? )>();
+        // Favorite and category are catalog values (session metadata over the public columns). Each filter is
+        // an exact row set built from indexed public columns plus the session catalog, so no note row is read.
         var where = query.Collection switch
         {
             NoteCollection.Trash => "n.Trashed=1",
             NoteCollection.Archive => "n.Trashed=0 AND n.Archived=1",
-            NoteCollection.Favorites => "n.Trashed=0 AND n.Archived=0 AND n.Favorite=1",
+            NoteCollection.Favorites => $"n.Trashed=0 AND n.Archived=0 AND n.rowid IN(SELECT rowid FROM main.Notes WHERE Favorite=1 AND Trashed=0 AND Archived=0 AND rowid NOT IN({SessionRows}) UNION ALL SELECT x.rowid FROM session.Metadata m CROSS JOIN main.Notes x ON x.Id=m.Id WHERE coalesce(m.Favorite,x.Favorite)=1)",
             _ => "n.Trashed=0 AND n.Archived=0"
         };
         if (query.CategoryId is not null)
         {
-            where += query.CategoryId.Length == 0 ? " AND n.CategoryId IS NULL" : " AND n.CategoryId=$category";
+            var match = query.CategoryId.Length == 0 ? "IS NULL" : "=$category";
+            where += $" AND n.rowid IN(SELECT rowid FROM main.Notes WHERE CategoryId {match} AND rowid NOT IN({SessionRows}) UNION ALL SELECT x.rowid FROM session.Metadata m CROSS JOIN main.Notes x ON x.Id=m.Id WHERE m.CategoryId {match})";
             if (query.CategoryId.Length > 0)
                 parameters.Add(("$category", query.CategoryId));
         }
 
         if (!string.IsNullOrWhiteSpace(query.Tag))
         {
-            where += " AND EXISTS(SELECT 1 FROM CatalogTags t WHERE t.NoteId=n.Id AND t.Normalized=$tag)";
+            where += " AND n.Id IN(SELECT NoteId FROM CatalogTags WHERE Normalized=$tag)";
             parameters.Add(("$tag", Normalize(query.Tag.TrimStart('#'))));
         }
 
@@ -428,7 +442,8 @@ public sealed partial class NoteDatabase : INoteRepository, INoteResources
     public Task<string> AddTagAsync(string name) => Write(db => EnsureLabel(db, "Tags", name.TrimStart('#')));
     public Task<IReadOnlyList<NamedLabel>> LabelsAsync(bool categories) => Read<IReadOnlyList<NamedLabel>>(db =>
     {
-        var sql = categories ? "SELECT c.Id,c.Name,count(n.Id) FROM CatalogCategories c LEFT JOIN Catalog n ON n.CategoryId=c.Id AND n.Trashed=0 GROUP BY c.Id,c.Name ORDER BY c.Name COLLATE NOCASE" : "SELECT coalesce(t.Id,ct.Name),ct.Name,count(DISTINCT n.Id) FROM (SELECT Name,Normalized FROM CatalogTags UNION SELECT Name,Normalized FROM Tags) ct LEFT JOIN Tags t ON t.Normalized=ct.Normalized LEFT JOIN CatalogTags nt ON nt.Normalized=ct.Normalized LEFT JOIN Notes n ON n.Id=nt.NoteId AND n.Trashed=0 GROUP BY ct.Normalized ORDER BY ct.Normalized";
+        // +Trashed keeps the planner on NotesCategory, which covers the public half of the count.
+        var sql = categories ? $"SELECT c.Id,c.Name,coalesce(k.Count,0) FROM CatalogCategories c LEFT JOIN (SELECT CategoryId,count(*) AS Count FROM (SELECT CategoryId FROM main.Notes WHERE CategoryId IS NOT NULL AND +Trashed=0 AND rowid NOT IN({SessionRows}) UNION ALL SELECT m.CategoryId FROM session.Metadata m CROSS JOIN main.Notes x ON x.Id=m.Id WHERE m.CategoryId IS NOT NULL AND x.Trashed=0) GROUP BY CategoryId) k ON k.CategoryId=c.Id ORDER BY c.Name COLLATE NOCASE" :"SELECT coalesce(t.Id,ct.Name),ct.Name,count(DISTINCT n.Id) FROM (SELECT Name,Normalized FROM CatalogTags UNION SELECT Name,Normalized FROM Tags) ct LEFT JOIN Tags t ON t.Normalized=ct.Normalized LEFT JOIN CatalogTags nt ON nt.Normalized=ct.Normalized LEFT JOIN Notes n ON n.Id=nt.NoteId AND n.Trashed=0 GROUP BY ct.Normalized ORDER BY ct.Normalized";
         using var cmd = Command(db, sql);
         using var r = cmd.ExecuteReader();
         var result = new List<NamedLabel>();
