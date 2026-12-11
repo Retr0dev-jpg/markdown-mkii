@@ -1,4 +1,7 @@
-﻿namespace MarkdownMkII.Core.Text;
+﻿using Markdig.Syntax;
+using MarkdownMkII.Core.Markdown;
+
+namespace MarkdownMkII.Core.Text;
 
 public static partial class MarkdownEditing
 {
@@ -211,14 +214,29 @@ public static partial class MarkdownEditing
         return string.Join('\n', lines);
     }
 
-    /// <summary>Lines that text commands must not rewrite: fenced code and the front matter block.</summary>
-    private static bool[] ProtectedLines(string text, LineMap map)
+    /// <summary>
+    /// Lines that text commands must not rewrite: code (fenced, also unclosed, and indented), the front matter
+    /// and, when <paramref name="html"/> is set, raw HTML blocks.
+    /// </summary>
+    private static bool[] ProtectedLines(string text, LineMap map, bool html = true)
     {
         var result = MarkdownFence.CodeLines(map);
         if (FrontMatter.TryLocate(text, out _, out _, out var bodyStart))
         {
             var last = map.LineOfOffset(Math.Max(0, bodyStart - 1));
             for (var i = 0; i <= last && i < result.Length; i++) result[i] = true;
+        }
+
+        // The parser also finds indented code, code nested in lists and quotes, and HTML blocks.
+        foreach (var block in Markdig.Markdown.Parse(text, PipelineFactory.Export).Descendants<LeafBlock>())
+        {
+            if (block is not CodeBlock && !(html && block is HtmlBlock))
+            {
+                continue;
+            }
+
+            var last = map.LineOfOffset(Math.Max(block.Span.Start, block.Span.End));
+            for (var i = map.LineOfOffset(block.Span.Start); i <= last && i < result.Length; i++) result[i] = true;
         }
 
         return result;
