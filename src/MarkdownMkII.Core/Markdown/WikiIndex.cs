@@ -1,4 +1,5 @@
-﻿using MarkdownMkII.Core.Services;
+﻿using Markdig.Syntax;
+using MarkdownMkII.Core.Services;
 using MarkdownMkII.Core.Text;
 
 namespace MarkdownMkII.Core.Markdown;
@@ -265,7 +266,16 @@ public static class WikiIndex
             return title.Trim();
         }
 
-        return TocExtractor.Extract(markdown).FirstOrDefault()?.Title ?? StemFromPath(path);
+        // A section heading or a quoted title does not name the note.
+        var document = Markdig.Markdown.Parse(markdown, PipelineFactory.Preview);
+        var lines = new LineMap(markdown);
+        var titleLines = document.OfType<HeadingBlock>()
+            .Where(heading => heading.Level == 1)
+            .Select(heading => lines.LineOfOffset(heading.Span.Start))
+            .ToHashSet();
+        return TocExtractor.Extract(document, lines.LineCount, lines)
+            .FirstOrDefault(node => node.Level == 1 && titleLines.Contains(node.SourceLine))?.Title
+            ?? StemFromPath(path);
     }
 
     private static string? ExtractBlock(LineMap map, string id)

@@ -48,6 +48,14 @@ public class WikiIndexTests
         }
     }
 
+    [Theory]
+    [InlineData("Intro text\n\n## Overview\n\nBody\n", "Meeting notes")]
+    [InlineData("> # Quoted title\n\ntext\n", "Meeting notes")]
+    [InlineData("## Overview\n\n# Real title\n", "Real title")]
+    [InlineData("---\ntitle: From front matter\n---\n# Heading\n", "From front matter")]
+    public void NoteTitle_Uses_Only_A_Top_Level_H1(string markdown, string expected)
+        => Assert.Equal(expected, WikiIndex.NoteTitle(Path.Combine("vault", "Meeting notes.md"), markdown));
+
     [Fact]
     public void WikiLinks_AtCaret_And_MarkdownLinkAt()
     {
