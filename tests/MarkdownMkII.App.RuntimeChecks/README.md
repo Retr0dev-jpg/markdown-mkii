@@ -69,8 +69,20 @@ evaluate:
 
 The result must start with `PASS`. Every number shown must sit on the first row
 of its line, the first visible line must have a number, and the current-line
-band must sit on the caret line. Repeat after scrolling with the wheel and by
-dragging the minimap, and after resizing the window.
+band must sit on the caret line; the work area must keep following the window
+and a hidden outline must take no room. Repeat after scrolling with the wheel and
+by dragging the minimap, after resizing the window, and after dragging the
+editor/preview and outline splitters with the outline shown and hidden.
+
+Then open a note (a protected one as well), switch to Settings or Info, pause
+again, and evaluate:
+
+```csharp
+?MarkdownMkII.RuntimeChecks.EditorChecks.RunAfterLeaving()
+```
+
+The result must start with `PASS`: the editor page left behind holds no text,
+preview, outline rows, minimap, gutter or status.
 
 ## Editor context menu regression
 
