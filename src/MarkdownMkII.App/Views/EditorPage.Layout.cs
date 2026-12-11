@@ -173,35 +173,51 @@ public sealed partial class EditorPage
             minimapText = tab.Text;
             minimapHeight = height;
             minimapWidth = width;
-            MinimapCanvas.Children.Clear();
             var map = tab.Metrics.Lines;
             miniatureExtent = Math.Min(height, Math.Max(4, map.LineCount * 4.0));
             var step = Math.Max(1, (int)Math.Ceiling(map.LineCount / 400.0));
+            var glyphHeight = Math.Max(1, Math.Min(4, miniatureExtent * step / map.LineCount));
+            minimapFont ??= new FontFamily("Cascadia Code");
+            var shown = 0;
             for (var line = 0; line < map.LineCount; line += step)
             {
                 var text = map.LineText(line);
                 if (string.IsNullOrWhiteSpace(text)) continue;
                 var heading = text.TrimStart().StartsWith('#');
-                var glyph = new TextBlock
+                TextBlock glyph;
+                if (shown < MinimapCanvas.Children.Count) glyph = (TextBlock)MinimapCanvas.Children[shown];
+                else
                 {
-                    Text = text[..Math.Min(text.Length, 90)].Replace("\t", "  "),
-                    FontFamily = new FontFamily("Cascadia Code"),
-                    FontSize = 3,
-                    LineHeight = 4,
-                    MaxWidth = width,
-                    MaxHeight = Math.Max(1, Math.Min(4, miniatureExtent * step / map.LineCount)),
-                    TextWrapping = TextWrapping.NoWrap,
-                    Foreground = EditorBox.Foreground,
-                    FontWeight = heading ? FontWeights.Bold : FontWeights.Normal,
-                    Opacity = heading ? 0.9 : 0.6,
-                    IsHitTestVisible = false
-                };
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(glyph, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+                    glyph = new TextBlock { FontFamily = minimapFont, FontSize = 3, LineHeight = 4, TextWrapping = TextWrapping.NoWrap, IsHitTestVisible = false };
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(glyph, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+                    MinimapCanvas.Children.Add(glyph);
+                }
+                glyph.Text = text[..Math.Min(text.Length, 90)].Replace("\t", "  ");
+                glyph.MaxWidth = width;
+                glyph.MaxHeight = glyphHeight;
+                glyph.Foreground = EditorBox.Foreground;
+                glyph.FontWeight = heading ? FontWeights.Bold : FontWeights.Normal;
+                glyph.Opacity = heading ? 0.9 : 0.6;
                 Canvas.SetTop(glyph, line / (double)map.LineCount * miniatureExtent);
-                MinimapCanvas.Children.Add(glyph);
+                shown++;
             }
+            while (MinimapCanvas.Children.Count > shown) MinimapCanvas.Children.RemoveAt(MinimapCanvas.Children.Count - 1);
         }
         UpdateMinimapViewport();
+    }
+
+    // Typing changes the text on every key: rebuild the miniature once the text settles.
+    private void ScheduleMinimap()
+    {
+        if (minimapTimer is null)
+        {
+            minimapTimer = DispatcherQueue.CreateTimer();
+            minimapTimer.IsRepeating = false;
+            minimapTimer.Interval = TimeSpan.FromMilliseconds(400);
+            minimapTimer.Tick += (_, _) => RebuildMinimap();
+        }
+        minimapTimer.Stop();
+        minimapTimer.Start();
     }
 
     private void UpdateMinimapViewport()

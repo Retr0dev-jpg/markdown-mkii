@@ -34,6 +34,8 @@ public sealed partial class EditorPage : Page, IEditorHost
     private readonly DispatcherQueueTimer highlightTimer;
     private readonly DispatcherQueueTimer chromeHideTimer;
     private string? minimapText;
+    private DispatcherQueueTimer? minimapTimer;
+    private Microsoft.UI.Xaml.Media.FontFamily? minimapFont;
     private double minimapHeight;
     private double minimapWidth;
     private double miniatureExtent;

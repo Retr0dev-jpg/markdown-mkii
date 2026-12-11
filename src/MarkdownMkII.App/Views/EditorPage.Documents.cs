@@ -29,7 +29,7 @@ public sealed partial class EditorPage
             if (SettingsService.Instance.Preview.LivePreview) { parseTimer.Stop(); parseTimer.Start(); }
             else RefreshPreview(force: true);
             RebuildLineNumbers();
-            RebuildMinimap();
+            ScheduleMinimap();
             UpdateStatus();
         }
         finally
@@ -170,7 +170,7 @@ public sealed partial class EditorPage
         highlightTimer.Stop();
         highlightTimer.Start();
         RebuildLineNumbers();
-        RebuildMinimap();
+        ScheduleMinimap();
         UpdateStatus();
     }
 

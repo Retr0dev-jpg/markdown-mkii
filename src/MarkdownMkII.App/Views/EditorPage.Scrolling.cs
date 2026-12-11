@@ -100,6 +100,7 @@ public sealed partial class EditorPage
         editorAnchorOffset = -1;
         anchorHeld = false;
         rewrapTimer?.Stop();
+        minimapTimer?.Stop();
         scrollSync.Reset();
     }
 

@@ -111,7 +111,7 @@ public sealed partial class EditorPage
                 HeadingFold.HasBody(node)))
             .ToList();
         RebuildHeadingRail();
-        RebuildMinimap();
+        ScheduleMinimap();
     }
 
     private void RebuildHeadingRail()
