@@ -152,6 +152,24 @@ public sealed class MarkdownTransferTests : IDisposable
     }
 
     [Fact]
+    public async Task ReimportingAFileWhoseNoteIsInTheTrashCreatesANewNote()
+    {
+        Directory.CreateDirectory(root);
+        var path = Path.Combine(root, "a.md");
+        await File.WriteAllTextAsync(path, "# A\n");
+        var db = new NoteDatabase(Path.Combine(root, "notes.db"));
+        var transfer = new MarkdownTransfer(db);
+        var first = Assert.Single((await transfer.ImportAsync(await MarkdownTransfer.InspectAsync([path]))).NoteIds);
+        await db.SetStateAsync(first, false, true);
+
+        var second = Assert.Single((await transfer.ImportAsync(await MarkdownTransfer.InspectAsync([path]))).NoteIds);
+
+        Assert.NotEqual(first, second);
+        Assert.Equal(second, Assert.Single((await db.QueryAsync(new())).Items).Id);
+        Assert.Equal(second, Assert.Single((await transfer.ImportAsync(await MarkdownTransfer.InspectAsync([path]))).NoteIds));
+    }
+
+    [Fact]
     public void ReferencesExcludeCodeAndNormalizeWikiWithoutDuplicates()
     {
         var references = NoteDatabase.ExtractLinks("[[Target#Heading|label]] `[[fake]]`\n\n```md\n[[fake]]\n```\n");

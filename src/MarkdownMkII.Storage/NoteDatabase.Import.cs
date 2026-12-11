@@ -4,7 +4,8 @@ public sealed partial class NoteDatabase
     internal Task<NoteDocument?> FindImportAsync(string path, string hash) => Read(db =>
     {
         var id = Scalar(db, "SELECT NoteId FROM ImportSources WHERE Source=$source AND Hash=$hash", ("$source", Path.GetFullPath(path).ToUpperInvariant()), ("$hash", hash)) as string;
-        return id is null ? null : Get(db, id);
+        // A note in the trash does not count: importing the file again brings it back as a new note.
+        return id is not null && Get(db, id) is { Summary.Trashed: false } note ? note : null;
     });
 
     /// <summary>Creates an imported note with its labels and import record in one transaction, so a failure leaves nothing behind.</summary>
