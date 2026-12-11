@@ -276,7 +276,35 @@ public static partial class MarkdownEditing
     }
 
     public static EditResult ToggleQuote(string text, int start, int length)
-        => ToggleLinePrefix(text, start, length, "> ");
+    {
+        text ??= string.Empty;
+        var map = new LineMap(text);
+        var (firstLine, lastLine) = SelectedLines(map, start, length);
+        if (AnyCodeLine(map, firstLine, lastLine))
+        {
+            return new EditResult(text, start, length);
+        }
+
+        // Blank lines inside a quote may be a bare ">" or nothing at all.
+        var content = Enumerable.Range(firstLine, lastLine - firstLine + 1).Select(map.LineText).Where(line => line.Trim().Length > 0).ToList();
+        var allQuoted = content.Count > 0 && content.All(line => line.TrimStart(' ').StartsWith('>'));
+        return TransformLines(text, firstLine, lastLine, lineText =>
+        {
+            if (!allQuoted)
+            {
+                return "> " + lineText;
+            }
+
+            var indent = lineText.Length - lineText.TrimStart(' ').Length;
+            if (indent == lineText.Length)
+            {
+                return lineText;
+            }
+
+            var rest = lineText[(indent + 1)..];
+            return lineText[..indent] + (rest.StartsWith(' ') ? rest[1..] : rest);
+        }, start, length);
+    }
 
     public static EditResult NestQuote(string text, int start, int length)
     {
@@ -1146,38 +1174,6 @@ public static partial class MarkdownEditing
         }
 
         return false;
-    }
-
-    private static EditResult ToggleLinePrefix(string text, int start, int length, string prefix)
-    {
-        text ??= string.Empty;
-        var map = new LineMap(text);
-        var (firstLine, lastLine) = SelectedLines(map, start, length);
-        if (AnyCodeLine(map, firstLine, lastLine))
-        {
-            return new EditResult(text, start, length);
-        }
-
-        var allPrefixed = true;
-        for (var line = firstLine; line <= lastLine; line++)
-        {
-            if (!map.LineText(line).TrimStart(' ').StartsWith(prefix, StringComparison.Ordinal))
-            {
-                allPrefixed = false;
-                break;
-            }
-        }
-
-        return TransformLines(text, firstLine, lastLine, lineText =>
-        {
-            if (allPrefixed)
-            {
-                var indent = lineText.Length - lineText.TrimStart(' ').Length;
-                return lineText[..indent] + lineText[(indent + prefix.Length)..];
-            }
-
-            return prefix + lineText;
-        }, start, length);
     }
 
     private static EditResult TransformLines(
