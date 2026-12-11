@@ -11,15 +11,12 @@ public sealed record MarkdownIssue(int Line, string Code, string? Subject = null
 
 public static class MarkdownDiagnostics
 {
-    public static IReadOnlyList<MarkdownIssue> Analyze(
-        string markdown,
-        string? documentPath = null,
-        IEnumerable<string>? vaultFolders = null)
+    public static IReadOnlyList<MarkdownIssue> Analyze(string markdown, string? documentPath = null)
     {
         markdown ??= string.Empty;
         var syntax = Markdig.Markdown.Parse(markdown, Markdown.PipelineFactory.Preview);
         var lines = new LineMap(markdown);
-        return Analyze(markdown, syntax, lines, TocExtractor.Extract(syntax, lines.LineCount, lines), documentPath, vaultFolders);
+        return Analyze(markdown, syntax, lines, TocExtractor.Extract(syntax, lines.LineCount, lines), documentPath);
     }
 
     /// <summary>Checks a document that <see cref="DocumentParser"/> has already parsed, without parsing it again.</summary>
@@ -28,8 +25,7 @@ public static class MarkdownDiagnostics
         MarkdownDocument syntax,
         LineMap map,
         IReadOnlyList<OutlineNode> outline,
-        string? documentPath,
-        IEnumerable<string>? vaultFolders)
+        string? documentPath)
     {
         if (markdown.Length == 0)
         {
@@ -41,7 +37,7 @@ public static class MarkdownDiagnostics
         AnalyzeLinks(syntax, map, documentPath, issues);
         AnalyzeStrayBackticks(markdown, syntax, map, issues);
         AnalyzeTrailingWhitespace(map, CodeLines(syntax, map), issues);
-        AnalyzeWikiLinks(syntax, map, new Markdown.WikiIndex.HeadingIndex(outline, map), documentPath, vaultFolders, issues);
+        AnalyzeWikiLinks(syntax, map, new Markdown.WikiIndex.HeadingIndex(outline, map), documentPath, issues);
         AnalyzeHeadings(outline, issues);
         // Next and previous issue (F8) walk the list in text order.
         return issues.OrderBy(issue => issue.Line).ToList();
@@ -181,13 +177,10 @@ public static class MarkdownDiagnostics
         LineMap map,
         Markdown.WikiIndex.HeadingIndex headings,
         string? documentPath,
-        IEnumerable<string>? vaultFolders,
         List<MarkdownIssue> issues)
     {
-        var folders = vaultFolders?.ToArray() ?? [];
-        var self = DocumentFullPath(documentPath);
         // An archive note has no folder: only links to its own headings can be checked.
-        var canResolve = self is not null || folders.Length > 0;
+        var self = DocumentFullPath(documentPath);
         foreach (var hit in Markdown.WikiLinks.Find(syntax))
         {
             bool? found = null;
@@ -195,9 +188,9 @@ public static class MarkdownDiagnostics
             {
                 found = headings.Contains(hit.Heading!);
             }
-            else if (canResolve)
+            else if (self is not null)
             {
-                var resolved = Markdown.WikiIndex.Resolve(hit.Target, documentPath, folders);
+                var resolved = Markdown.WikiIndex.Resolve(hit.Target, documentPath);
                 if (resolved is null)
                 {
                     issues.Add(new MarkdownIssue(map.LineOfOffset(hit.Start), "wiki", hit.Target));

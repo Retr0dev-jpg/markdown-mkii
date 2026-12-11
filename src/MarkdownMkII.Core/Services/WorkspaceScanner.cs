@@ -37,21 +37,6 @@ public static class WorkspaceScanner
         return paths;
     }
 
-    internal static IEnumerable<string> EnumerateMarkdownPaths(IEnumerable<string> folders)
-    {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var folder in folders)
-        {
-            foreach (var path in EnumerateMarkdownFiles(folder))
-            {
-                if (seen.Add(path))
-                {
-                    yield return path;
-                }
-            }
-        }
-    }
-
     internal static bool TryReadText(string path, out string text)
     {
         try

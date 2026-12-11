@@ -17,7 +17,7 @@ public sealed class EncodedLocalLinkTests : IDisposable
         File.WriteAllText(note, "# Heading");
         File.WriteAllText(image, "image");
         var newPath = Path.Combine(root, "nested", "A.md");
-        var preview = PreviewBuilder.Build("[note](<../note one.md>) ![image](../image%20%281%29.png)", newPath, [root]);
+        var preview = PreviewBuilder.Build("[note](<../note one.md>) ![image](../image%20%281%29.png)", newPath);
         var links = Assert.IsType<ParagraphBlockIr>(Assert.Single(preview.Blocks)).Inlines.OfType<LinkInline>().ToArray();
         Assert.Equal(note, links[0].Url);
         Assert.Equal(image, links[1].Url);
@@ -29,7 +29,7 @@ public sealed class EncodedLocalLinkTests : IDisposable
     {
         var note = Path.Combine(root, "note#one.md");
         File.WriteAllText(note, "# Heading");
-        var preview = PreviewBuilder.Build("[note](note%23one.md#heading)", Path.Combine(root, "A.md"), [root]);
+        var preview = PreviewBuilder.Build("[note](note%23one.md#heading)", Path.Combine(root, "A.md"));
         var link = Assert.IsType<LinkInline>(Assert.Single(Assert.IsType<ParagraphBlockIr>(Assert.Single(preview.Blocks)).Inlines));
         var (url, heading) = LinkResolver.SplitFragment(link.Url);
         Assert.Equal("heading", heading);

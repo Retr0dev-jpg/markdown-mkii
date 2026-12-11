@@ -53,32 +53,11 @@ public partial class FoldGitSnippetTests
     }
 
     [Fact]
-    public void Wiki_Resolves_Aliases_And_Block_Ids()
+    public void Wiki_Extracts_Block_Ids()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "mkii-alias-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        try
-        {
-            File.WriteAllText(Path.Combine(dir, "Real.md"), """
-                ---
-                aliases: [Home, Index]
-                ---
-
-                # Real
-
-                Keep this.
-
-                Target paragraph ^abc
-                """);
-            Assert.Equal(Path.Combine(dir, "Real.md"), WikiIndex.Resolve("Home", null, [dir]));
-            var section = WikiIndex.ExtractHeadingSection(File.ReadAllText(Path.Combine(dir, "Real.md")), "^abc");
-            Assert.Contains("Target paragraph", section, StringComparison.Ordinal);
-            Assert.DoesNotContain("Keep this", section, StringComparison.Ordinal);
-        }
-        finally
-        {
-            Directory.Delete(dir, recursive: true);
-        }
+        var section = WikiIndex.ExtractHeadingSection("# Real\n\nKeep this.\n\nTarget paragraph ^abc\n", "^abc");
+        Assert.Contains("Target paragraph", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("Keep this", section, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -142,7 +121,7 @@ public partial class FoldGitSnippetTests
             var note = Path.Combine(dir, "Note.md");
             File.WriteAllText(note, "![[pic.png]]\nSee [@smith2020] and [@jones].\n");
 
-            Assert.Equal(picture, WikiIndex.Resolve("pic.png", note, [dir]));
+            Assert.Equal(picture, WikiIndex.Resolve("pic.png", note));
             Assert.True(WikiIndex.IsMediaTarget("clip.mp4"));
 
             var numbered = MarkdownEditing.NumberHeadings("# A\n\n```\n# not\n```\n\n## B\n");
@@ -184,8 +163,8 @@ public partial class FoldGitSnippetTests
             var note = Path.Combine(dir, "Hub.md");
             File.WriteAllText(note, "# Hub\n\n## Local\n\nBody\n\n- parent\n  - child\n\n- [ ] Pay 2026-09-01\n- [ ] Later 2099-01-01\n\nSee [[#Local]] and [gone](missing.md)\n");
 
-            Assert.Equal(note, WikiIndex.Resolve(string.Empty, note, [dir]));
-            var parsed = DocumentParser.Parse(File.ReadAllText(note), note, vaultFolders: [dir]);
+            Assert.Equal(note, WikiIndex.Resolve(string.Empty, note));
+            var parsed = DocumentParser.Parse(File.ReadAllText(note), note);
             Assert.Contains(parsed.Preview.Blocks.OfType<ParagraphBlockIr>(), block =>
                 block.Inlines.OfType<LinkInline>().Any(link => (link.Url ?? string.Empty).Contains("#local", StringComparison.Ordinal)));
 
