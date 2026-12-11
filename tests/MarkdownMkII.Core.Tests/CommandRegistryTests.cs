@@ -43,6 +43,33 @@ public sealed class CommandRegistryTests
         return entries;
     });
 
+    // Menus and command search build dictionaries keyed by id, which throw on a duplicate at run time.
+    [Fact]
+    public void PaletteIdsAreUnique()
+        => Assert.Empty(Palette.Value.GroupBy(e => e.Id, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key));
+
+    [Fact]
+    public void DefaultShortcutsAreValidAssignableAndUnique()
+    {
+        var gestures = new Dictionary<CommandGesture, string>();
+        foreach (var entry in Palette.Value.Where(e => e.Shortcut is not null))
+        {
+            Assert.True(CommandGesture.TryParse(entry.Shortcut, out var gesture), entry.Id + ": " + entry.Shortcut);
+            Assert.True(gesture.CanAssign, entry.Id + ": " + entry.Shortcut);
+            Assert.True(gestures.TryAdd(gesture, entry.Id), entry.Id + " and " + gestures.GetValueOrDefault(gesture) + " share " + entry.Shortcut);
+        }
+    }
+
+    [Fact]
+    public void EveryPaletteLabelExistsInBothLanguages()
+    {
+        foreach (var language in new[] { "it", "en-US" })
+        {
+            var strings = ReadStrings(language);
+            Assert.Empty(Palette.Value.Where(e => !strings.ContainsKey(e.LabelKey)).Select(e => language + ": " + e.LabelKey));
+        }
+    }
+
     [Fact]
     public void PaletteLabelsAreDistinctInEveryLanguage()
     {
