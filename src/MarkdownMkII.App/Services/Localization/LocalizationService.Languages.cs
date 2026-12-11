@@ -7,7 +7,7 @@ public static partial class LocalizationService
         [(string.Empty, "LanguageSystemDefault"), ("it", "LanguageItalian"), ("en-US", "LanguageEnglish")];
 
     /// <summary>
-    /// The interface language to apply for a stored preference. "Match system" is resolved here from the
+    /// The interface language to apply for a stored preference. "Follow Windows" is resolved here from the
     /// Windows language list: clearing the persisted override does not reliably drop a language chosen
     /// in an earlier session, so an explicit supported tag is always applied.
     /// </summary>
@@ -24,7 +24,7 @@ public static partial class LocalizationService
         return DefaultLanguage;
     }
 
-    /// <summary>Whether changing the preference changes the interface language: "Match system" and the system's own language are the same.</summary>
+    /// <summary>Whether changing the preference changes the interface language: "Follow Windows" and the system's own language are the same.</summary>
     public static bool ChangesLanguage(string startup, string current, IEnumerable<string> systemLanguages)
     {
         var system = systemLanguages.ToArray();

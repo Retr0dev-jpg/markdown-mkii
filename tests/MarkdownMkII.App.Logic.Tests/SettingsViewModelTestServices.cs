@@ -9,7 +9,8 @@ namespace MarkdownMkII.Services
 
 namespace MarkdownMkII.Services.Localization
 {
-    internal static class LocalizationService
+    // The real class is partial: LocalizationService.Languages.cs is linked too, and adds the language rules.
+    public static partial class LocalizationService
     {
         public static IReadOnlyList<(string Tag, string DisplayName)> SupportedLanguages { get; } = [("it-IT", "Italiano"), ("en-US", "English")];
         public static bool RestartRequired => false;
