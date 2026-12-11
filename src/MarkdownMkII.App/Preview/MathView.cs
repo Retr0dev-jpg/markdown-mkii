@@ -234,29 +234,11 @@ internal static class MathView
     internal static Brush Paint(string? color, Brush fallback) =>
         color is not null && TryParse(color, out var parsed) ? new SolidColorBrush(parsed) : fallback;
 
-    /// <summary>#RGB, #RRGGBB or #RRGGBBAA, as written by both libraries.</summary>
     internal static bool TryParse(string text, out Windows.UI.Color color)
     {
-        color = default;
-        var hex = text.AsSpan().TrimStart('#');
-        if (hex.Length == 3)
-        {
-            Span<char> wide = [hex[0], hex[0], hex[1], hex[1], hex[2], hex[2]];
-            return TryParse("#" + new string(wide), out color);
-        }
-
-        if ((hex.Length != 6 && hex.Length != 8) || !uint.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out var value))
-        {
-            return false;
-        }
-
-        if (hex.Length == 6)
-        {
-            value = (value << 8) | 0xFF;
-        }
-
-        color = Windows.UI.Color.FromArgb((byte)value, (byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8));
-        return true;
+        var parsed = SceneColor.TryParse(text, out var argb);
+        color = Windows.UI.Color.FromArgb(argb.A, argb.R, argb.G, argb.B);
+        return parsed;
     }
 
     private static void AutomationName(UIElement element, string name) =>
