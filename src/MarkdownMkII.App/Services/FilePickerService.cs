@@ -1,4 +1,5 @@
-﻿using Windows.Storage;
+﻿using MarkdownMkII.Core.Services;
+using Windows.Storage;
 using Windows.Storage.Pickers;
 using WinRT.Interop;
 
@@ -28,6 +29,19 @@ public static class FilePickerService
         picker.FileTypeFilter.Add(".bmp");
         picker.FileTypeFilter.Add(".svg");
         return await Paused(picker.PickSingleFileAsync);
+    }
+
+    /// <summary>Where to save a copy of a local document; the copy keeps the document's own extension.</summary>
+    public static async Task<StorageFile?> SaveMarkdownAsync(string suggestedName)
+    {
+        var picker = new FileSavePicker();
+        Initialize(picker);
+        var extension = Path.GetExtension(suggestedName);
+        if (!DocumentStore.IsMarkdown(suggestedName)) extension = ".md";
+        picker.SuggestedFileName = ExportPaths.SafeFileName(Path.GetFileName(suggestedName), Localization.Strings.T("Untitled") + extension);
+        picker.FileTypeChoices.Add(Localization.Strings.T("MarkdownFileType"), [extension.ToLowerInvariant()]);
+        picker.DefaultFileExtension = extension.ToLowerInvariant();
+        return await Paused(picker.PickSaveFileAsync);
     }
 
     public static async Task<StorageFile?> SaveRecoveryAsync(string suggestedName)
