@@ -20,8 +20,6 @@ namespace MarkdownMkII.Preview;
 
 public sealed class PreviewRenderer
 {
-    public const int MaxTableRows = PreviewBuilder.MaxTableRows;
-
     /// <summary>Default RichTextBlock size, which body paragraphs use.</summary>
     private const double BodyFontSize = 14;
 
@@ -604,15 +602,7 @@ public sealed class PreviewRenderer
             "info" or "note" => "SystemFillColorAttentionBackgroundBrush",
             _ => "CardBackgroundFillColorDefaultBrush"
         };
-        Brush background;
-        try
-        {
-            background = palette.Brush(backgroundKey);
-        }
-        catch
-        {
-            background = palette.Brush("CardBackgroundFillColorDefaultBrush");
-        }
+        var background = palette.Brush(backgroundKey);
 
         if (!string.IsNullOrEmpty(container.Info))
         {

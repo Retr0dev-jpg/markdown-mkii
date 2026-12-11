@@ -11,13 +11,13 @@ namespace MarkdownMkII.Editor;
 
 public sealed class MarkdownHighlighter
 {
-    public static readonly Color Heading = Color.FromArgb(255, 0, 120, 212);
-    public static readonly Color Strong = Color.FromArgb(255, 196, 43, 28);
-    public static readonly Color Emphasis = Color.FromArgb(255, 136, 23, 152);
-    public static readonly Color Code = Color.FromArgb(255, 13, 128, 84);
-    public static readonly Color Link = Color.FromArgb(255, 0, 120, 212);
-    public static readonly Color Quote = Color.FromArgb(255, 118, 118, 118);
-    public static readonly Color FrontMatter = Color.FromArgb(255, 154, 103, 0);
+    private static readonly Color Heading = Color.FromArgb(255, 0, 120, 212);
+    private static readonly Color Strong = Color.FromArgb(255, 196, 43, 28);
+    private static readonly Color Emphasis = Color.FromArgb(255, 136, 23, 152);
+    private static readonly Color Code = Color.FromArgb(255, 13, 128, 84);
+    private static readonly Color Link = Color.FromArgb(255, 0, 120, 212);
+    private static readonly Color Quote = Color.FromArgb(255, 118, 118, 118);
+    private static readonly Color FrontMatter = Color.FromArgb(255, 154, 103, 0);
 
     public bool IsApplying { get; private set; }
 
