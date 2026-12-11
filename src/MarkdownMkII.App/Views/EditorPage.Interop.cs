@@ -136,15 +136,19 @@ public sealed partial class EditorPage
 
     private IReadOnlyList<UIElement> BuildPrintPages()
     {
-        if (NoteSecurity.Blocking || ViewModel.CurrentNote?.NoteId != printNoteId || printSession != NoteArchive.Database.SessionVersion || ViewModel.CurrentNote?.Preview is null)
+        if (NoteSecurity.Blocking || ViewModel.CurrentNote is not { } tab || tab.NoteId != printNoteId || printSession != NoteArchive.Database.SessionVersion)
         {
             return [new TextBlock { Text = string.Empty }];
         }
 
-        return previewRenderer.RenderPages(
-            ViewModel.CurrentNote.Preview,
-            editor: null,
-            SettingsService.Instance.Preview.Zoom);
+        // Without Live preview typing does not reparse: print the text as it is now.
+        if (tab.Parsed?.Text != tab.Text) tab.Reparse();
+        if (tab.Preview is null)
+        {
+            return [new TextBlock { Text = string.Empty }];
+        }
+
+        return previewRenderer.RenderPages(tab.Preview, editor: null, SettingsService.Instance.Preview.Zoom);
     }
 
     private void OnPaginate(object sender, PaginateEventArgs e)
