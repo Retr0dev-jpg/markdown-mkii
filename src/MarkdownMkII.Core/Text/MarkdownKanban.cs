@@ -33,6 +33,8 @@ public static class MarkdownKanban
             }
 
             cards.Add(new KanbanCard(title, done, line, column));
+            // Sub-tasks and notes indented under a card belong to it.
+            line = ListFold.ItemEnd(map, line);
         }
 
         if (declared.Count > 0)
@@ -142,9 +144,15 @@ public static class MarkdownKanban
         }
 
         var map = new LineMap(text);
+        var last = ListFold.ItemEnd(map, line);
+        if (heading.SourceLine >= line && heading.SourceLine <= last)
+        {
+            return new EditResult(text, 0, 0);
+        }
+
         var start = map.OffsetOfLine(line);
-        var end = line + 1 < map.LineCount ? map.OffsetOfLine(line + 1) : text.Length;
-        var extracted = text[start..end];
+        var end = map.OffsetOfLine(last + 1);
+        var extracted = Outdent(text[start..end], map.LineText(line));
         if (!extracted.EndsWith('\n'))
         {
             extracted += "\n";
@@ -154,7 +162,7 @@ public static class MarkdownKanban
         var insertLine = heading.SourceLine + 1;
         if (line < insertLine)
         {
-            insertLine--;
+            insertLine -= last - line + 1;
         }
 
         var remainingMap = new LineMap(remaining);
@@ -163,6 +171,15 @@ public static class MarkdownKanban
         var glue = insert == remaining.Length && remaining.Length > 0 && remaining[^1] is not ('\n' or '\r') ? "\n" : string.Empty;
         var next = remaining[..insert] + glue + extracted + remaining[insert..];
         return new EditResult(next, insert + glue.Length, extracted.TrimEnd('\n').Length);
+    }
+
+    /// <summary>Removes the card's own indentation from every line, so a nested card lands at the column's margin.</summary>
+    private static string Outdent(string block, string cardLine)
+    {
+        var indent = cardLine[..(cardLine.Length - cardLine.TrimStart().Length)];
+        return indent.Length == 0
+            ? block
+            : string.Join('\n', block.Split('\n').Select(line => line.StartsWith(indent, StringComparison.Ordinal) ? line[indent.Length..] : line));
     }
 
     private static string ColumnFor(

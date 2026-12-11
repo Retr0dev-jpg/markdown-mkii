@@ -21,25 +21,7 @@ public static class ListFold
                 continue;
             }
 
-            // Blank lines belong to the item only when indented content follows them.
-            var end = line;
-            for (var i = line + 1; i < map.LineCount; i++)
-            {
-                var raw = map.LineText(i);
-                if (raw.Trim().Length == 0)
-                {
-                    continue;
-                }
-
-                if (Indentation(raw) > indent)
-                {
-                    end = i;
-                    continue;
-                }
-
-                break;
-            }
-
+            var end = ItemEnd(map, line, indent);
             if (end > line)
             {
                 ranges.Add(new FenceRange(line, end));
@@ -47,6 +29,33 @@ public static class ListFold
         }
 
         return ranges;
+    }
+
+    /// <summary>The last line of the list item on <paramref name="line"/>: its sub-items and continuation lines.</summary>
+    internal static int ItemEnd(LineMap map, int line)
+        => ItemEnd(map, line, Indentation(map.LineText(line)));
+
+    private static int ItemEnd(LineMap map, int line, int indent)
+    {
+        // Blank lines belong to the item only when indented content follows them.
+        var end = line;
+        for (var i = line + 1; i < map.LineCount; i++)
+        {
+            var raw = map.LineText(i);
+            if (raw.Trim().Length == 0)
+            {
+                continue;
+            }
+
+            if (Indentation(raw) <= indent)
+            {
+                break;
+            }
+
+            end = i;
+        }
+
+        return end;
     }
 
     public static FenceRange? At(IReadOnlyList<FenceRange> ranges, int line)
