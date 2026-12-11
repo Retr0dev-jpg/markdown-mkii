@@ -136,12 +136,16 @@ public sealed partial class NoteDatabase
                         throw new InvalidOperationException("Credentials changed during preparation.");
                     // Every change rotates the master key, so wrappers made before it no longer open this file.
                     master = RekeyNotes(db, prepared.MasterKey);
-                    Execute(db, "UPDATE Protection SET Salt=$salt,Iterations=$iterations,PasswordKey=$password,Verifier=$verifier,Maintenance=1 WHERE Id=1",
-                        ("$salt", prepared.Salt), ("$iterations", NoteCipher.Iterations),
-                        ("$password", NoteCipher.Encrypt(prepared.DerivedPasswordKey, master, Context("vault", "password"))),
-                        ("$verifier", NoteCipher.EncryptText(master, archiveId, VerifierContext(db))));
-                    StoreRecoveryWrappers(db, master, prepared.RecoverySecret);
-                    Commit(db, tx, seal: false);
+                    try
+                    {
+                        Execute(db, "UPDATE Protection SET Salt=$salt,Iterations=$iterations,PasswordKey=$password,Verifier=$verifier,Maintenance=1 WHERE Id=1",
+                            ("$salt", prepared.Salt), ("$iterations", NoteCipher.Iterations),
+                            ("$password", NoteCipher.Encrypt(prepared.DerivedPasswordKey, master, Context("vault", "password"))),
+                            ("$verifier", NoteCipher.EncryptText(master, archiveId, VerifierContext(db))));
+                        StoreRecoveryWrappers(db, master, prepared.RecoverySecret);
+                        Commit(db, tx, seal: false);
+                    }
+                    catch { CryptographicOperations.ZeroMemory(master); throw; }
                 }
                 IsProtectionConfigured = true;
                 prepared.Dispose();

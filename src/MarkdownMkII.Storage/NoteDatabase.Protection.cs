@@ -218,21 +218,24 @@ public sealed partial class NoteDatabase : INoteProtection
     private byte[] RekeyNotes(SqliteConnection db, byte[] oldMaster)
     {
         var master = SecretMemory.Random(32);
-        RewrapIntegrityKey(db, oldMaster, master);
-        var rows = new List<(string Id, byte[] Wrapped)>();
-        using (var cmd = Command(db, "SELECT Id,WrappedKey FROM Notes WHERE Protected=1 AND WrappedKey IS NOT NULL"))
-        using (var r = cmd.ExecuteReader())
-            while (r.Read()) rows.Add((r.GetString(0), (byte[])r[1]));
-        foreach (var (id, wrapped) in rows)
+        try
         {
-            byte[] noteKey;
-            try { noteKey = NoteCipher.Decrypt(oldMaster, wrapped, Context(id, "key")); }
-            catch (CryptographicException) { continue; }
-            try { Execute(db, "UPDATE Notes SET WrappedKey=$key WHERE Id=$id", ("$id", id), ("$key", NoteCipher.Encrypt(master, noteKey, Context(id, "key")))); }
-            finally { CryptographicOperations.ZeroMemory(noteKey); }
+            RewrapIntegrityKey(db, oldMaster, master);
+            var rows = new List<(string Id, byte[] Wrapped)>();
+            using (var cmd = Command(db, "SELECT Id,WrappedKey FROM Notes WHERE Protected=1 AND WrappedKey IS NOT NULL"))
+            using (var r = cmd.ExecuteReader())
+                while (r.Read()) rows.Add((r.GetString(0), (byte[])r[1]));
+            foreach (var (id, wrapped) in rows)
+            {
+                byte[] noteKey;
+                try { noteKey = NoteCipher.Decrypt(oldMaster, wrapped, Context(id, "key")); }
+                catch (CryptographicException) { continue; }
+                try { Execute(db, "UPDATE Notes SET WrappedKey=$key WHERE Id=$id", ("$id", id), ("$key", NoteCipher.Encrypt(master, noteKey, Context(id, "key")))); }
+                finally { CryptographicOperations.ZeroMemory(noteKey); }
+            }
+            return master;
         }
-
-        return master;
+        catch { CryptographicOperations.ZeroMemory(master); throw; }
     }
 
     /// <summary>
@@ -253,8 +256,12 @@ public sealed partial class NoteDatabase : INoteProtection
                 {
                     outcome = action(db);
                     if (outcome.Master is null) return outcome.Result;
-                    Execute(db, "UPDATE Protection SET Maintenance=1 WHERE Id=1");
-                    Commit(db, tx, seal: false);
+                    try
+                    {
+                        Execute(db, "UPDATE Protection SET Maintenance=1 WHERE Id=1");
+                        Commit(db, tx, seal: false);
+                    }
+                    catch { CryptographicOperations.ZeroMemory(outcome.Master); throw; }
                 }
 
                 try { Scrub(db); }
@@ -388,15 +395,19 @@ public sealed partial class NoteDatabase : INoteProtection
                 {
                     // Archives created before recovery escrow cannot rewrap recovery; keep the master key.
                     StorePassword(db, replacement, key);
-                    return (true, key.ToArray());
+                    return (true, SecretMemory.Copy(key));
                 }
 
                 try
                 {
                     var master = RekeyNotes(db, key);
-                    StorePassword(db, replacement, master);
-                    StoreRecoveryWrappers(db, master, recovery);
-                    return (true, master);
+                    try
+                    {
+                        StorePassword(db, replacement, master);
+                        StoreRecoveryWrappers(db, master, recovery);
+                        return (true, master);
+                    }
+                    catch { CryptographicOperations.ZeroMemory(master); throw; }
                 }
                 finally { CryptographicOperations.ZeroMemory(recovery); }
             }
