@@ -210,8 +210,12 @@ public static class ArchiveDialogs
             Add("ArchiveRestoreNote", () => SetStateAsync(note.Id, note.Archived, false), "\uE7A7");
             Add("ArchiveDeleteForever", async () =>
             {
-                var dialog = Dialog(Strings.T("ArchiveDeleteForever"), Strings.Format(Strings.DefaultMap, "LibraryDeleteConfirm", note.Title), Strings.T("ArchiveDeleteForever"));
-                if (await ShowAsync(dialog) != ContentDialogResult.Primary)
+                // Unlocking may have revealed a title that was hidden when the menu was built.
+                var current = await NoteArchive.Database.SummaryAsync(note.Id);
+                if (current is null)
+                    return;
+                var title = string.IsNullOrWhiteSpace(current.Title) ? Strings.T("SecurityProtectedNote") : current.Title;
+                if (!await ConfirmAsync(Strings.T("ArchiveDeleteForever"), Strings.Format(Strings.DefaultMap, "ArchiveDeleteConfirm", title), Strings.T("ArchiveDeleteForever")))
                     return;
                 await NoteArchive.Database.DeletePermanentlyAsync(note.Id);
                 NoteArchive.NotifyChanged(ArchiveChangeKind.Removed, [note.Id]);

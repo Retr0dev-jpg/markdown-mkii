@@ -72,9 +72,6 @@
   <data name="LibraryEmpty" xml:space="preserve"><value>Add a folder to the library.</value></data>
   <data name="LibraryScanFailed" xml:space="preserve"><value>Scan failed.</value></data>
   <data name="LibraryNoteFailed" xml:space="preserve"><value>Could not create the note.</value></data>
-  <data name="LibraryDeleteNote.Label" xml:space="preserve"><value>Delete note</value></data>
-  <data name="LibraryDeleteConfirm" xml:space="preserve"><value>Delete “{0}”? The file will be removed from disk.</value></data>
-  <data name="LibraryDeleteFailed" xml:space="preserve"><value>Could not delete the note.</value></data>
   <data name="LibraryNewFolder.Label" xml:space="preserve"><value>New folder</value></data>
   <data name="OutlineOutgoing.Text" xml:space="preserve"><value>Outgoing links</value></data>
   <data name="SettingsFormatOnSave.Header" xml:space="preserve"><value>Format on save</value></data>
@@ -1126,6 +1123,7 @@
   <data name="ArchiveCommandSearch" xml:space="preserve"><value>Search commands</value></data>
   <data name="ArchiveCopySuffix" xml:space="preserve"><value>(copy)</value></data>
   <data name="ArchiveDeleteForever" xml:space="preserve"><value>Delete permanently</value></data>
+  <data name="ArchiveDeleteConfirm" xml:space="preserve"><value>Permanently delete “{0}”? Its version history is deleted as well. This cannot be undone.</value></data>
   <data name="ArchiveEmpty" xml:space="preserve"><value>No notes. Create a note or import your Markdown files.</value></data>
   <data name="ArchiveExport" xml:space="preserve"><value>Export Markdown…</value></data>
   <data name="ArchiveImport" xml:space="preserve"><value>Import notes</value></data>

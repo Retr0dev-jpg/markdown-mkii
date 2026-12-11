@@ -72,9 +72,6 @@
   <data name="LibraryEmpty" xml:space="preserve"><value>Aggiungi una cartella alla libreria.</value></data>
   <data name="LibraryScanFailed" xml:space="preserve"><value>Scansione non riuscita.</value></data>
   <data name="LibraryNoteFailed" xml:space="preserve"><value>Creazione della nota non riuscita.</value></data>
-  <data name="LibraryDeleteNote.Label" xml:space="preserve"><value>Elimina nota</value></data>
-  <data name="LibraryDeleteConfirm" xml:space="preserve"><value>Eliminare «{0}»? Il file verrà rimosso dal disco.</value></data>
-  <data name="LibraryDeleteFailed" xml:space="preserve"><value>Eliminazione della nota non riuscita.</value></data>
   <data name="LibraryNewFolder.Label" xml:space="preserve"><value>Nuova cartella</value></data>
   <data name="OutlineOutgoing.Text" xml:space="preserve"><value>Collegamenti</value></data>
   <data name="SettingsFormatOnSave.Header" xml:space="preserve"><value>Formatta al salvataggio</value></data>
@@ -1126,6 +1123,7 @@
   <data name="ArchiveCommandSearch" xml:space="preserve"><value>Cerca comandi</value></data>
   <data name="ArchiveCopySuffix" xml:space="preserve"><value>(copia)</value></data>
   <data name="ArchiveDeleteForever" xml:space="preserve"><value>Elimina definitivamente</value></data>
+  <data name="ArchiveDeleteConfirm" xml:space="preserve"><value>Eliminare definitivamente «{0}»? Viene eliminata anche la cronologia delle versioni. L’operazione non si può annullare.</value></data>
   <data name="ArchiveEmpty" xml:space="preserve"><value>Nessuna nota. Crea una nota o importa i tuoi file Markdown.</value></data>
   <data name="ArchiveExport" xml:space="preserve"><value>Esporta Markdown…</value></data>
   <data name="ArchiveImport" xml:space="preserve"><value>Importa note</value></data>
