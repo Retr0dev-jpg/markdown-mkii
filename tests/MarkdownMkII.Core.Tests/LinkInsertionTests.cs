@@ -28,4 +28,15 @@ public class LinkInsertionTests
         Assert.Equal("[ada@example.com](mailto:ada@example.com?subject=Hi)", MarkdownEditing.InsertLink("", 0, 0, "mailto:ada@example.com?subject=Hi").Text);
         Assert.Equal("[example.com](https://example.com/x)", MarkdownEditing.InsertLink("", 0, 0, "https://example.com/x").Text);
     }
+
+    [Fact]
+    public void TitlesAndLabelsCannotBreakTheLink()
+    {
+        Assert.Equal("[abc](note://abc \"Say \\\"hi\\\"\")", MarkdownEditing.InsertLink("", 0, 0, "note://abc", "Say \"hi\"").Text);
+        var labelled = MarkdownEditing.InsertLink("", 0, 0, "note://abc", label: "Plan [draft] \\");
+        Assert.Equal("[Plan \\[draft\\] \\\\](note://abc)", labelled.Text);
+        Assert.Equal("Plan \\[draft\\] \\\\", labelled.Text.Substring(labelled.SelectionStart, labelled.SelectionLength));
+        Assert.Equal("see [a\\]](https://x.org) here", MarkdownEditing.InsertLink("see a] here", 4, 2, "https://x.org", label: "unused").Text);
+        Assert.Equal("[arr[0]](https://x.org)", MarkdownEditing.InsertLink("arr[0]", 0, 6, "https://x.org").Text);
+    }
 }

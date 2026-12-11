@@ -552,15 +552,61 @@ public static partial class MarkdownEditing
         return new string(chars);
     }
 
-    public static EditResult InsertLink(string text, int start, int length, string url, string? title = null)
+    /// <param name="title">Optional link title, written in quotes after the URL.</param>
+    /// <param name="label">Link text used when nothing is selected; without it the URL's host is used.</param>
+    public static EditResult InsertLink(string text, int start, int length, string url, string? title = null, string? label = null)
     {
         text ??= string.Empty;
         url ??= "https://";
         (start, length) = Clamp(text, start, length);
-        var label = length > 0 ? text.Substring(start, length) : SuggestLinkLabel(url);
-        var titlePart = string.IsNullOrWhiteSpace(title) ? string.Empty : $" \"{title}\"";
-        var inserted = $"[{label}]({url}{titlePart})";
-        return Replace(text, start, length, inserted, start + 1, label.Length);
+        var selected = text.Substring(start, length);
+        // A selection is Markdown already and keeps balanced brackets; other text is escaped so it cannot end the label.
+        var linkText = length > 0 && HasBalancedBrackets(selected) ? selected
+            : EscapeLinkText(length > 0 ? selected : string.IsNullOrEmpty(label) ? SuggestLinkLabel(url) : label);
+        var titlePart = string.IsNullOrWhiteSpace(title)
+            ? string.Empty
+            : " \"" + title.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+        var inserted = $"[{linkText}]({url}{titlePart})";
+        return Replace(text, start, length, inserted, start + 1, linkText.Length);
+    }
+
+    private static string EscapeLinkText(string value)
+    {
+        var builder = new System.Text.StringBuilder(value.Length + 4);
+        foreach (var ch in value)
+        {
+            if (ch is '\\' or '[' or ']')
+            {
+                builder.Append('\\');
+            }
+
+            builder.Append(ch);
+        }
+
+        return builder.ToString();
+    }
+
+    private static bool HasBalancedBrackets(string value)
+    {
+        var depth = 0;
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (value[i] == '\\')
+            {
+                // A final backslash would escape the closing bracket of the label.
+                if (++i == value.Length) return false;
+            }
+            else if (value[i] == '[')
+            {
+                depth++;
+            }
+            else if (value[i] == ']' && --depth < 0)
+            {
+                return false;
+            }
+        }
+
+        return depth == 0;
     }
 
     private static string SuggestLinkLabel(string url)
