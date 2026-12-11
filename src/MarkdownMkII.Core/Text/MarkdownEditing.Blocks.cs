@@ -581,11 +581,19 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         kind = string.IsNullOrWhiteSpace(kind) ? "info" : kind.Trim();
         (start, length) = Clamp(text, start, length);
+        var newline = PreferredNewline(text);
         var body = length > 0 ? text.Substring(start, length).Trim('\r', '\n') : string.Empty;
-        var block = ":::" + kind + "\n" + (body.Length == 0 ? string.Empty : body + "\n") + ":::";
-        var inner = start + 3 + kind.Length + 1;
+        // Container fences must have lines of their own, or the callout never closes.
+        var (before, after) = BlockLineBreaks(text, start, start + length, newline);
+        var block = before + ":::" + kind + newline + body + newline + ":::" + after;
+        var inner = start + before.Length + 3 + kind.Length + newline.Length;
         return Replace(text, start, length, block, inner, body.Length);
     }
+
+    /// <summary>Line breaks that put a block replacing [start, end) on lines of its own.</summary>
+    private static (string Before, string After) BlockLineBreaks(string text, int start, int end, string newline)
+        => (start > 0 && text[start - 1] is not ('\n' or '\r') ? newline : string.Empty,
+            end < text.Length && text[end] is not ('\n' or '\r') ? newline : string.Empty);
 
     public static EditResult? LinesToTaskList(string text, int start, int length)
     {

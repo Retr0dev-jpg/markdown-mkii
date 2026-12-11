@@ -17,5 +17,32 @@ public class CalloutEditingTests
         Assert.Equal("  ::::info\nx\n::::\n", Cycle("  ::::custom\nx\n::::\n"));
     }
 
+    [Fact]
+    public void InsertCallout_Closes_Before_The_Next_Line()
+    {
+        const string text = "line1\nline2\n\n# Later\n\nmore";
+
+        var full = MarkdownEditing.InsertCallout(text, 0, 6, "info");
+
+        Assert.Equal(":::info\nline1\n:::\nline2\n\n# Later\n\nmore", full.Text);
+        Assert.Equal("line1", full.Text.Substring(full.SelectionStart, full.SelectionLength));
+        var document = Markdig.Markdown.Parse(full.Text, PipelineFactory.Preview);
+        Assert.Single(document.Descendants<CustomContainer>());
+        Assert.Contains(document, block => block is HeadingBlock);
+    }
+
+    [Fact]
+    public void InsertCallout_And_WrapDetails_Start_On_Their_Own_Line()
+    {
+        var callout = MarkdownEditing.InsertCallout("hello world", 6, 0, "info");
+        Assert.Equal("hello \n:::info\n\n:::\nworld", callout.Text);
+        Assert.Equal("hello \n:::info\n".Length, callout.SelectionStart);
+        Assert.Single(Markdig.Markdown.Parse(callout.Text, PipelineFactory.Preview).Descendants<CustomContainer>());
+        Assert.Equal(":::tip\r\nbody\r\n:::\r\nnext", MarkdownEditing.InsertCallout("body\r\nnext", 0, 6, "tip").Text);
+
+        Assert.Equal("hello \n<details>\n<summary>Tip</summary>\n\nworld\n</details>\n", MarkdownEditing.WrapDetails("hello world", 6, 5, "Tip").Text);
+        Assert.Equal("<details>\n<summary>Tip</summary>\n\none\n</details>\n\ntwo\n", MarkdownEditing.WrapDetails("one\ntwo\n", 0, 4, "Tip").Text);
+    }
+
     private static string Cycle(string text) => MarkdownEditing.CycleCalloutKind(text, 0, 0)!.Value.Text;
 }

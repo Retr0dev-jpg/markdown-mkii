@@ -165,8 +165,11 @@ public static partial class MarkdownEditing
             }
         }
 
-        var wrapped = "<details>\n<summary>" + title + "</summary>\n\n" + selected + "\n</details>\n";
-        return Replace(text, start, length, wrapped, start, wrapped.Length);
+        var newline = PreferredNewline(text);
+        // An HTML block starts only at a line start and ends at a blank line, so text after it needs one.
+        var (before, after) = BlockLineBreaks(text, start, start + length, newline);
+        var wrapped = "<details>" + newline + "<summary>" + title + "</summary>" + newline + newline + selected + newline + "</details>" + newline;
+        return Replace(text, start, length, before + wrapped + after, start + before.Length, wrapped.Length);
     }
 
     public static EditResult? UnwrapDetails(string text, int start)
