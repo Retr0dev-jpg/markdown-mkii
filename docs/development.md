@@ -120,7 +120,7 @@ Edit the file while the app is closed, and clear it when you finish so the app r
 - Archive state (`NoteDatabase.DiagnosticsAsync`): schema, SQLite version, sizes, counts of notes, revisions and attachments, and the state of protection, Windows Hello, cleanup and integrity.
 - The last 20 errors from the diagnostic log.
 
-It never contains note text or titles, passwords or keys. Paths inside the user profile become `%USERPROFILE%`, and the Windows user name becomes `<user>`. The author (`Authors`) and the repository address (`RepositoryUrl`) are set in `Directory.Build.props` and read by `Services/AppLinks.cs` from the assembly.
+It never contains note text or titles, passwords or keys. Paths inside the user profile become `%USERPROFILE%`, and the Windows user name becomes `<user>`. The log itself keeps absolute paths out of error messages (`LogRedaction`): each becomes `<path>` plus its extension, and with protection configured only the exception type and HRESULT are written. The author (`Authors`) and the repository address (`RepositoryUrl`) are set in `Directory.Build.props` and read by `Services/AppLinks.cs` from the assembly.
 
 ## Microsoft Store
 
