@@ -276,7 +276,7 @@ public static partial class MarkdownEditing
         var number = 1;
         return TransformLines(text, first, last, line =>
         {
-            if (line.Trim().Length == 0) return line;
+            if (KeepBlank(line, content)) return line;
             var stripped = StripList(line);
             return allListed ? stripped : ordered ? $"{number++}. {stripped}" : "- " + stripped;
         }, start, length);

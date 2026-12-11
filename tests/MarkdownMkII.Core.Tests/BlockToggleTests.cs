@@ -28,4 +28,11 @@ public class BlockToggleTests
         Assert.Equal(new EditResult("- [ ] ", 6, 0), MarkdownEditing.ToggleTaskItem("", 0, 0));
         Assert.Equal(new EditResult("## ", 3, 0), MarkdownEditing.ToggleHeading("", 0, 0, 2));
     }
+
+    [Fact]
+    public void ListToggleOnAnEmptyLineStartsAList()
+    {
+        Assert.Equal(new EditResult("Para\n- ", 7, 0), MarkdownEditing.ToggleList("Para\n", 5, 0, ordered: false));
+        Assert.Equal(new EditResult("1. ", 3, 0), MarkdownEditing.ToggleList("", 0, 0, ordered: true));
+    }
 }
