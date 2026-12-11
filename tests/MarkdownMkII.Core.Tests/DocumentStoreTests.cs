@@ -59,4 +59,29 @@ public class DocumentStoreTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task EditingAnAnsiFileKeepsItsAccentedBytes()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "mkii-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "appunti.txt");
+            byte[] original = [.. "perch"u8, 0xE9, .. " caff"u8, 0xE8, (byte)'\r', (byte)'\n'];
+            await File.WriteAllBytesAsync(path, original);
+            var store = new DocumentStore();
+            var loaded = await store.LoadAsync(path);
+            Assert.Equal("perché caffè\n", loaded.Text);
+
+            await store.SaveAsync(path, loaded.Text + "!", loaded.Profile);
+
+            byte[] expected = [.. original, (byte)'!'];
+            Assert.Equal(expected, await File.ReadAllBytesAsync(path));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 }

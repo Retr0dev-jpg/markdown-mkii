@@ -37,4 +37,46 @@ public class TextFileCodecTests
         Assert.Equal("# Titolo", text);
         Assert.Equal(TextEncodingKind.Utf16Le, profile.Encoding);
     }
+
+    [Fact]
+    public void Legacy_Ansi_Text_Decodes_And_Saves_Back_Byte_For_Byte()
+    {
+        byte[] original = [.. "perch"u8, 0xE9, .. " citt"u8, 0xE0, (byte)' ', 0x80, (byte)'\r', (byte)'\n', .. "caff"u8, 0xE8];
+        var (text, profile) = TextFileCodec.Decode(original);
+        Assert.Equal("perché città €\ncaffè", text);
+        Assert.DoesNotContain('\uFFFD', text);
+        Assert.Equal(new TextFileProfile(TextEncodingKind.Windows1252, NewlineKind.Crlf), profile);
+        Assert.Equal(original, TextFileCodec.Encode(text, profile));
+    }
+
+    [Fact]
+    public void Characters_Outside_Windows1252_Switch_The_File_To_Utf8_With_Bom()
+    {
+        var profile = new TextFileProfile(TextEncodingKind.Windows1252, NewlineKind.Lf);
+        var bytes = TextFileCodec.Encode("caffè → tè", profile, out var written);
+        Assert.Equal(TextEncodingKind.Utf8Bom, written.Encoding);
+        Assert.Equal(NewlineKind.Lf, written.Newline);
+        var decoded = TextFileCodec.Decode(bytes);
+        Assert.Equal("caffè → tè", decoded.Text);
+        Assert.Equal(written, decoded.Profile);
+        Assert.Equal([0x63, 0x61, 0x66, 0x66, 0xE8], TextFileCodec.Encode("caffè", profile, out var unchanged));
+        Assert.Equal(profile, unchanged);
+    }
+
+    [Fact]
+    public void Utf8_Bom_Followed_By_Invalid_Bytes_Keeps_Every_Byte()
+    {
+        byte[] original = [0xEF, 0xBB, 0xBF, .. "ok "u8, 0xE9];
+        var (text, profile) = TextFileCodec.Decode(original);
+        Assert.Equal(TextEncodingKind.Windows1252, profile.Encoding);
+        Assert.Equal(original, TextFileCodec.Encode(text, profile));
+    }
+
+    [Fact]
+    public void Every_Byte_That_Is_Not_Utf8_Survives_A_Round_Trip()
+    {
+        byte[] original = [.. Enumerable.Range(0, 256).Where(b => b is not ('\r' or '\n')).Select(b => (byte)b)];
+        var (text, profile) = TextFileCodec.Decode(original);
+        Assert.Equal(original, TextFileCodec.Encode(text, profile));
+    }
 }
