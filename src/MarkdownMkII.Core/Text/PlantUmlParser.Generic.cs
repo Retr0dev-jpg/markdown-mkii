@@ -1,121 +1,115 @@
-﻿namespace MarkdownMkII.Core.Text;
+﻿using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace MarkdownMkII.Core.Text;
 
 public static partial class PlantUmlParser
 {
-    // Dialects without a specialized renderer retain the existing sequential fallback.
-    private static readonly Dictionary<string, string> GenericDialects = new(StringComparer.Ordinal)
-    {
-        ["dot"] = "n",
-        ["neato"] = "m",
-        ["circo"] = "r",
-        ["fdp"] = "s",
-        ["twopi"] = "t",
-        ["osage"] = "p",
-        ["patchwork"] = "g",
-        ["sfdp"] = "f",
-        ["nop"] = "e",
-        ["rackdiag"] = "a",
-        ["packetdiag"] = "b",
-        ["c4"] = "d",
-        ["elk"] = "i",
-        ["smetana"] = "j",
-        ["vizjs"] = "k",
-        ["svek"] = "l",
-        ["teoz"] = "m",
-        ["pic"] = "n",
-        ["creole"] = "o",
-        ["eps"] = "p",
-        ["umlet"] = "q",
-        ["jlatexmath"] = "r",
-        ["cute"] = "s",
-        ["flow"] = "t",
-        ["def"] = "u",
-        ["map"] = "v",
-        ["list"] = "w",
-        ["network"] = "x",
-        ["xmi"] = "y",
-        ["scxml"] = "z",
-        ["jungle"] = "aa",
-        ["info"] = "ab",
-        ["entity"] = "ac",
-        ["sudoku"] = "ad",
-        ["package"] = "ae",
-        ["folder"] = "af",
-        ["frame"] = "ag",
-        ["cloud"] = "ah",
-        ["node"] = "ai",
-        ["queue"] = "aj",
-        ["database"] = "ak",
-        ["rectangle"] = "al",
-        ["storage"] = "am",
-        ["card"] = "an",
-        ["stack"] = "ao",
-        ["artifact"] = "ap",
-        ["hexagon"] = "aq",
-        ["boundary"] = "ar",
-        ["control"] = "as",
-        ["interface"] = "at",
-        ["actor"] = "au",
-        ["agent"] = "av",
-        ["label"] = "aw",
-        ["person"] = "ax",
-        ["circle"] = "ay",
-        ["collections"] = "az",
-        ["together"] = "ba",
-        ["note"] = "bb",
-        ["box"] = "bc",
-        ["oval"] = "bd",
-        ["rounded"] = "be",
-        ["hidden"] = "bf",
-        ["partition"] = "bg",
-        ["group"] = "bh",
-        ["object"] = "bi",
-        ["tree"] = "bj",
-        ["legend"] = "bk",
-        ["lane"] = "bl",
-        ["swim"] = "bm",
-        ["header"] = "bn",
-        ["footer"] = "bo",
-        ["title"] = "bp",
-        ["caption"] = "bq",
-        ["newpage"] = "br",
-    };
+    /// <summary>
+    /// Dialects without a real converter, drawn as a plain list: one box per content item in source order, with no
+    /// arrows, because nothing in the source links the lines to each other.
+    /// </summary>
+    private static readonly Dictionary<string, Func<string, IEnumerable<string>>> LineDialects = CreateLineDialects();
 
-    private static bool TryParseGenericFlow(string code, string idPrefix, out GraphDiagram diagram)
+    private static Dictionary<string, Func<string, IEnumerable<string>>> CreateLineDialects()
     {
-        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
+        var dialects = new Dictionary<string, Func<string, IEnumerable<string>>>(StringComparer.Ordinal)
+        {
+            ["salt"] = line => SaltWidget().Matches(line).Select(match => match.Groups[1].Value.Trim()),
+            ["ditaa"] = DitaaBox,
+            ["regex"] = line => line.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            ["ebnf"] = line => line
+                .Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(token => token.Trim('"', '\'', ';')),
+            ["chen"] = EntityName,
+            ["ie"] = EntityName,
+            ["board"] = line => [line.TrimStart('*').Trim()],
+            ["git"] = line => [line.TrimStart('*', ':').Trim()],
+            ["files"] = line => [line.StartsWith("file ", StringComparison.OrdinalIgnoreCase) ? line["file ".Length..].Trim() : line],
+            ["project"] = line => [line.TrimStart('[', ']').Trim()],
+        };
+        string[] verbatim =
+        [
+            "math", "latex", "chronology", "sdl", "bpmn", "jcckit", "wireviz",
+            "dot", "neato", "circo", "fdp", "twopi", "osage", "patchwork", "sfdp", "nop", "rackdiag", "packetdiag", "c4",
+            "elk", "smetana", "vizjs", "svek", "teoz", "pic", "creole", "eps", "umlet", "jlatexmath", "cute", "flow", "def",
+            "map", "list", "network", "xmi", "scxml", "jungle", "info", "entity", "sudoku", "package", "folder", "frame",
+            "cloud", "node", "queue", "database", "rectangle", "storage", "card", "stack", "artifact", "hexagon",
+            "boundary", "control", "interface", "actor", "agent", "label", "person", "circle", "collections", "together",
+            "note", "box", "oval", "rounded", "hidden", "partition", "group", "object", "tree", "legend", "lane", "swim",
+            "header", "footer", "title", "caption", "newpage",
+        ];
+        foreach (var name in verbatim)
+        {
+            dialects[name] = line => [line];
+        }
+
+        return dialects;
+    }
+
+    [GeneratedRegex(@"\[([^\[\]]+)\]", RegexOptions.CultureInvariant)]
+    private static partial Regex SaltWidget();
+
+    private static IEnumerable<string> DitaaBox(string line)
+    {
+        if (!line.StartsWith('|') || line.LastIndexOf('|') <= 0)
+        {
+            return [];
+        }
+
+        var inner = line.Trim('|').Trim();
+        return inner.All(static ch => ch is '-' or '+' or '=' or ' ') ? [] : [inner];
+    }
+
+    private static IEnumerable<string> EntityName(string line)
+    {
+        if (!line.StartsWith("entity ", StringComparison.OrdinalIgnoreCase))
+        {
+            return [];
+        }
+
+        var label = line["entity ".Length..].Trim();
+        var brace = label.IndexOf('{');
+        return [brace >= 0 ? label[..brace].Trim() : label];
+    }
+
+    private static IEnumerable<string> ArchimateElement(string line)
+    {
+        if (!line.Contains("archimate", StringComparison.OrdinalIgnoreCase))
+        {
+            return [];
+        }
+
+        var quote = line.IndexOf('"');
+        var end = line.LastIndexOf('"');
+        return quote >= 0 && end > quote ? [line[(quote + 1)..end].Trim()] : [];
+    }
+
+    private static bool LooksLikeArchimate(string code)
+        => code.Contains("archimate", StringComparison.OrdinalIgnoreCase);
+
+    private static bool TryParseLines(string code, Func<string, IEnumerable<string>> items, out GraphDiagram diagram)
+    {
+        diagram = new GraphDiagram(true, [], [], GraphKind.Flow);
         var nodes = new List<GraphNode>();
-        var edges = new List<GraphEdge>();
-        string? previous = null;
-        var index = 0;
         foreach (var raw in Split(code))
         {
             var line = raw.Trim();
             if (line.Length == 0 ||
                 line.StartsWith("@start", StringComparison.OrdinalIgnoreCase) ||
                 line.StartsWith("@end", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("title", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("digraph", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("graph", StringComparison.OrdinalIgnoreCase) ||
-                line is "{" or "}")
+                line.StartsWith("title", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            if (!line.Any(char.IsLetter))
+            foreach (var item in items(line))
             {
-                continue;
+                if (item.Any(char.IsLetter))
+                {
+                    nodes.Add(new GraphNode("n" + nodes.Count.ToString(CultureInfo.InvariantCulture), item));
+                }
             }
-
-            var id = idPrefix + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            index++;
-            nodes.Add(new GraphNode(id, line));
-            if (previous is not null)
-            {
-                edges.Add(new GraphEdge(previous, id, null));
-            }
-
-            previous = id;
         }
 
         if (nodes.Count == 0)
@@ -123,7 +117,8 @@ public static partial class PlantUmlParser
             return false;
         }
 
-        diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
+        // Left to right with no edges stacks the boxes vertically, like a list.
+        diagram = new GraphDiagram(true, nodes, [], GraphKind.Flow);
         return true;
     }
 }

@@ -27,33 +27,16 @@ public static partial class PlantUmlParser
         return Dialect(code) switch
         {
             null or "uml" => TryParseUml(code, out diagram),
-            "salt" => TryParseSalt(code, out diagram),
             "wbs" => TryParseWbs(code, out diagram),
             "gantt" => TryParseGantt(code, out diagram),
             "json" => TryParseJson(code, out diagram),
             "yaml" => TryParseYaml(code, out diagram),
             "mindmap" => TryParseMindmap(code, out diagram),
             "nwdiag" => TryParseNwdiag(code, out diagram),
-            "ditaa" => TryParseDitaa(code, out diagram),
-            "regex" => TryParseRegex(code, out diagram),
-            "ebnf" => TryParseEbnf(code, out diagram),
-            "chen" => TryParseChen(code, out diagram),
-            "ie" => TryParseIe(code, out diagram),
-            "math" => TryParseMath(code, out diagram),
-            "latex" => TryParseLatex(code, out diagram),
-            "chronology" => TryParseChronology(code, out diagram),
-            "sdl" => TryParseSdl(code, out diagram),
-            "bpmn" => TryParseBpmn(code, out diagram),
-            "board" => TryParseBoard(code, out diagram),
-            "git" => TryParseGitUml(code, out diagram),
-            "files" => TryParseFiles(code, out diagram),
-            "jcckit" => TryParseJcckit(code, out diagram),
-            "wireviz" => TryParseWireviz(code, out diagram),
-            "project" => TryParseProject(code, out diagram),
             // Graphviz bodies without a graph line keep the generic line list below.
             "dot" or "neato" or "circo" or "fdp" or "twopi" or "osage" or "sfdp" or "patchwork" when ContainsDotGraph(code)
                 => DotParser.TryParse(WithoutDirectives(code), out diagram),
-            var other => GenericDialects.TryGetValue(other, out var idPrefix) && TryParseGenericFlow(code, idPrefix, out diagram)
+            var other => LineDialects.TryGetValue(other, out var items) && TryParseLines(code, items, out diagram)
         };
     }
 
@@ -129,7 +112,7 @@ public static partial class PlantUmlParser
             return true;
         }
 
-        if (LooksLikeArchimate(code) && TryParseArchimate(code, out diagram))
+        if (LooksLikeArchimate(code) && TryParseLines(code, ArchimateElement, out diagram))
         {
             return true;
         }
@@ -274,49 +257,6 @@ public static partial class PlantUmlParser
         return true;
     }
 
-    private static readonly Regex SaltWidget = new(
-        @"\[([^\]]+)\]",
-        RegexOptions.CultureInvariant);
-
-    private static bool TryParseSalt(string code, out GraphDiagram diagram)
-    {
-        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
-        var nodes = new Dictionary<string, string>(StringComparer.Ordinal);
-        var edges = new List<GraphEdge>();
-        string? previous = null;
-        var index = 0;
-        foreach (Match match in SaltWidget.Matches(code ?? string.Empty))
-        {
-            var label = match.Groups[1].Value.Trim();
-            if (label.Length == 0)
-            {
-                continue;
-            }
-
-            var id = "w" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            index++;
-            nodes.TryAdd(id, label);
-            if (previous is not null)
-            {
-                edges.Add(new GraphEdge(previous, id, null));
-            }
-
-            previous = id;
-        }
-
-        if (nodes.Count == 0)
-        {
-            return false;
-        }
-
-        diagram = new GraphDiagram(
-            false,
-            nodes.Select(pair => new GraphNode(pair.Key, pair.Value)).ToList(),
-            edges,
-            GraphKind.Flow);
-        return true;
-    }
-
     private static bool TryParseWbs(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
@@ -420,225 +360,6 @@ public static partial class PlantUmlParser
             nodes.Select(pair => new GraphNode(pair.Key, pair.Value)).ToList(),
             edges,
             GraphKind.Flow);
-        return true;
-    }
-
-    private static bool TryParseFiles(string code, out GraphDiagram diagram)
-    {
-        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
-        var nodes = new List<GraphNode>();
-        var edges = new List<GraphEdge>();
-        string? previous = null;
-        var index = 0;
-        foreach (var raw in Split(code))
-        {
-            var line = raw.Trim();
-            if (line.StartsWith("file ", StringComparison.OrdinalIgnoreCase))
-            {
-                line = line["file ".Length..].Trim();
-            }
-
-            if (line.Length == 0 ||
-                line.StartsWith("@startfiles", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("@endfiles", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("@startuml", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("@enduml", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("title", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var hasLetter = false;
-            foreach (var ch in line)
-            {
-                if (char.IsLetter(ch))
-                {
-                    hasLetter = true;
-                    break;
-                }
-            }
-
-            if (!hasLetter)
-            {
-                continue;
-            }
-
-            var id = "z" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            index++;
-            nodes.Add(new GraphNode(id, line));
-            if (previous is not null)
-            {
-                edges.Add(new GraphEdge(previous, id, null));
-            }
-
-            previous = id;
-        }
-
-        if (nodes.Count == 0)
-        {
-            return false;
-        }
-
-        diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
-        return true;
-    }
-
-    private static bool TryParseJcckit(string code, out GraphDiagram diagram)
-    {
-        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
-        var nodes = new List<GraphNode>();
-        var edges = new List<GraphEdge>();
-        string? previous = null;
-        var index = 0;
-        foreach (var raw in Split(code))
-        {
-            var line = raw.Trim();
-            if (line.Length == 0 ||
-                line.StartsWith("@start", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("@end", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("title", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var hasLetter = false;
-            foreach (var ch in line)
-            {
-                if (char.IsLetter(ch))
-                {
-                    hasLetter = true;
-                    break;
-                }
-            }
-
-            if (!hasLetter)
-            {
-                continue;
-            }
-
-            var id = "q" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            index++;
-            nodes.Add(new GraphNode(id, line));
-            if (previous is not null)
-            {
-                edges.Add(new GraphEdge(previous, id, null));
-            }
-
-            previous = id;
-        }
-
-        if (nodes.Count == 0)
-        {
-            return false;
-        }
-
-        diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
-        return true;
-    }
-
-    private static bool TryParseWireviz(string code, out GraphDiagram diagram)
-    {
-        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
-        var nodes = new List<GraphNode>();
-        var edges = new List<GraphEdge>();
-        string? previous = null;
-        var index = 0;
-        foreach (var raw in Split(code))
-        {
-            var line = raw.Trim();
-            if (line.Length == 0 ||
-                line.StartsWith("@start", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("@end", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("title", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var hasLetter = false;
-            foreach (var ch in line)
-            {
-                if (char.IsLetter(ch))
-                {
-                    hasLetter = true;
-                    break;
-                }
-            }
-
-            if (!hasLetter)
-            {
-                continue;
-            }
-
-            var id = "y" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            index++;
-            nodes.Add(new GraphNode(id, line));
-            if (previous is not null)
-            {
-                edges.Add(new GraphEdge(previous, id, null));
-            }
-
-            previous = id;
-        }
-
-        if (nodes.Count == 0)
-        {
-            return false;
-        }
-
-        diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
-        return true;
-    }
-
-    private static bool TryParseProject(string code, out GraphDiagram diagram)
-    {
-        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
-        var nodes = new List<GraphNode>();
-        var edges = new List<GraphEdge>();
-        string? previous = null;
-        var index = 0;
-        foreach (var raw in Split(code))
-        {
-            var line = raw.Trim().TrimStart('[', ']').Trim();
-            if (line.Length == 0 ||
-                line.StartsWith("@start", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("@end", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("title", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var hasLetter = false;
-            foreach (var ch in line)
-            {
-                if (char.IsLetter(ch))
-                {
-                    hasLetter = true;
-                    break;
-                }
-            }
-
-            if (!hasLetter)
-            {
-                continue;
-            }
-
-            var id = "o" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            index++;
-            nodes.Add(new GraphNode(id, line));
-            if (previous is not null)
-            {
-                edges.Add(new GraphEdge(previous, id, null));
-            }
-
-            previous = id;
-        }
-
-        if (nodes.Count == 0)
-        {
-            return false;
-        }
-
-        diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
         return true;
     }
 

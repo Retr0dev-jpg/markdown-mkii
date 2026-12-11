@@ -65,4 +65,33 @@ public class PlantUmlConversionTests
         Assert.Equal(("A", "B", "x"), (edge.From, edge.To, edge.Label));
         Assert.False(PlantUmlParser.TryParse($"@start{engine}\ndigraph G {{\n  A -> \n}}\n@end{engine}", out _));
     }
+
+    [Theory]
+    [InlineData("@startchen\nentity User {}\nentity Product {}\nentity Invoice {}\n@endchen", "User", "Product", "Invoice")]
+    [InlineData("@startie\nentity User {\n  id\n}\nentity Order {\n  id\n}\n@endie", "User", "Order")]
+    [InlineData("@startregex\nalpha|beta\n@endregex", "alpha", "beta")]
+    [InlineData("@startebnf\nrule\nother\n@endebnf", "rule", "other")]
+    [InlineData("@startditaa\n+-----+\n| App |\n+-----+\n| DB |\n+-----+\n@endditaa", "App", "DB")]
+    [InlineData("@startuml\narchimate #Technology \"App\"\narchimate #Application \"DB\"\n@enduml", "App", "DB")]
+    [InlineData("@startmath\nalpha\nbeta\n@endmath", "alpha", "beta")]
+    [InlineData("@startlatex\nE = mc^2\nF = ma\n@endlatex", "E = mc^2", "F = ma")]
+    [InlineData("@startchronology\n2021 : End\n2020 : Start\n@endchronology", "2021 : End", "2020 : Start")]
+    [InlineData("@startsdl\n:Ready;\n:Working;\n@endsdl", ":Ready;", ":Working;")]
+    [InlineData("@startbpmn\nstart\n:Task;\n@endbpmn", "start", ":Task;")]
+    [InlineData("@startboard\n* Backlog\n** Task\n@endboard", "Backlog", "Task")]
+    [InlineData("@startgit\n*:Initial\n* Commit\n@endgit", "Initial", "Commit")]
+    [InlineData("@startfiles\nfile App\nfile Core\n@endfiles", "App", "Core")]
+    [InlineData("@startjcckit\nChart\nPlot\n@endjcckit", "Chart", "Plot")]
+    [InlineData("@startwireviz\nPower\nGround\n@endwireviz", "Power", "Ground")]
+    [InlineData("@startproject\nDesign\nCode\n@endproject", "Design", "Code")]
+    [InlineData("@startsalt\n{\n  [Username]\n  [OK]\n}\n@endsalt", "Username", "OK")]
+    [InlineData("@startdot\nApp\nCore\n@enddot", "App", "Core")]
+    [InlineData("@startcute\nApp\nCore\n@endcute", "App", "Core")]
+    public void Line_List_Dialects_Draw_No_Invented_Arrows(string source, params string[] labels)
+    {
+        var diagram = Parse(source);
+        Assert.Equal(labels, diagram.Nodes.Select(node => node.Label));
+        Assert.Empty(diagram.Edges);
+        Assert.True(diagram.Horizontal);
+    }
 }
