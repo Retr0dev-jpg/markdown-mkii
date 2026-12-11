@@ -252,6 +252,16 @@ public class TableEditingTests
         Assert.Equal("| A |\n| --- |\n| x\\\\\\|y |\n", literal);
         Assert.Contains("<td>x\\|y</td>", Markdig.Markdown.ToHtml(literal, PipelineFactory.Preview));
     }
+
+    [Fact]
+    public void Format_Pads_Cells_By_Their_Display_Width()
+    {
+        const string table = "| Task | Done |\n|---|---|\n| Ship | ✅ |\n| 测试 | ❌ |\n| Café | 😀 |\n";
+
+        var formatted = MarkdownEditing.FormatTable(table, 2, 0)!.Value.Text;
+
+        Assert.Equal("| Task | Done |\n| ---- | ---- |\n| Ship | ✅   |\n| 测试 | ❌   |\n| Café | 😀   |\n", formatted);
+    }
 }
 
 internal static class ParsedTable
