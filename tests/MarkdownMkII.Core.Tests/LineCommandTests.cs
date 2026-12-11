@@ -76,4 +76,14 @@ public class LineCommandTests
         Assert.Equal(new EditResult("a\r\nb\n```js\nx\n```\nc", 5, 5), MarkdownEditing.SetFenceLanguage(text, inside, "js"));
         Assert.Equal(new EditResult("x\ny", 2, 0), MarkdownEditing.UnwrapFence("x\n```\n```\ny", 3, 0));
     }
+
+    [Fact]
+    public void UnwrapFenceLeavesAFenceThatOpensOnAListItemLine()
+    {
+        const string item = "- ```js\n  code\n  ```\n";
+        Assert.Null(MarkdownEditing.UnwrapFence(item, item.IndexOf("code", StringComparison.Ordinal), 0));
+        Assert.Null(MarkdownEditing.UnwrapFence("1. ```\n   ```\n", 0, 0));
+        const string quoted = "> ```js\n> code\n> ```\n> after";
+        Assert.Equal("> code\n> after", MarkdownEditing.UnwrapFence(quoted, quoted.IndexOf("code", StringComparison.Ordinal), 0)!.Value.Text);
+    }
 }
