@@ -73,4 +73,21 @@ public class InsertCommandTests
             System.Globalization.CultureInfo.CurrentCulture = current;
         }
     }
+
+    [Fact]
+    public void TableOfContentsIndentsFromTheShallowestHeading()
+    {
+        var toc = MarkdownEditing.InsertTableOfContents("### A\n\n#### B\n", 0, "TOC");
+        Assert.StartsWith("## TOC\n\n- [A](#a)\n  - [B](#b)\n", toc.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("<code>", DocumentParser.ToHtml(toc.Text), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TableOfContentsLeavesOutAnEarlierOne()
+    {
+        var first = MarkdownEditing.InsertTableOfContents("## A\n", 0, "TOC");
+        var again = MarkdownEditing.InsertTableOfContents(first.Text, first.Text.Length, "TOC");
+        Assert.DoesNotContain("[TOC]", again.Text, StringComparison.Ordinal);
+        Assert.Equal(2, again.Text.Split("[A](#a)").Length - 1);
+    }
 }

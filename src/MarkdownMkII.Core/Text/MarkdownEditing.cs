@@ -967,10 +967,13 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         caret = Math.Clamp(caret, 0, text.Length);
         heading = string.IsNullOrWhiteSpace(heading) ? "TOC" : heading.Trim();
-        var outline = TocExtractor.Extract(text);
+        // An earlier table of contents is not part of the outline; indentation counts from the shallowest heading, so
+        // a note of ### headings does not start with an indented code block.
+        var outline = TocExtractor.Extract(text).Where(node => !string.Equals(node.Title, heading, StringComparison.OrdinalIgnoreCase)).ToList();
+        var minLevel = outline.Count == 0 ? 1 : outline.Min(node => node.Level);
         var lines = outline.Select(node =>
         {
-            var indent = new string(' ', Math.Max(0, node.Level - 1) * 2);
+            var indent = new string(' ', (node.Level - minLevel) * 2);
             return $"{indent}- [{node.Title}](#{node.Id})";
         });
         var body = outline.Count == 0
