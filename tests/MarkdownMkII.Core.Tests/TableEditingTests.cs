@@ -196,6 +196,16 @@ public class TableEditingTests
         Assert.Equal(moved.Text, up.Text);
         Assert.Equal('a', up.Text[up.SelectionStart]);
     }
+
+    [Fact]
+    public void Transposing_A_Single_Column_Keeps_A_Delimiter_Row()
+    {
+        var transposed = MarkdownEditing.TransposeTable("| A |\n| --- |\n| 1 |\n| 2 |\n", 0, 0)!.Value.Text;
+
+        Assert.Equal("| A | 1 | 2 |\n| --- | --- | --- |\n", transposed);
+        Assert.Equal(1, ParsedTable.Rows(transposed));
+        Assert.Equal("| A |\n| --- |\n| 1 |\n| 2 |\n", MarkdownEditing.TransposeTable(transposed, 0, 0)!.Value.Text);
+    }
 }
 
 internal static class ParsedTable

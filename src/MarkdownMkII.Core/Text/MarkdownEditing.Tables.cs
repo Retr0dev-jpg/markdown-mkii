@@ -523,21 +523,12 @@ public static partial class MarkdownEditing
         {
             var lines = Lines(map);
             var rows = new List<List<string>>();
-            var sepAt = -1;
             for (var i = first; i <= last; i++)
             {
-                if (IsSeparatorRow(lines[i]))
+                if (i != first + 1)
                 {
-                    sepAt = rows.Count;
-                    continue;
+                    rows.Add(SplitTableRow(lines[i]));
                 }
-
-                rows.Add(SplitTableRow(lines[i]));
-            }
-
-            if (rows.Count < 2)
-            {
-                return new EditResult(text, start, length);
             }
 
             var width = rows.Max(row => row.Count);
@@ -558,20 +549,10 @@ public static partial class MarkdownEditing
             var transposed = new List<string>();
             for (var column = 0; column < width; column++)
             {
-                var cells = rows.Select(row => row[column]).ToList();
-                if (column == 1 && sepAt >= 0)
-                {
-                    transposed.Add(JoinTableRow(Enumerable.Repeat("---", rows.Count).ToList(), separator: true, indent));
-                }
-
-                transposed.Add(JoinTableRow(cells, separator: false, indent));
+                transposed.Add(JoinTableRow(rows.Select(row => row[column]).ToList(), separator: false, indent));
             }
 
-            if (sepAt < 0)
-            {
-                transposed.Insert(1, JoinTableRow(Enumerable.Repeat("---", rows.Count).ToList(), separator: true, indent));
-            }
-
+            transposed.Insert(1, JoinTableRow(Enumerable.Repeat("---", rows.Count).ToList(), separator: true, indent));
             var rebuilt = lines.Take(first).Concat(transposed).Concat(lines.Skip(last + 1)).ToList();
             return RebuildLines(rebuilt, text, map.OffsetOfLine(first), 0);
         });
