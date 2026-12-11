@@ -294,6 +294,8 @@
   <data name="SlideIndex" xml:space="preserve"><value>{0} / {1}</value></data>
   <data name="KanbanEmpty" xml:space="preserve"><value>No tasks to show on the board.</value></data>
   <data name="KanbanColumnTitle" xml:space="preserve"><value>{0} ({1})</value></data>
+  <data name="KanbanMoveLeft" xml:space="preserve"><value>Move {0} to the previous column</value></data>
+  <data name="KanbanMoveRight" xml:space="preserve"><value>Move {0} to the next column</value></data>
   <data name="SettingsMinimap.Header" xml:space="preserve"><value>Minimap</value></data>
   <data name="SettingsMinimap.Description" xml:space="preserve"><value>Shows a navigable document miniature along the right edge.</value></data>
   <data name="CmdFocus.Label" xml:space="preserve"><value>Focus mode</value></data>

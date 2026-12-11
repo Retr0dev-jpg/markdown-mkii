@@ -155,6 +155,8 @@ public sealed partial class EditorPage
         }
 
         ApplyHighlight();
+        // The focused box has just been hidden: give the keyboard back to the text.
+        FocusEditor();
     }
 
     private void OnFindKeyDown(object sender, KeyRoutedEventArgs e)

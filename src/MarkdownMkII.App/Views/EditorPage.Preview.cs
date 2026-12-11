@@ -5,6 +5,7 @@ using MarkdownMkII.Services;
 using MarkdownMkII.Services.Localization;
 using MarkdownMkII.ViewModels;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
@@ -384,21 +385,21 @@ public sealed partial class EditorPage
             {
                 var line = card.Line;
                 var body = new StackPanel { Spacing = 4 };
-                body.Children.Add(new TextBlock
-                {
-                    Text = (card.Done ? "☑ " : "☐ ") + card.Title,
-                    TextWrapping = TextWrapping.Wrap
-                });
+                // A check box makes the done state reachable from the keyboard and by screen readers.
+                var done = new CheckBox { Content = new TextBlock { Text = card.Title, TextWrapping = TextWrapping.Wrap }, IsChecked = card.Done };
+                AutomationProperties.SetName(done, card.Title);
+                done.Click += (_, _) => ViewModel.CycleKanbanCard(line);
+                body.Children.Add(done);
                 var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                var left = new Button { Content = "←" };
-                var right = new Button { Content = "→" };
-                left.Click += (_, _) => ViewModel.MoveKanbanCard(line, -1);
-                right.Click += (_, _) => ViewModel.MoveKanbanCard(line, 1);
-                actions.Children.Add(left);
-                actions.Children.Add(right);
+                actions.Children.Add(KanbanMoveButton("←", Strings.Format(Strings.DefaultMap, "KanbanMoveLeft", card.Title), () => ViewModel.MoveKanbanCard(line, -1)));
+                actions.Children.Add(KanbanMoveButton("→", Strings.Format(Strings.DefaultMap, "KanbanMoveRight", card.Title), () => ViewModel.MoveKanbanCard(line, 1)));
                 body.Children.Add(actions);
                 var border = new Border { Style = (Style)Resources["KanbanCardStyle"], Child = body };
-                border.Tapped += (_, _) => ViewModel.CycleKanbanCard(line);
+                // Tapping the card outside its controls still toggles it; the controls handle their own taps.
+                border.Tapped += (_, args) =>
+                {
+                    if (!WithinButton(args.OriginalSource as DependencyObject, border)) ViewModel.CycleKanbanCard(line);
+                };
                 stack.Children.Add(border);
             }
 
@@ -411,6 +412,25 @@ public sealed partial class EditorPage
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
         };
+    }
+
+    private static Button KanbanMoveButton(string arrow, string name, Action move)
+    {
+        var button = new Button { Content = arrow };
+        AutomationProperties.SetName(button, name);
+        ToolTipService.SetToolTip(button, name);
+        button.Click += (_, _) => move();
+        return button;
+    }
+
+    private static bool WithinButton(DependencyObject? source, DependencyObject container)
+    {
+        for (var node = source; node is not null && !ReferenceEquals(node, container); node = VisualTreeHelper.GetParent(node))
+        {
+            if (node is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase) return true;
+        }
+
+        return false;
     }
 
     private static UIElement RenderDiff(IReadOnlyList<DiffLine> lines)
