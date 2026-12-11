@@ -2,26 +2,6 @@
 
 public static partial class MarkdownEditing
 {
-    public static EditResult InsertWikilink(string text, int start, int length, string? target = null)
-    {
-        text ??= string.Empty;
-        (start, length) = Clamp(text, start, length);
-        var selected = length > 0 ? text.Substring(start, length) : string.Empty;
-        var dest = string.IsNullOrWhiteSpace(target) ? (selected.Length == 0 ? "note" : selected) : target.Trim();
-        string inserted;
-        if (selected.Length > 0 && !string.Equals(selected, dest, StringComparison.Ordinal))
-        {
-            inserted = $"[[{dest}|{selected}]]";
-        }
-        else
-        {
-            inserted = $"[[{dest}]]";
-        }
-
-        var innerStart = start + 2;
-        return Replace(text, start, length, inserted, innerStart, dest.Length);
-    }
-
     public static EditResult InsertFootnote(string text, int start, int length)
     {
         text ??= string.Empty;

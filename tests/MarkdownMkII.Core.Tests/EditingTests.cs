@@ -243,7 +243,7 @@ public class EditingTests
     }
 
     [Fact]
-    public void Sort_Join_Case_Wiki_Footnote_Callout_FrontMatter()
+    public void Sort_Join_Case_Footnote_Callout_FrontMatter()
     {
         var sorted = MarkdownEditing.SortSelectedLines("c\na\nb", 0, 5);
         Assert.Equal("a\nb\nc", sorted.Text);
@@ -251,8 +251,6 @@ public class EditingTests
         Assert.Equal("one two", joined.Text);
         var upper = MarkdownEditing.ChangeCase("Hi", 0, 2, upper: true);
         Assert.Equal("HI", upper.Text);
-        var wiki = MarkdownEditing.InsertWikilink("see notes", 4, 5);
-        Assert.Equal("see [[notes]]", wiki.Text);
         var note = MarkdownEditing.InsertFootnote("Hello", 5, 0);
         Assert.Contains("[^1]", note.Text);
         Assert.Contains("[^1]: ", note.Text);

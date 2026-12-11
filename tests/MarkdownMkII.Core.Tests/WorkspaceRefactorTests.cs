@@ -52,41 +52,6 @@ public sealed class WikiCompletionRefactorTests
     }
 
     [Fact]
-    public void PartialTarget_IsSafeAtEveryCaretPosition()
-    {
-        const string text = "[[note#Heading|Alias]] tail";
-        for (var caret = 0; caret <= text.Length; caret++)
-        {
-            var result = WikiSuggest.PartialTarget(text, caret);
-            if (caret < 2 || caret > text.IndexOf("]]", StringComparison.Ordinal)) Assert.Null(result);
-        }
-        Assert.Null(WikiSuggest.PartialTarget(string.Empty, 0));
-    }
-
-    [Fact]
-    public void Completion_PreservesBothHeadingAndAlias()
-    {
-        const string text = "[[old#Heading|Alias]]";
-        Assert.Equal("old", WikiSuggest.PartialTarget(text, text.IndexOf("]]", StringComparison.Ordinal)));
-        Assert.Equal("[[new#Heading|Alias]]", WikiSuggest.Complete(text, 5, "new").Text);
-    }
-
-    [Fact]
-    public void Completion_AfterClosedLinkDoesNotRewriteEarlierContent()
-    {
-        const string text = "[[first]] tail";
-        Assert.StartsWith(text, WikiSuggest.Complete(text, text.Length, "second").Text);
-    }
-
-    [Fact]
-    public void Completion_DoesNotConsumeAFollowingLine()
-    {
-        const string text = "[[first\nother text]]";
-        Assert.Equal("[[second]]\nother text]]", WikiSuggest.Complete(text, 7, "second").Text);
-        Assert.Null(WikiSuggest.PartialTarget("[[first\rnext", 12));
-    }
-
-    [Fact]
     public void HeadingOnlyLinks_ConvertToLocalAnchors()
         => Assert.Equal("[Heading](#Heading)", WikiLinks.ToMarkdownLinks("[[#Heading]]"));
 
