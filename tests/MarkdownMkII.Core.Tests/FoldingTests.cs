@@ -64,6 +64,28 @@ public class FoldingTests
     }
 
     [Fact]
+    public void Remap_Keeps_Each_Fold_On_Its_Own_Block_After_Lines_Move()
+    {
+        const string before = "intro\nextra\n## C\nc body\n## D\nd body\n";
+        var folded = new HashSet<int> { 2 };
+
+        const string deleted = "intro\n## C\nc body\n## D\nd body\n";
+        HeadingFold.Remap(folded, before, deleted);
+        Assert.Equal([1], folded);
+
+        const string inserted = "intro\nnew\n\n## C\nc body\n## D\nd body\n";
+        HeadingFold.Remap(folded, deleted, inserted);
+        Assert.Equal([3], folded);
+
+        const string typedInHeading = "intro\nnew\n\n## C!\nc body\n## D\nd body\n";
+        HeadingFold.Remap(folded, inserted, typedInHeading);
+        Assert.Equal([3], folded);
+
+        HeadingFold.Remap(folded, typedInHeading, "intro\nd body\n");
+        Assert.Empty(folded);
+    }
+
+    [Fact]
     public void Trailing_Blank_Lines_Do_Not_Make_A_List_Item_Foldable()
     {
         Assert.Empty(ListFold.Ranges("- a\n\nText"));

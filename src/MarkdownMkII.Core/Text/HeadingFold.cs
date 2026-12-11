@@ -129,6 +129,59 @@ public static class HeadingFold
 
     public static void UnfoldAll(ISet<int> foldedStarts) => foldedStarts.Clear();
 
+    /// <summary>
+    /// Moves fold starts across an edit from <paramref name="oldText"/> to <paramref name="newText"/>, so each fold
+    /// stays on the line it was on; a fold whose start line the edit replaced is dropped.
+    /// </summary>
+    public static void Remap(ISet<int> foldedStarts, string oldText, string newText)
+    {
+        if (foldedStarts.Count == 0)
+        {
+            return;
+        }
+
+        oldText ??= string.Empty;
+        newText ??= string.Empty;
+        var limit = Math.Min(oldText.Length, newText.Length);
+        var prefix = 0;
+        while (prefix < limit && oldText[prefix] == newText[prefix])
+        {
+            prefix++;
+        }
+
+        var suffix = 0;
+        while (suffix < limit - prefix && oldText[^(suffix + 1)] == newText[^(suffix + 1)])
+        {
+            suffix++;
+        }
+
+        var oldMap = new LineMap(oldText);
+        var shift = new LineMap(newText).LineCount - oldMap.LineCount;
+        var editEnd = oldText.Length - suffix;
+        var moved = new List<int>(foldedStarts.Count);
+        foreach (var line in foldedStarts)
+        {
+            if (line < 0 || line >= oldMap.LineCount)
+            {
+                continue;
+            }
+
+            // Lines before the edit keep their number; lines after it move by the lines it added or removed.
+            var offset = oldMap.OffsetOfLine(line);
+            if (offset < prefix)
+            {
+                moved.Add(line);
+            }
+            else if (offset >= editEnd)
+            {
+                moved.Add(line + shift);
+            }
+        }
+
+        foldedStarts.Clear();
+        foldedStarts.UnionWith(moved);
+    }
+
     /// <summary>Checks one line; to filter many lines, build <see cref="HiddenLines"/> once instead.</summary>
     public static bool IsLineHidden(
         IReadOnlyList<OutlineNode> outline,
