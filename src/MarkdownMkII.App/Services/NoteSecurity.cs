@@ -202,11 +202,7 @@ public static class NoteSecurity
             dialog.Opened += (_, _) => password.Focus(FocusState.Programmatic);
             try { await dialog.ShowAsync(); }
             finally { password.Password = ""; }
-            if (result && generation == epoch && !await ReviewIntegrityAsync()) return false;
-            if (result && generation == epoch) await window!.Editor.RestoreProtectedDraftAsync();
-            if (result && NoteArchive.Database.DamagedNoteIds.Count is > 0 and var damaged)
-                await ArchiveDialogs.MessageAsync(Strings.T("SecurityTitle"), Strings.Format(Strings.DefaultMap, "SecurityDamagedNotes", damaged));
-            return result && generation == epoch && !window!.Editor.HasProtectedDraft;
+            return result && await FinishUnlockAsync(generation);
         }
         catch (Exception ex)
         {
@@ -214,6 +210,17 @@ public static class NoteSecurity
             if (window is not null) window.Editor.SaveError = Strings.T("SecurityActionFailed");
             return false;
         }
+    }
+
+    // Every path that opens a session (unlock, recovery, renewal) ends here: the integrity review, the
+    // pending draft and the damaged-notes warning.
+    private static async Task<bool> FinishUnlockAsync(long generation)
+    {
+        if (generation != epoch || !await ReviewIntegrityAsync()) return false;
+        await window!.Editor.RestoreProtectedDraftAsync();
+        if (generation == epoch && NoteArchive.Database.DamagedNoteIds.Count is > 0 and var damaged)
+            await ArchiveDialogs.MessageAsync(Strings.T("SecurityTitle"), Strings.Format(Strings.DefaultMap, "SecurityDamagedNotes", damaged));
+        return generation == epoch && !window.Editor.HasProtectedDraft;
     }
 
     /// <summary>
@@ -313,6 +320,8 @@ public static class NoteSecurity
 
     public static async Task RecoverAsync()
     {
+        // Recovery opens a session, so it needs the same Windows lock monitoring as an unlock.
+        if (!monitorAvailable) { await ArchiveDialogs.MessageAsync(Strings.T("SecurityTitle"), Strings.T("SecurityMonitoringFailed")); return; }
         var generation = epoch;
         PreparedCredentials? prepared = null;
         var values = await CredentialsAsync("SecurityRecover", current: false, recovery: true, authenticate: async (code, password) =>
@@ -326,14 +335,15 @@ public static class NoteSecurity
             if (prepared is null) { await ArchiveDialogs.MessageAsync(Strings.T("SecurityTitle"), Strings.T("SecurityUnlockFailed")); return; }
             if (!await ShowRecoveryCodeAsync(prepared, generation)) return;
             await RetireHelloAsync();
-            if (!await ReviewIntegrityAsync()) return;
-            await window!.Editor.RestoreProtectedDraftAsync();
+            await FinishUnlockAsync(generation);
         }
         catch (Exception ex) { await FailureAsync("Recovery failed", ex); }
     }
 
     public static async Task RenewRecoveryAsync()
     {
+        // The commit opens a new session, so renewal starts from an unlocked, reviewed archive.
+        if (!await EnsureUnlockedAsync()) return;
         PreparedCredentials? prepared = null;
         var generation = epoch;
         var password = await PasswordAsync("SecurityRenewRecovery", async value =>
@@ -345,7 +355,9 @@ public static class NoteSecurity
         try
         {
             if (prepared is null) { await ArchiveDialogs.MessageAsync(Strings.T("SecurityTitle"), Strings.T("SecurityUnlockFailed")); return; }
-            if (await ShowRecoveryCodeAsync(prepared, generation)) await RetireHelloAsync();
+            if (!await ShowRecoveryCodeAsync(prepared, generation)) return;
+            await RetireHelloAsync();
+            await FinishUnlockAsync(generation);
         }
         catch (Exception ex) { await FailureAsync("Recovery code renewal failed", ex); }
     }
