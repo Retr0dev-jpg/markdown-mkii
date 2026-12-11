@@ -259,7 +259,7 @@
                         SelectionMode="Single"
                         IsItemClickEnabled="True"
                         ItemClick="OnOutlineClick"
-                        RightTapped="OnOutlineRightTapped" />
+                        ContextRequested="OnOutlineContextRequested" />
                     <TextBlock x:Uid="OutlineOutgoing" Grid.Row="2" Style="{ThemeResource SubtitleTextBlockStyle}" Margin="0,12,0,4" />
                     <ListView
                         x:Name="OutgoingList"
