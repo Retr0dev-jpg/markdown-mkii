@@ -1,4 +1,5 @@
-﻿using System.IO.Compression;
+﻿using System.Globalization;
+using System.IO.Compression;
 using System.Text.Json;
 using MarkdownMkII.Core.Models;
 using MarkdownMkII.Services.Localization;
@@ -73,8 +74,12 @@ public static class ArchiveBackup
         if (await dialog.ShowAsync() != ContentDialogResult.Primary)
             return;
         var editor = ((MainWindow)App.MainWindow!).Editor;
-        if (!await editor.FlushAsync(true))
+        // Closed before anything is copied, so no edit typed during the restore escapes the safety backup.
+        if (!await editor.FlushAsync(true) || !await CloseEditorAsync(editor))
+        {
+            await ArchiveDialogs.MessageAsync(Strings.T("ArchiveRestoreBackup"), Strings.T("ArchiveRestoreUnsaved"));
             return;
+        }
         var database = Path.Combine(AppPaths.Root, "restore-" + Guid.NewGuid().ToString("N") + ".db");
         var rollback = database + ".previous";
         var previousSettings = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(SettingsService.Instance.Current, SettingsService.JsonOptions), SettingsService.JsonOptions)!;
@@ -93,11 +98,9 @@ public static class ArchiveBackup
                 await Task.Run(() => archive.ExtractToFile(database));
             }
 
-            safety = Path.Combine(AppPaths.Root, "before-restore-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")[..6] + ".mkii-backup");
+            safety = Path.Combine(AppPaths.Root, SafetyPrefix + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N")[..6] + ".mkii-backup");
             await CreateAtAsync(safety);
-            await editor.CloseEditorAsync();
-            if (editor.CurrentNote is not null)
-                return;
+            await Task.Run(PruneSafetyBackups);
             await NoteArchive.Database.BackupAsync(rollback);
             await NoteSecurity.LockAsync();
             replacing = true;
@@ -126,6 +129,29 @@ public static class ArchiveBackup
         catch (Exception ex) { DiagnosticsService.LogError("Archive", "Windows Hello not turned off after a restore", ex); }
         await RefreshAfterRestoreAsync();
         await ArchiveDialogs.MessageAsync(Strings.T("ArchiveRestoreBackup"), Strings.T("ArchiveRestoreDone"));
+    }
+
+    private static async Task<bool> CloseEditorAsync(ViewModels.EditorViewModel editor)
+    {
+        await editor.CloseEditorAsync();
+        return editor.CurrentNote is null;
+    }
+
+    private const string SafetyPrefix = "before-restore-";
+    private const int SafetyBackupsKept = 3;
+
+    // Each safety backup is a full copy, still readable with the credentials of its time; older ones are superseded.
+    private static void PruneSafetyBackups()
+    {
+        try
+        {
+            FileCleanup.Delete(Directory.EnumerateFiles(AppPaths.Root, SafetyPrefix + "*.mkii-backup")
+                .OrderByDescending(File.GetLastWriteTimeUtc).Skip(SafetyBackupsKept).ToList());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            DiagnosticsService.LogError("Archive", "Older safety backups not removed", ex);
+        }
     }
 
     private static async Task<bool> TryRollBackAsync(string rollback, AppSettings previousSettings)

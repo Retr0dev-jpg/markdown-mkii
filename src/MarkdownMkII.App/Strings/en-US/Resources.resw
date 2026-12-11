@@ -1133,6 +1133,7 @@
   <data name="ArchiveRestoreDone" xml:space="preserve"><value>Archive restored. The previous copy is in the archive folder shown in technical details.</value></data>
   <data name="ArchiveRestoreInvalid" xml:space="preserve"><value>This file is not a valid backup, or it was made by a newer version of Markdown MkII. Your archive has not been changed.</value></data>
   <data name="ArchiveRestoreFailed" xml:space="preserve"><value>The backup could not be restored. Your archive has not been changed.</value></data>
+  <data name="ArchiveRestoreUnsaved" xml:space="preserve"><value>Unsaved changes could not be saved, so the restore was cancelled. No data was changed.</value></data>
   <data name="ArchiveRestoreRollbackFailed" xml:space="preserve"><value>The restore failed and the previous archive could not be put back. Restore the copy saved before the restore, from Settings: {0}</value></data>
   <data name="ArchiveSaveFailed" xml:space="preserve"><value>Save failed</value></data>
   <data name="ArchiveSaving" xml:space="preserve"><value>Saving…</value></data>
