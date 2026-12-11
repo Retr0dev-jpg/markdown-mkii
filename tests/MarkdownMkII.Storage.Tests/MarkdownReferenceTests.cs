@@ -35,6 +35,19 @@ public sealed class MarkdownReferenceTests : IDisposable
             embed => { Assert.True(embed.Wiki); Assert.True(embed.Embed); Assert.Equal("photo.png", embed.Target); });
     }
 
+    [Theory]
+    [InlineData("[[Project#Next steps]]", "note://abc#Next steps", "[Project#Next steps](<note://abc#Next steps>)")]
+    [InlineData("[x](<old target.md>)", "note://abc#A (b", "[x](<note://abc#A (b>)")]
+    [InlineData("[x](old.md)", "Notes.md#a\\b<c>", "[x](<Notes.md#a\\\\b\\<c\\>>)")]
+    [InlineData("[x](old.md)", "Notes.md#(ok)", "[x](Notes.md#(ok))")]
+    public void ReplacedDestinationsStayParseable(string markdown, string target, string expected)
+    {
+        var reference = Assert.Single(MarkdownReference.Parse(markdown));
+        var replaced = markdown.Remove(reference.Start, reference.Length).Insert(reference.Start, reference.ReplaceWith(target));
+        Assert.Equal(expected, replaced);
+        Assert.Equal(target, Assert.Single(MarkdownReference.Parse(replaced)).Target);
+    }
+
     [Fact]
     public void BracketedLabelsKeepNoteLinksInTheIndex()
     {

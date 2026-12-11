@@ -51,6 +51,24 @@ public sealed class MarkdownTransferTests : IDisposable
     }
 
     [Fact]
+    public async Task ImportedWikiLinksToHeadingsWithSpacesStayLinks()
+    {
+        var input = Path.Combine(root, "vault");
+        Directory.CreateDirectory(input);
+        await File.WriteAllTextAsync(Path.Combine(input, "Project.md"), "# Project\n\n## Next steps\n");
+        await File.WriteAllTextAsync(Path.Combine(input, "Daily.md"), "See [[Project#Next steps]].\n");
+        var db = new NoteDatabase(Path.Combine(root, "notes.db"));
+
+        var result = await new MarkdownTransfer(db).ImportAsync(await MarkdownTransfer.InspectAsync([input]));
+
+        Assert.Empty(result.Warnings);
+        var project = Assert.Single(await db.ResolveAsync("Project"));
+        var daily = (await db.GetAsync(Assert.Single(await db.ResolveAsync("Daily")).Id))!;
+        Assert.Equal("note://" + project.Id, Assert.Single(NoteDatabase.ExtractLinks(daily.Markdown)).Target);
+        Assert.Contains("(<note://" + project.Id + "#Next steps>)", daily.Markdown);
+    }
+
+    [Fact]
     public void ReferencesExcludeCodeAndNormalizeWikiWithoutDuplicates()
     {
         var references = NoteDatabase.ExtractLinks("[[Target#Heading|label]] `[[fake]]`\n\n```md\n[[fake]]\n```\n");

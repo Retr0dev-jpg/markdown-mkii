@@ -10,11 +10,26 @@ public sealed record MarkdownReference(string Target, string Label, int Start, i
     public string ReplaceWith(string target)
     {
         if (!Wiki)
-            return target;
+            return Destination(target);
         var label = Label.Replace("\\", "\\\\").Replace("[", "\\[").Replace("]", "\\]");
         if (Embed && !Image && !target.StartsWith("attachment:", StringComparison.OrdinalIgnoreCase))
             return "![[" + target + "|" + Label + "]]";
-        return (Image || Embed ? "!" : "") + "[" + label + "](" + target + ")";
+        return (Image || Embed ? "!" : "") + "[" + label + "](" + Destination(target) + ")";
+    }
+
+    // A bare destination ends at a space or an unbalanced parenthesis; <...> keeps such targets one link.
+    private static string Destination(string target)
+    {
+        var depth = 0;
+        foreach (var c in target)
+        {
+            if (c <= ' ' || c is '<' or '>' or '\\' or '\u007f' || c == ')' && --depth < 0)
+                return "<" + target.Replace("\\", "\\\\").Replace("<", "\\<").Replace(">", "\\>").Replace("\r", "%0D").Replace("\n", "%0A") + ">";
+            if (c == '(')
+                depth++;
+        }
+
+        return target.Length == 0 || depth != 0 ? "<" + target + ">" : target;
     }
 
     public static IReadOnlyList<MarkdownReference> Parse(string markdown)
