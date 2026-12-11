@@ -143,14 +143,21 @@ public static partial class MarkdownEditing
         }
 
         level = Math.Clamp(level, 0, 6);
-        if (level > 0 && Enumerable.Range(first, last - first + 1).All(line => HeadingLevel(map.LineText(line)) == level))
+        var content = NonBlankLines(map, first, last);
+        if (level > 0 && content.Count > 0 && content.All(line => HeadingLevel(line) == level))
         {
             level = 0;
         }
 
         var prefix = level == 0 ? string.Empty : new string('#', level) + " ";
-        return TransformLines(text, first, last, line => prefix + StripHeading(line), start, length);
+        return TransformLines(text, first, last, line => KeepBlank(line, content) ? line : prefix + StripHeading(line), start, length);
     }
+
+    private static List<string> NonBlankLines(LineMap map, int first, int last)
+        => Enumerable.Range(first, last - first + 1).Select(map.LineText).Where(line => line.Trim().Length > 0).ToList();
+
+    /// <summary>Blank lines inside a selection stay blank; a caret on an empty line still gets the marker.</summary>
+    private static bool KeepBlank(string line, List<string> content) => content.Count > 0 && line.Trim().Length == 0;
 
     public static EditResult CycleHeading(string text, int start, int length)
     {
@@ -264,7 +271,7 @@ public static partial class MarkdownEditing
             return new EditResult(text, start, length);
         }
 
-        var content = Enumerable.Range(first, last - first + 1).Select(map.LineText).Where(line => line.Trim().Length > 0).ToList();
+        var content = NonBlankLines(map, first, last);
         var allListed = content.Count > 0 && content.All(line => IsListLine(line, ordered));
         var number = 1;
         return TransformLines(text, first, last, line =>
@@ -286,7 +293,7 @@ public static partial class MarkdownEditing
         }
 
         // Blank lines inside a quote may be a bare ">" or nothing at all.
-        var content = Enumerable.Range(firstLine, lastLine - firstLine + 1).Select(map.LineText).Where(line => line.Trim().Length > 0).ToList();
+        var content = NonBlankLines(map, firstLine, lastLine);
         var allQuoted = content.Count > 0 && content.All(line => line.TrimStart(' ').StartsWith('>'));
         return TransformLines(text, firstLine, lastLine, lineText =>
         {
@@ -352,18 +359,15 @@ public static partial class MarkdownEditing
             return new EditResult(text, start, length);
         }
 
-        var allTasks = true;
-        for (var line = firstLine; line <= lastLine; line++)
-        {
-            if (!IsTaskLine(map.LineText(line)))
-            {
-                allTasks = false;
-                break;
-            }
-        }
-
+        var content = NonBlankLines(map, firstLine, lastLine);
+        var allTasks = content.Count > 0 && content.All(IsTaskLine);
         return TransformLines(text, firstLine, lastLine, lineText =>
         {
+            if (KeepBlank(lineText, content))
+            {
+                return lineText;
+            }
+
             if (allTasks)
             {
                 return StripList(lineText);
