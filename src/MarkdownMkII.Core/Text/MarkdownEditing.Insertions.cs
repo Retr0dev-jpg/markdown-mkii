@@ -45,248 +45,153 @@ public static partial class MarkdownEditing
         return new EditResult(block + text, 11, 0);
     }
 
+    /// <summary>The kinds offered by Insert diagram, in menu order, with their fence language and sample.</summary>
+    private static readonly (string Kind, string Language, string Sample)[] DiagramTemplates =
+    [
+        ("flowchart", "mermaid", "flowchart TD\nA[Start] --> B[End]"),
+        ("sequence", "mermaid", "sequenceDiagram\nAlice->>Bob: Hello\nBob-->>Alice: Hi"),
+        ("pie", "mermaid", "pie title Share\n\"A\": 40\n\"B\": 60"),
+        ("state", "mermaid", "stateDiagram-v2\n[*] --> Idle\nIdle --> Active : start\nActive --> [*]"),
+        ("class", "mermaid", "classDiagram\nAnimal <|-- Duck\nAnimal : +int age"),
+        ("gantt", "mermaid", "gantt\ntitle Sprint\nsection Build\nDesign :a1, 2024-01-01, 3d\nCode :a2, after a1, 5d"),
+        ("er", "mermaid", "erDiagram\nCUSTOMER ||--o{ ORDER : places\nORDER ||--|{ LINE : contains"),
+        ("plantuml", "plantuml", "@startuml\nAlice -> Bob: hello\nBob --> Alice: hi\n@enduml"),
+        ("usecase", "plantuml", "@startuml\nactor User\nUser --> (Login)\n(Login) --> (Home)\n@enduml"),
+        ("object", "plantuml", "@startuml\nobject User\nobject Order\nUser --> Order\n@enduml"),
+        ("deployment", "plantuml", "@startuml\nartifact App\nnode Server\n[App] --> [Server]\n@enduml"),
+        ("mindmap", "mermaid", "mindmap\n  root((Idea))\n    Topic\n    Other"),
+        ("gitgraph", "mermaid", "gitGraph\n    commit\n    commit id: \"A\"\n    commit id: \"B\""),
+        ("timeline", "mermaid", "timeline\n    title History\n    2020 : Start\n    2024 : Now"),
+        ("journey", "mermaid", "journey\n    title Day\n    section Home\n      Wake: 5: Me\n      Coffee: 3: Me"),
+        ("quadrant", "mermaid", "quadrantChart\n    title Reach\n    Campaign A: [0.3, 0.6]\n    Campaign B: [0.45, 0.23]"),
+        ("sankey", "mermaid", "sankey-beta\nA,B,10\nB,C,5"),
+        ("xychart", "mermaid", "xychart-beta\n    title Sales\n    x-axis [jan, feb, mar]\n    bar [10, 20, 30]"),
+        ("block", "mermaid", "block-beta\ncolumns 3\nA B C\nD space E"),
+        ("timing", "plantuml", "@startuml\nrobust \"Web\" as WB\nconcise \"User\" as WU\n@0\nWU is Idle\nWB is Idle\n@enduml"),
+        ("requirement", "mermaid", "requirementDiagram\n    requirement Auth {\n    id: 1\n    text: login\n    }\n    element App {\n    type: simulation\n    }\n    App - satisfies -> Auth"),
+        ("nwdiag", "plantuml", "@startuml\nnwdiag {\n  network dmz {\n    web01;\n    web02;\n  }\n}\n@enduml"),
+        ("c4", "mermaid", "C4Context\n    title Context\n    Person(user, \"User\", \"A user\")\n    System(app, \"App\", \"The app\")\n    Rel(user, app, \"Uses\")"),
+        ("architecture", "mermaid", "architecture-beta\n    group api(cloud)[API]\n    service web(server)[Web]\n    service db(database)[Database]\n    web:R --> L:db"),
+        ("packet", "mermaid", "packet-beta\ntitle DHCP\n0-15: \"Source Port\"\n16-31: \"Destination Port\""),
+        ("kanban", "mermaid", "kanban\n  Todo\n    task1[Write docs]\n  Done\n    task2[Setup]"),
+        ("radar", "mermaid", "radar-beta\n  title Skills\n  axis Communication, Leadership, Tech\n  curve team{0.8, 0.6, 0.9}"),
+        ("salt", "plantuml", "@startsalt\n{\n  Login\n  [Username]\n  [Password]\n  [OK]\n}\n@endsalt"),
+        ("treemap", "mermaid", "treemap-beta\n    title Files\n    \"Docs\"\n        \"README\": 40\n        \"Guide\": 20"),
+        ("zenuml", "mermaid", "zenuml\n    title Order\n    Client->Shop.order() {\n      Shop->Stock.reserve()\n      return ok\n    }"),
+        ("wbs", "plantuml", "@startwbs\n* Project\n** Task\n*** Sub\n@endwbs"),
+        ("ganttpuml", "plantuml", "@startgantt\n[Design] lasts 3 days\n[Code] lasts 5 days\n@endgantt"),
+        ("jsonpuml", "plantuml", "@startjson\n{\n  \"App\": {\n    \"Core\": \"1.0\"\n  }\n}\n@endjson"),
+        ("yamlpuml", "plantuml", "@startyaml\nApp:\n  Core: 1.0\n@endyaml"),
+        ("mindmappuml", "plantuml", "@startmindmap\n* Root\n** Child\n*** Leaf\n@endmindmap"),
+        ("ditaa", "plantuml", "@startditaa\n+-----+\n| App |\n+-----+\n     |\n     v\n+----+\n| DB |\n+----+\n@endditaa"),
+        ("regex", "plantuml", "@startregex\ntitle Flow\nalpha\nbeta\n@endregex"),
+        ("ebnf", "plantuml", "@startebnf\ntitle syntax\nstart\nrule\n@endebnf"),
+        ("archimate", "plantuml", "@startuml\narchimate #Technology \"App\"\narchimate #Application \"DB\"\n@enduml"),
+        ("chen", "plantuml", "@startchen\nentity User {\n  id\n}\nentity Order {\n  id\n}\n@endchen"),
+        ("ie", "plantuml", "@startie\nentity User {\n  id\n}\nentity Order {\n  id\n}\n@endie"),
+        ("mathpuml", "plantuml", "@startmath\nalpha\nbeta\n@endmath"),
+        ("latexpuml", "plantuml", "@startlatex\nE = mc^2\nF = ma\n@endlatex"),
+        ("chronology", "plantuml", "@startchronology\n2020 : Start\n2021 : End\n@endchronology"),
+        ("sdl", "plantuml", "@startsdl\n:Ready;\n:Working;\n@endsdl"),
+        ("bpmn", "plantuml", "@startbpmn\nstart\n:Task;\nend\n@endbpmn"),
+        ("boardpuml", "plantuml", "@startboard\n* Backlog\n** Task\n@endboard"),
+        ("gitpuml", "plantuml", "@startgit\n*:Initial\n* Commit\n@endgit"),
+        ("filespuml", "plantuml", "@startfiles\nfile App\nfile Core\n@endfiles"),
+        ("jcckit", "plantuml", "@startjcckit\nChart\nPlot\n@endjcckit"),
+        ("wireviz", "plantuml", "@startwireviz\nPower\nGround\n@endwireviz"),
+        ("projectpuml", "plantuml", "@startproject\nDesign\nCode\n@endproject"),
+        ("dotpuml", "plantuml", "@startdot\nApp\nCore\n@enddot"),
+        ("neato", "plantuml", "@startneato\nApp\nCore\n@endneato"),
+        ("circo", "plantuml", "@startcirco\nApp\nCore\n@endcirco"),
+        ("fdp", "plantuml", "@startfdp\nApp\nCore\n@endfdp"),
+        ("twopi", "plantuml", "@starttwopi\nApp\nCore\n@endtwopi"),
+        ("osage", "plantuml", "@startosage\nApp\nCore\n@endosage"),
+        ("patchwork", "plantuml", "@startpatchwork\nApp\nCore\n@endpatchwork"),
+        ("sfdp", "plantuml", "@startsfdp\nApp\nCore\n@endsfdp"),
+        ("nop", "plantuml", "@startnop\nApp\nCore\n@endnop"),
+        ("rack", "plantuml", "@startrackdiag\nApp\nCore\n@endrackdiag"),
+        ("packetpuml", "plantuml", "@startpacketdiag\nApp\nCore\n@endpacketdiag"),
+        ("c4puml", "plantuml", "@startc4\nApp\nCore\n@endc4"),
+        ("elk", "plantuml", "@startelk\nApp\nCore\n@endelk"),
+        ("smetana", "plantuml", "@startsmetana\nApp\nCore\n@endsmetana"),
+        ("vizjs", "plantuml", "@startvizjs\nApp\nCore\n@endvizjs"),
+        ("svek", "plantuml", "@startsvek\nApp\nCore\n@endsvek"),
+        ("teoz", "plantuml", "@startteoz\nApp\nCore\n@endteoz"),
+        ("picpuml", "plantuml", "@startpic\nApp\nCore\n@endpic"),
+        ("creole", "plantuml", "@startcreole\nApp\nCore\n@endcreole"),
+        ("eps", "plantuml", "@starteps\nApp\nCore\n@endeps"),
+        ("umlet", "plantuml", "@startumlet\nApp\nCore\n@endumlet"),
+        ("jlatexmath", "plantuml", "@startjlatexmath\nApp\nCore\n@endjlatexmath"),
+        ("cute", "plantuml", "@startcute\nApp\nCore\n@endcute"),
+        ("flowpuml", "plantuml", "@startflow\nApp\nCore\n@endflow"),
+        ("defpuml", "plantuml", "@startdef\nApp\nCore\n@enddef"),
+        ("mappuml", "plantuml", "@startmap\nApp\nCore\n@endmap"),
+        ("listpuml", "plantuml", "@startlist\nApp\nCore\n@endlist"),
+        ("networkpuml", "plantuml", "@startnetwork\nApp\nCore\n@endnetwork"),
+        ("xmipuml", "plantuml", "@startxmi\nApp\nCore\n@endxmi"),
+        ("scxmlpuml", "plantuml", "@startscxml\nApp\nCore\n@endscxml"),
+        ("junglepuml", "plantuml", "@startjungle\nApp\nCore\n@endjungle"),
+        ("infopuml", "plantuml", "@startinfo\nApp\nCore\n@endinfo"),
+        ("entitypuml", "plantuml", "@startentity\nApp\nCore\n@endentity"),
+        ("sudokupuml", "plantuml", "@startsudoku\nApp\nCore\n@endsudoku"),
+        ("packagepuml", "plantuml", "@startpackage\nApp\nCore\n@endpackage"),
+        ("folderpuml", "plantuml", "@startfolder\nApp\nCore\n@endfolder"),
+        ("framepuml", "plantuml", "@startframe\nApp\nCore\n@endframe"),
+        ("cloudpuml", "plantuml", "@startcloud\nApp\nCore\n@endcloud"),
+        ("nodepuml", "plantuml", "@startnode\nApp\nCore\n@endnode"),
+        ("queuepuml", "plantuml", "@startqueue\nApp\nCore\n@endqueue"),
+        ("databasepuml", "plantuml", "@startdatabase\nApp\nCore\n@enddatabase"),
+        ("rectanglepuml", "plantuml", "@startrectangle\nApp\nCore\n@endrectangle"),
+        ("storagepuml", "plantuml", "@startstorage\nApp\nCore\n@endstorage"),
+        ("cardpuml", "plantuml", "@startcard\nApp\nCore\n@endcard"),
+        ("stackpuml", "plantuml", "@startstack\nApp\nCore\n@endstack"),
+        ("artifactpuml", "plantuml", "@startartifact\nApp\nCore\n@endartifact"),
+        ("hexagonpuml", "plantuml", "@starthexagon\nApp\nCore\n@endhexagon"),
+        ("boundarypuml", "plantuml", "@startboundary\nApp\nCore\n@endboundary"),
+        ("controlpuml", "plantuml", "@startcontrol\nApp\nCore\n@endcontrol"),
+        ("interfacepuml", "plantuml", "@startinterface\nApp\nCore\n@endinterface"),
+        ("actorpuml", "plantuml", "@startactor\nApp\nCore\n@endactor"),
+        ("agentpuml", "plantuml", "@startagent\nApp\nCore\n@endagent"),
+        ("labelpuml", "plantuml", "@startlabel\nApp\nCore\n@endlabel"),
+        ("personpuml", "plantuml", "@startperson\nApp\nCore\n@endperson"),
+        ("circlepuml", "plantuml", "@startcircle\nApp\nCore\n@endcircle"),
+        ("collectionspuml", "plantuml", "@startcollections\nApp\nCore\n@endcollections"),
+        ("togetherpuml", "plantuml", "@starttogether\nApp\nCore\n@endtogether"),
+        ("notepuml", "plantuml", "@startnote\nApp\nCore\n@endnote"),
+        ("boxpuml", "plantuml", "@startbox\nApp\nCore\n@endbox"),
+        ("ovalpuml", "plantuml", "@startoval\nApp\nCore\n@endoval"),
+        ("roundedpuml", "plantuml", "@startrounded\nApp\nCore\n@endrounded"),
+        ("hiddenpuml", "plantuml", "@starthidden\nApp\nCore\n@endhidden"),
+        ("partitionpuml", "plantuml", "@startpartition\nApp\nCore\n@endpartition"),
+        ("grouppuml", "plantuml", "@startgroup\nApp\nCore\n@endgroup"),
+        ("objectpuml", "plantuml", "@startobject\nApp\nCore\n@endobject"),
+        ("treepuml", "plantuml", "@starttree\nApp\nCore\n@endtree"),
+        ("legendpuml", "plantuml", "@startlegend\nApp\nCore\n@endlegend"),
+        ("lanepuml", "plantuml", "@startlane\nApp\nCore\n@endlane"),
+        ("swimpuml", "plantuml", "@startswim\nApp\nCore\n@endswim"),
+        ("headerpuml", "plantuml", "@startheader\nApp\nCore\n@endheader"),
+        ("footerpuml", "plantuml", "@startfooter\nApp\nCore\n@endfooter"),
+        ("titlepuml", "plantuml", "@starttitle\nApp\nCore\n@endtitle"),
+        ("captionpuml", "plantuml", "@startcaption\nApp\nCore\n@endcaption"),
+        ("newpagepuml", "plantuml", "@startnewpage\nApp\nCore\n@endnewpage"),
+    ];
+
+    public static IReadOnlyList<string> DiagramKinds { get; } = [.. DiagramTemplates.Select(template => template.Kind)];
+
     public static EditResult InsertMermaid(string text, int start, int length, string? kind = "flowchart")
     {
         text ??= string.Empty;
         (start, length) = Clamp(text, start, length);
         var selected = text.Substring(start, length).Trim('\r', '\n');
-        var sample = (kind ?? "flowchart").Trim().ToLowerInvariant() switch
+        var key = (kind ?? "flowchart").Trim();
+        var template = Array.Find(DiagramTemplates, item => item.Kind.Equals(key, StringComparison.OrdinalIgnoreCase));
+        if (template.Kind is null)
         {
-            "sequence" => "sequenceDiagram\nAlice->>Bob: Hello\nBob-->>Alice: Hi",
-            "pie" => "pie title Share\n\"A\": 40\n\"B\": 60",
-            "state" => "stateDiagram-v2\n[*] --> Idle\nIdle --> Active : start\nActive --> [*]",
-            "class" => "classDiagram\nAnimal <|-- Duck\nAnimal : +int age",
-            "gantt" => "gantt\ntitle Sprint\nsection Build\nDesign :a1, 2024-01-01, 3d\nCode :a2, after a1, 5d",
-            "er" => "erDiagram\nCUSTOMER ||--o{ ORDER : places\nORDER ||--|{ LINE : contains",
-            "plantuml" => "@startuml\nAlice -> Bob: hello\nBob --> Alice: hi\n@enduml",
-            "usecase" => "@startuml\nactor User\nUser --> (Login)\n(Login) --> (Home)\n@enduml",
-            "object" => "@startuml\nobject User\nobject Order\nUser --> Order\n@enduml",
-            "deployment" => "@startuml\nartifact App\nnode Server\n[App] --> [Server]\n@enduml",
-            "mindmap" => "mindmap\n  root((Idea))\n    Topic\n    Other",
-            "gitgraph" => "gitGraph\n    commit\n    commit id: \"A\"\n    commit id: \"B\"",
-            "timeline" => "timeline\n    title History\n    2020 : Start\n    2024 : Now",
-            "journey" => "journey\n    title Day\n    section Home\n      Wake: 5: Me\n      Coffee: 3: Me",
-            "quadrant" => "quadrantChart\n    title Reach\n    Campaign A: [0.3, 0.6]\n    Campaign B: [0.45, 0.23]",
-            "sankey" => "sankey-beta\nA,B,10\nB,C,5",
-            "xychart" => "xychart-beta\n    title Sales\n    x-axis [jan, feb, mar]\n    bar [10, 20, 30]",
-            "block" => "block-beta\ncolumns 3\nA B C\nD space E",
-            "timing" => "@startuml\nrobust \"Web\" as WB\nconcise \"User\" as WU\n@0\nWU is Idle\nWB is Idle\n@enduml",
-            "requirement" => "requirementDiagram\n    requirement Auth {\n    id: 1\n    text: login\n    }\n    element App {\n    type: simulation\n    }\n    App - satisfies -> Auth",
-            "nwdiag" => "@startuml\nnwdiag {\n  network dmz {\n    web01;\n    web02;\n  }\n}\n@enduml",
-            "c4" => "C4Context\n    title Context\n    Person(user, \"User\", \"A user\")\n    System(app, \"App\", \"The app\")\n    Rel(user, app, \"Uses\")",
-            "architecture" => "architecture-beta\n    group api(cloud)[API]\n    service web(server)[Web]\n    service db(database)[Database]\n    web:R --> L:db",
-            "packet" => "packet-beta\ntitle DHCP\n0-15: \"Source Port\"\n16-31: \"Destination Port\"",
-            "kanban" => "kanban\n  Todo\n    task1[Write docs]\n  Done\n    task2[Setup]",
-            "radar" => "radar-beta\n  title Skills\n  axis Communication, Leadership, Tech\n  curve team{0.8, 0.6, 0.9}",
-            "salt" => "@startsalt\n{\n  Login\n  [Username]\n  [Password]\n  [OK]\n}\n@endsalt",
-            "treemap" => "treemap-beta\n    title Files\n    \"Docs\"\n        \"README\": 40\n        \"Guide\": 20",
-            "zenuml" => "zenuml\n    title Order\n    Client->Shop.order() {\n      Shop->Stock.reserve()\n      return ok\n    }",
-            "wbs" => "@startwbs\n* Project\n** Task\n*** Sub\n@endwbs",
-            "ganttpuml" => "@startgantt\n[Design] lasts 3 days\n[Code] lasts 5 days\n@endgantt",
-            "jsonpuml" => "@startjson\n{\n  \"App\": {\n    \"Core\": \"1.0\"\n  }\n}\n@endjson",
-            "yamlpuml" => "@startyaml\nApp:\n  Core: 1.0\n@endyaml",
-            "mindmappuml" => "@startmindmap\n* Root\n** Child\n*** Leaf\n@endmindmap",
-            "ditaa" => "@startditaa\n+-----+\n| App |\n+-----+\n     |\n     v\n+----+\n| DB |\n+----+\n@endditaa",
-            "regex" => "@startregex\ntitle Flow\nalpha\nbeta\n@endregex",
-            "ebnf" => "@startebnf\ntitle syntax\nstart\nrule\n@endebnf",
-            "archimate" => "@startuml\narchimate #Technology \"App\"\narchimate #Application \"DB\"\n@enduml",
-            "chen" => "@startchen\nentity User {\n  id\n}\nentity Order {\n  id\n}\n@endchen",
-            "ie" => "@startie\nentity User {\n  id\n}\nentity Order {\n  id\n}\n@endie",
-            "mathpuml" => "@startmath\nalpha\nbeta\n@endmath",
-            "latexpuml" => "@startlatex\nE = mc^2\nF = ma\n@endlatex",
-            "chronology" => "@startchronology\n2020 : Start\n2021 : End\n@endchronology",
-            "sdl" => "@startsdl\n:Ready;\n:Working;\n@endsdl",
-            "bpmn" => "@startbpmn\nstart\n:Task;\nend\n@endbpmn",
-            "boardpuml" => "@startboard\n* Backlog\n** Task\n@endboard",
-            "gitpuml" => "@startgit\n*:Initial\n* Commit\n@endgit",
-            "filespuml" => "@startfiles\nfile App\nfile Core\n@endfiles",
-            "jcckit" => "@startjcckit\nChart\nPlot\n@endjcckit",
-            "wireviz" => "@startwireviz\nPower\nGround\n@endwireviz",
-            "projectpuml" => "@startproject\nDesign\nCode\n@endproject",
-            "dotpuml" => "@startdot\nApp\nCore\n@enddot",
-            "neato" => "@startneato\nApp\nCore\n@endneato",
-            "circo" => "@startcirco\nApp\nCore\n@endcirco",
-            "fdp" => "@startfdp\nApp\nCore\n@endfdp",
-            "twopi" => "@starttwopi\nApp\nCore\n@endtwopi",
-            "osage" => "@startosage\nApp\nCore\n@endosage",
-            "patchwork" => "@startpatchwork\nApp\nCore\n@endpatchwork",
-            "sfdp" => "@startsfdp\nApp\nCore\n@endsfdp",
-            "nop" => "@startnop\nApp\nCore\n@endnop",
-            "rack" => "@startrackdiag\nApp\nCore\n@endrackdiag",
-            "packetpuml" => "@startpacketdiag\nApp\nCore\n@endpacketdiag",
-            "c4puml" => "@startc4\nApp\nCore\n@endc4",
-            "elk" => "@startelk\nApp\nCore\n@endelk",
-            "smetana" => "@startsmetana\nApp\nCore\n@endsmetana",
-            "vizjs" => "@startvizjs\nApp\nCore\n@endvizjs",
-            "svek" => "@startsvek\nApp\nCore\n@endsvek",
-            "teoz" => "@startteoz\nApp\nCore\n@endteoz",
-            "picpuml" => "@startpic\nApp\nCore\n@endpic",
-            "creole" => "@startcreole\nApp\nCore\n@endcreole",
-            "eps" => "@starteps\nApp\nCore\n@endeps",
-            "umlet" => "@startumlet\nApp\nCore\n@endumlet",
-            "jlatexmath" => "@startjlatexmath\nApp\nCore\n@endjlatexmath",
-            "cute" => "@startcute\nApp\nCore\n@endcute",
-            "flowpuml" => "@startflow\nApp\nCore\n@endflow",
-            "defpuml" => "@startdef\nApp\nCore\n@enddef",
-            "mappuml" => "@startmap\nApp\nCore\n@endmap",
-            "listpuml" => "@startlist\nApp\nCore\n@endlist",
-            "networkpuml" => "@startnetwork\nApp\nCore\n@endnetwork",
-            "xmipuml" => "@startxmi\nApp\nCore\n@endxmi",
-            "scxmlpuml" => "@startscxml\nApp\nCore\n@endscxml",
-            "junglepuml" => "@startjungle\nApp\nCore\n@endjungle",
-            "infopuml" => "@startinfo\nApp\nCore\n@endinfo",
-            "entitypuml" => "@startentity\nApp\nCore\n@endentity",
-            "sudokupuml" => "@startsudoku\nApp\nCore\n@endsudoku",
-            "packagepuml" => "@startpackage\nApp\nCore\n@endpackage",
-            "folderpuml" => "@startfolder\nApp\nCore\n@endfolder",
-            "framepuml" => "@startframe\nApp\nCore\n@endframe",
-            "cloudpuml" => "@startcloud\nApp\nCore\n@endcloud",
-            "nodepuml" => "@startnode\nApp\nCore\n@endnode",
-            "queuepuml" => "@startqueue\nApp\nCore\n@endqueue",
-            "databasepuml" => "@startdatabase\nApp\nCore\n@enddatabase",
-            "rectanglepuml" => "@startrectangle\nApp\nCore\n@endrectangle",
-            "storagepuml" => "@startstorage\nApp\nCore\n@endstorage",
-            "cardpuml" => "@startcard\nApp\nCore\n@endcard",
-            "stackpuml" => "@startstack\nApp\nCore\n@endstack",
-            "artifactpuml" => "@startartifact\nApp\nCore\n@endartifact",
-            "hexagonpuml" => "@starthexagon\nApp\nCore\n@endhexagon",
-            "boundarypuml" => "@startboundary\nApp\nCore\n@endboundary",
-            "controlpuml" => "@startcontrol\nApp\nCore\n@endcontrol",
-            "interfacepuml" => "@startinterface\nApp\nCore\n@endinterface",
-            "actorpuml" => "@startactor\nApp\nCore\n@endactor",
-            "agentpuml" => "@startagent\nApp\nCore\n@endagent",
-            "labelpuml" => "@startlabel\nApp\nCore\n@endlabel",
-            "personpuml" => "@startperson\nApp\nCore\n@endperson",
-            "circlepuml" => "@startcircle\nApp\nCore\n@endcircle",
-            "collectionspuml" => "@startcollections\nApp\nCore\n@endcollections",
-            "togetherpuml" => "@starttogether\nApp\nCore\n@endtogether",
-            "notepuml" => "@startnote\nApp\nCore\n@endnote",
-            "boxpuml" => "@startbox\nApp\nCore\n@endbox",
-            "ovalpuml" => "@startoval\nApp\nCore\n@endoval",
-            "roundedpuml" => "@startrounded\nApp\nCore\n@endrounded",
-            "hiddenpuml" => "@starthidden\nApp\nCore\n@endhidden",
-            "partitionpuml" => "@startpartition\nApp\nCore\n@endpartition",
-            "grouppuml" => "@startgroup\nApp\nCore\nendgroup",
-            "objectpuml" => "@startobject\nApp\nCore\n@endobject",
-            "treepuml" => "@starttree\nApp\nCore\n@endtree",
-            "legendpuml" => "@startlegend\nApp\nCore\n@endlegend",
-            "lanepuml" => "@startlane\nApp\nCore\nendlane",
-            "swimpuml" => "@startswim\nApp\nCore\nendswim",
-            "headerpuml" => "@startheader\nApp\nCore\nendheader",
-            "footerpuml" => "@startfooter\nApp\nCore\nendfooter",
-            "titlepuml" => "@starttitle\nApp\nCore\nendtitle",
-            "captionpuml" => "@startcaption\nApp\nCore\nendcaption",
-            "newpagepuml" => "@startnewpage\nApp\nCore\nendnewpage",
-            _ => "flowchart TD\nA[Start] --> B[End]"
-        };
-        var kindKey = (kind ?? "flowchart").Trim();
-        var language = kindKey.Equals("plantuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("usecase", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("object", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("deployment", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("timing", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("nwdiag", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("salt", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("wbs", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("ganttpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("jsonpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("yamlpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("mindmappuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("ditaa", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("regex", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("ebnf", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("archimate", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("chen", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("ie", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("mathpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("latexpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("chronology", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("sdl", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("bpmn", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("boardpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("gitpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("filespuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("jcckit", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("wireviz", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("projectpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("dotpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("neato", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("circo", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("fdp", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("twopi", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("osage", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("patchwork", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("sfdp", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("nop", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("rack", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("packetpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("c4puml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("elk", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("smetana", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("vizjs", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("svek", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("teoz", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("picpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("creole", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("eps", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("umlet", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("jlatexmath", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("cute", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("flowpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("defpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("mappuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("listpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("networkpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("xmipuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("scxmlpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("junglepuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("infopuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("entitypuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("sudokupuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("packagepuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("folderpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("framepuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("cloudpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("nodepuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("queuepuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("databasepuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("rectanglepuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("storagepuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("cardpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("stackpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("artifactpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("hexagonpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("boundarypuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("controlpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("interfacepuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("actorpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("agentpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("labelpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("personpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("circlepuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("collectionspuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("togetherpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("notepuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("boxpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("ovalpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("roundedpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("hiddenpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("partitionpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("grouppuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("objectpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("treepuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("legendpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("lanepuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("swimpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("headerpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("footerpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("titlepuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("captionpuml", StringComparison.OrdinalIgnoreCase) ||
-                       kindKey.Equals("newpagepuml", StringComparison.OrdinalIgnoreCase)
-            ? "plantuml"
-            : "mermaid";
-        var body = selected.Length == 0 ? sample.Replace("\n", PreferredNewline(text), StringComparison.Ordinal) : selected;
+            template = DiagramTemplates[0];
+        }
+
+        var body = selected.Length == 0 ? template.Sample.Replace("\n", PreferredNewline(text), StringComparison.Ordinal) : selected;
         var marker = FenceMarker(body);
-        return InsertFencedBlock(text, start, length, marker + language, marker, body);
+        return InsertFencedBlock(text, start, length, marker + template.Language, marker, body);
     }
 }

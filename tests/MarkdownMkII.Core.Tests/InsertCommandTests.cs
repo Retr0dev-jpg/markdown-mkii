@@ -90,4 +90,20 @@ public class InsertCommandTests
         Assert.DoesNotContain("[TOC]", again.Text, StringComparison.Ordinal);
         Assert.Equal(2, again.Text.Split("[A](#a)").Length - 1);
     }
+
+    [Fact]
+    public void EveryDiagramKindHasOneWellFormedTemplate()
+    {
+        var kinds = MarkdownEditing.DiagramKinds;
+        Assert.Equal("flowchart", kinds[0]);
+        Assert.Equal(kinds.Count, kinds.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        foreach (var kind in kinds)
+        {
+            var lines = MarkdownEditing.InsertMermaid("", 0, 0, kind).Text.Split('\n');
+            if (lines[1].StartsWith("@start", StringComparison.Ordinal))
+                Assert.Equal("@end" + lines[1]["@start".Length..], lines[^2]);
+        }
+
+        Assert.Equal(MarkdownEditing.InsertMermaid("", 0, 0).Text, MarkdownEditing.InsertMermaid("", 0, 0, "unknown").Text);
+    }
 }
