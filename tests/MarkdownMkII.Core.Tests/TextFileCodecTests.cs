@@ -105,4 +105,57 @@ public class TextFileCodecTests
         Assert.Equal("# Titolo\nTesto", text);
         Assert.Equal(TextEncodingKind.Utf16Be, profile.Encoding);
     }
+
+    [Fact]
+    public void Classic_Mac_Line_Endings_Are_Kept()
+    {
+        var original = "uno\rdue\rtre"u8.ToArray();
+        var (text, profile) = TextFileCodec.Decode(original);
+        Assert.Equal("uno\ndue\ntre", text);
+        Assert.Equal(original, TextFileCodec.Encode(text, profile));
+    }
+
+    [Fact]
+    public void Mixed_Line_Endings_Take_The_Most_Common_One()
+    {
+        var (text, profile) = TextFileCodec.Decode("a\r\nb\nc\r\n"u8);
+        Assert.Equal(NewlineKind.Crlf, profile.Newline);
+        Assert.Equal("a\r\nb\r\nc\r\n"u8.ToArray(), TextFileCodec.Encode(text, profile));
+        Assert.Equal(NewlineKind.Lf, TextFileCodec.Decode("a\r\nb\nc"u8).Profile.Newline);
+    }
+
+    public static TheoryData<TextEncodingKind, NewlineKind> Profiles()
+    {
+        var data = new TheoryData<TextEncodingKind, NewlineKind>();
+        foreach (var encoding in Enum.GetValues<TextEncodingKind>())
+        {
+            foreach (var newline in Enum.GetValues<NewlineKind>())
+            {
+                data.Add(encoding, newline);
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Profiles))]
+    public void Every_Profile_Round_Trips_Byte_For_Byte(TextEncodingKind encoding, NewlineKind newline)
+    {
+        var profile = new TextFileProfile(encoding, newline);
+        var bytes = TextFileCodec.Encode("# Città €\n\nseconda riga\n", profile);
+        var decoded = TextFileCodec.Decode(bytes);
+        Assert.Equal(profile, decoded.Profile);
+        Assert.Equal("# Città €\n\nseconda riga\n", decoded.Text);
+        Assert.Equal(bytes, TextFileCodec.Encode(decoded.Text, decoded.Profile));
+    }
+
+    [Fact]
+    public void Empty_File_Is_Utf8_With_Lf()
+    {
+        var (text, profile) = TextFileCodec.Decode([]);
+        Assert.Equal(string.Empty, text);
+        Assert.Equal(TextFileProfile.Utf8Lf, profile);
+        Assert.Empty(TextFileCodec.Encode(text, profile));
+    }
 }

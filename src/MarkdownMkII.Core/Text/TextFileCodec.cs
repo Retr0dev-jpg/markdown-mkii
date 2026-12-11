@@ -17,7 +17,9 @@ public enum TextEncodingKind
 public enum NewlineKind
 {
     Lf,
-    Crlf
+    Crlf,
+    /// <summary>Classic Mac OS line endings.</summary>
+    Cr
 }
 
 public sealed record TextFileProfile(TextEncodingKind Encoding, NewlineKind Newline)
@@ -84,9 +86,9 @@ public static class TextFileCodec
     {
         profile ??= TextFileProfile.Utf8Lf;
         text = NormalizeNewlines(text ?? string.Empty);
-        if (profile.Newline == NewlineKind.Crlf)
+        if (profile.Newline != NewlineKind.Lf)
         {
-            text = text.Replace("\n", "\r\n", StringComparison.Ordinal);
+            text = text.Replace("\n", profile.Newline == NewlineKind.Crlf ? "\r\n" : "\r", StringComparison.Ordinal);
         }
 
         written = profile;
@@ -200,28 +202,38 @@ public static class TextFileCodec
         return nuls >= limit / 4;
     }
 
+    /// <summary>The most common line ending, LF on a tie: a file with mixed endings is saved with this one only.</summary>
     private static NewlineKind DetectNewline(string text)
     {
         var crlf = 0;
         var lf = 0;
+        var cr = 0;
         for (var i = 0; i < text.Length; i++)
         {
-            if (text[i] != '\n')
-            {
-                continue;
-            }
-
-            if (i > 0 && text[i - 1] == '\r')
-            {
-                crlf++;
-            }
-            else
+            if (text[i] == '\n')
             {
                 lf++;
             }
+            else if (text[i] == '\r')
+            {
+                if (i + 1 < text.Length && text[i + 1] == '\n')
+                {
+                    crlf++;
+                    i++;
+                }
+                else
+                {
+                    cr++;
+                }
+            }
         }
 
-        return crlf > lf ? NewlineKind.Crlf : NewlineKind.Lf;
+        if (crlf > lf && crlf >= cr)
+        {
+            return NewlineKind.Crlf;
+        }
+
+        return cr > lf && cr > crlf ? NewlineKind.Cr : NewlineKind.Lf;
     }
 
     /// <summary>Turns CRLF and lone CR into LF, the only line ending the editor and the archive use.</summary>

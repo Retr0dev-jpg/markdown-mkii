@@ -17,7 +17,7 @@ What the app deliberately does not do, or does only in part. Extending any of th
 
 - One note is open at a time; there are no tabs.
 - Folders are not watched. Markdown files are imported on request, and the originals are not modified.
-- A Markdown file opened from Explorer is edited in place, outside the archive: it has no protection, history, favorites, labels, attachments, or `note://` links, and it cannot be exported, printed, or shared. A change by another program is detected only when saving.
+- A Markdown file opened from Explorer is edited in place, outside the archive: it has no protection, history, favorites, labels, attachments, or `note://` links, and it cannot be exported, printed, or shared. A change by another program is detected only when saving. A file with mixed line endings is saved with the most common one (LF on a tie), so lines that used another ending change too.
 - There is no sync between devices. Opening the same archive from more than one PC at the same time is not supported.
 
 ## Security
