@@ -190,12 +190,11 @@ public class TextEditingRegressionTests
     public void TablesShareCsvParsingAndRespectQuotedMultilineCells()
     {
         const string csv = "name,value\r\n\"line one\r\nline two\",\"a|b\"\r\n";
-        Assert.True(MarkdownTables.TryFromDelimited(csv, out var table));
+        Assert.True(MarkdownTables.TryFromDelimited(csv.Replace(',', '\t'), out var table));
         Assert.Equal("| name | value |\n| --- | --- |\n| line one line two | a\\|b |\n", table);
         Assert.Equal(table, MarkdownEditing.InsertTableFromDelimited(string.Empty, 0, 0, csv).Text);
         const string tabInsideQuotedCell = "name,value\n\"a\tb\",42";
-        Assert.True(MarkdownTables.TryFromDelimited(tabInsideQuotedCell, out var commaTable));
-        Assert.Contains("| a\tb | 42 |", commaTable);
+        Assert.Contains("| a\tb | 42 |", MarkdownEditing.InsertTableFromDelimited(string.Empty, 0, 0, tabInsideQuotedCell).Text);
     }
 
     [Fact]

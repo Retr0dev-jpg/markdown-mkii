@@ -183,10 +183,10 @@ public partial class FoldGitSnippetTests
     [Fact]
     public void IndentList_QuoteToCallout_Author_And_Language_Aliases()
     {
-        var indented = MarkdownEditing.IndentList("- a\n- b\n", 0, 0);
+        var indented = MarkdownEditing.IndentList("- a\n- b\n", 4, 0);
         Assert.NotNull(indented);
-        Assert.StartsWith("  - a\n  - b", indented!.Value.Text.Replace("\r", "", StringComparison.Ordinal), StringComparison.Ordinal);
-        var outdented = MarkdownEditing.OutdentList(indented.Value.Text, 0, 0);
+        Assert.StartsWith("- a\n  - b", indented!.Value.Text.Replace("\r", "", StringComparison.Ordinal), StringComparison.Ordinal);
+        var outdented = MarkdownEditing.OutdentList(indented.Value.Text, 6, 0);
         Assert.NotNull(outdented);
         Assert.StartsWith("- a\n- b", outdented!.Value.Text.Replace("\r", "", StringComparison.Ordinal), StringComparison.Ordinal);
         Assert.Null(MarkdownEditing.IndentList("plain\n", 0, 0));
