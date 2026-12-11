@@ -66,14 +66,14 @@ public static class MarkdownSpanClassifier
                 case QuoteBlock quote:
                     if (!largeFile)
                     {
-                        Add(spans, quote.Span.Start, 1, MarkdownSpanKind.Quote);
+                        ClassifyQuoteMarkers(quote, markdown, spans);
                     }
 
                     break;
-                case ListBlock:
+                case ListItemBlock item:
                     if (!largeFile)
                     {
-                        Add(spans, block.Span.Start, Math.Min(2, block.Span.Length), MarkdownSpanKind.ListMarker);
+                        ClassifyListMarker(item, markdown, spans);
                     }
 
                     break;
@@ -102,7 +102,7 @@ public static class MarkdownSpanClassifier
 
             if (block is LeafBlock { Inline: { } inline })
             {
-                ClassifyInlines(inline, spans);
+                ClassifyInlines(inline, markdown, spans);
             }
         }
 
@@ -117,15 +117,27 @@ public static class MarkdownSpanClassifier
             {
                 ClassifyTablePipes(table, markdown, spans);
             }
-
-            ClassifyWikiLinks(markdown, spans);
         }
 
-        spans.Sort((a, b) => a.Start.CompareTo(b.Start));
+        spans.Sort(CompareSpans);
         return spans;
     }
 
-    private static void ClassifyInlines(ContainerInline root, List<MarkdownSpan> spans)
+    // The highlighter applies spans in order, the last one winning: outer spans go first, so a nested span sharing their
+    // start (a bold word opening a setext heading) colors over them, the same way on every pass.
+    private static int CompareSpans(MarkdownSpan a, MarkdownSpan b)
+    {
+        var byStart = a.Start.CompareTo(b.Start);
+        if (byStart != 0)
+        {
+            return byStart;
+        }
+
+        var byLength = b.Length.CompareTo(a.Length);
+        return byLength != 0 ? byLength : a.Kind.CompareTo(b.Kind);
+    }
+
+    private static void ClassifyInlines(ContainerInline root, string markdown, List<MarkdownSpan> spans)
     {
         foreach (var inline in root.FindDescendants<Inline>())
         {
@@ -144,11 +156,8 @@ public static class MarkdownSpanClassifier
                 case CodeInline:
                     Add(spans, inline.Span, MarkdownSpanKind.Code);
                     break;
-                case LinkInline { IsImage: true }:
-                    Add(spans, inline.Span, MarkdownSpanKind.Image);
-                    break;
-                case LinkInline:
-                    Add(spans, inline.Span, MarkdownSpanKind.Link);
+                case LinkInline link:
+                    Add(spans, inline.Span, IsWikiLink(markdown, link.Span) ? MarkdownSpanKind.WikiLink : link.IsImage ? MarkdownSpanKind.Image : MarkdownSpanKind.Link);
                     break;
                 case AutolinkInline:
                     Add(spans, inline.Span, MarkdownSpanKind.Link);
@@ -160,11 +169,57 @@ public static class MarkdownSpanClassifier
         }
     }
 
-    private static void ClassifyWikiLinks(string markdown, List<MarkdownSpan> spans)
+    // The wikilink parser turns [[x]] and ![[x]] into links; code never reaches it.
+    private static bool IsWikiLink(string markdown, Markdig.Syntax.SourceSpan span)
+        => span.Start >= 0 && span.Start < markdown.Length &&
+           (markdown.AsSpan(span.Start).StartsWith("[[", StringComparison.Ordinal) || markdown.AsSpan(span.Start).StartsWith("![[", StringComparison.Ordinal));
+
+    // The bullet, or the number or letter with its delimiter: -, 10., a), iv.
+    private static void ClassifyListMarker(ListItemBlock item, string markdown, List<MarkdownSpan> spans)
     {
-        foreach (var hit in WikiLinks.Find(markdown))
+        var start = item.Span.Start;
+        var end = start;
+        while (end >= 0 && end < markdown.Length && end - start < 12 && !char.IsWhiteSpace(markdown[end]))
         {
-            spans.Add(new MarkdownSpan(hit.Start, hit.Length, MarkdownSpanKind.WikiLink));
+            end++;
+        }
+
+        Add(spans, start, end - start, MarkdownSpanKind.ListMarker);
+    }
+
+    // The '>' opening each line of the quote, at the quote's column after up to three spaces; lazy continuation lines have none.
+    private static void ClassifyQuoteMarkers(QuoteBlock quote, string markdown, List<MarkdownSpan> spans)
+    {
+        var start = quote.Span.Start;
+        if (start < 0 || start >= markdown.Length)
+        {
+            return;
+        }
+
+        var end = Math.Min(quote.Span.End, markdown.Length - 1);
+        var lineStart = markdown.AsSpan(0, start).LastIndexOfAny('\r', '\n') + 1;
+        var column = start - lineStart;
+        while (lineStart <= end)
+        {
+            var lineEnd = markdown.AsSpan(lineStart).IndexOfAny('\r', '\n');
+            lineEnd = lineEnd < 0 ? markdown.Length : lineStart + lineEnd;
+            var marker = lineStart + column;
+            for (var spaces = 0; spaces < 3 && marker < lineEnd && markdown[marker] == ' '; spaces++)
+            {
+                marker++;
+            }
+
+            if (marker < lineEnd && marker <= end && markdown[marker] == '>')
+            {
+                spans.Add(new MarkdownSpan(marker, 1, MarkdownSpanKind.Quote));
+            }
+
+            if (lineEnd >= markdown.Length)
+            {
+                break;
+            }
+
+            lineStart = lineEnd + (markdown[lineEnd] == '\r' && lineEnd + 1 < markdown.Length && markdown[lineEnd + 1] == '\n' ? 2 : 1);
         }
     }
 
