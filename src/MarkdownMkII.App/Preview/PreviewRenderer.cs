@@ -578,14 +578,15 @@ public sealed class PreviewRenderer
     {
         foreach (var inline in inlines)
         {
-            foreach (var element in CreateInlines(inline, editor))
+            foreach (var element in CreateInlines(inline, editor, inLink: false))
             {
                 target.Add(element);
             }
         }
     }
 
-    private IEnumerable<Microsoft.UI.Xaml.Documents.Inline> CreateInlines(PreviewInline inline, EditorViewModel? editor)
+    /// <param name="inLink">Inside link text: a Hyperlink cannot hold another Hyperlink, so links and footnotes become text.</param>
+    private IEnumerable<Microsoft.UI.Xaml.Documents.Inline> CreateInlines(PreviewInline inline, EditorViewModel? editor, bool inLink)
     {
         switch (inline)
         {
@@ -593,21 +594,21 @@ public sealed class PreviewRenderer
                 yield return new Run { Text = text.Text };
                 yield break;
             case StrongInline strong:
-                foreach (var child in WrapSpan(strong.Children, span => span.FontWeight = Microsoft.UI.Text.FontWeights.Bold, editor))
+                foreach (var child in WrapSpan(strong.Children, span => span.FontWeight = Microsoft.UI.Text.FontWeights.Bold, editor, inLink))
                 {
                     yield return child;
                 }
 
                 yield break;
             case EmphasisInline em:
-                foreach (var child in WrapSpan(em.Children, span => span.FontStyle = Windows.UI.Text.FontStyle.Italic, editor))
+                foreach (var child in WrapSpan(em.Children, span => span.FontStyle = Windows.UI.Text.FontStyle.Italic, editor, inLink))
                 {
                     yield return child;
                 }
 
                 yield break;
             case StrikethroughInline strike:
-                foreach (var child in WrapSpan(strike.Children, span => { }, editor))
+                foreach (var child in WrapSpan(strike.Children, span => { }, editor, inLink))
                 {
                     if (child is Span span)
                     {
@@ -626,37 +627,20 @@ public sealed class PreviewRenderer
                 };
                 yield break;
             case LinkInline { IsImage: true } image:
-                yield return CreateImage(image);
+                yield return CreateImage(image, inLink);
+                yield break;
+            case LinkInline link when inLink:
+                foreach (var child in WrapSpan(link.Children, _ => { }, editor, inLink))
+                {
+                    yield return child;
+                }
+
                 yield break;
             case LinkInline link:
-                var url = link.Url ?? string.Empty;
-                var target = PreviewLinks.Classify(url, localDocumentPath);
-                var (path, _) = LinkResolver.SplitFragment(url);
-                if (target == PreviewTarget.Other && path.StartsWith("file:", StringComparison.OrdinalIgnoreCase) &&
-                    Uri.TryCreate(path, UriKind.Absolute, out var localUri))
-                    path = localUri.LocalPath;
-                var sourcePath = embeddedDocumentPath;
-                var hyper = new Hyperlink();
-                hyper.Click += async (_, _) => await OpenLinkAsync(target, url, path, sourcePath, editor);
-                foreach (var child in link.Children.SelectMany(child => CreateInlines(child, editor)))
-                {
-                    hyper.Inlines.Add(child);
-                }
-
-                if (hyper.Inlines.Count == 0)
-                {
-                    hyper.Inlines.Add(new Run { Text = link.Url });
-                }
-
-                if (target == PreviewTarget.Other &&
-                    !string.IsNullOrEmpty(path) &&
-                    DocumentStore.IsMarkdown(path) &&
-                    !File.Exists(path))
-                {
-                    hyper.Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
-                }
-
-                yield return hyper;
+                yield return CreateLink(link, editor);
+                yield break;
+            case WikiEmbedInline embed when inLink:
+                yield return new Run { Text = "[[" + embed.Target + "]]" };
                 yield break;
             case WikiEmbedInline embed:
                 yield return new InlineUIContainer { Child = RenderEmbed(embed, editor) };
@@ -676,6 +660,9 @@ public sealed class PreviewRenderer
                     Text = stub.Tag,
                     Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
                 };
+                yield break;
+            case FootnoteRefInline note when inLink:
+                yield return new Run { Text = "[" + note.Label + "]", FontSize = 12 };
                 yield break;
             case FootnoteRefInline note:
                 var footnotePath = embeddedDocumentPath;
@@ -707,21 +694,21 @@ public sealed class PreviewRenderer
                 foreach (var child in WrapSpan(marked.Children, span =>
                 {
                     span.Foreground = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
-                }, editor))
+                }, editor, inLink))
                 {
                     yield return child;
                 }
 
                 yield break;
             case SuperscriptInline sup:
-                foreach (var child in WrapSpan(sup.Children, span => span.FontSize = 12, editor))
+                foreach (var child in WrapSpan(sup.Children, span => span.FontSize = 12, editor, inLink))
                 {
                     yield return child;
                 }
 
                 yield break;
             case SubscriptInline sub:
-                foreach (var child in WrapSpan(sub.Children, span => span.FontSize = 12, editor))
+                foreach (var child in WrapSpan(sub.Children, span => span.FontSize = 12, editor, inLink))
                 {
                     yield return child;
                 }
@@ -731,7 +718,7 @@ public sealed class PreviewRenderer
                 foreach (var child in WrapSpan(inserted.Children, span =>
                 {
                     span.TextDecorations = Windows.UI.Text.TextDecorations.Underline;
-                }, editor))
+                }, editor, inLink))
                 {
                     yield return child;
                 }
@@ -741,6 +728,70 @@ public sealed class PreviewRenderer
                 yield break;
         }
     }
+
+    private Microsoft.UI.Xaml.Documents.Inline CreateLink(LinkInline link, EditorViewModel? editor)
+    {
+        var url = link.Url ?? string.Empty;
+        var target = PreviewLinks.Classify(url, localDocumentPath);
+        var (path, _) = LinkResolver.SplitFragment(url);
+        if (target == PreviewTarget.Other && path.StartsWith("file:", StringComparison.OrdinalIgnoreCase) &&
+            Uri.TryCreate(path, UriKind.Absolute, out var localUri))
+            path = localUri.LocalPath;
+        var sourcePath = embeddedDocumentPath;
+        var children = link.Children.SelectMany(child => CreateInlines(child, editor, inLink: true)).ToList();
+        if (children.Count == 0)
+        {
+            children.Add(new Run { Text = url });
+        }
+
+        var broken = target == PreviewTarget.Other &&
+                     !string.IsNullOrEmpty(path) &&
+                     DocumentStore.IsMarkdown(path) &&
+                     !File.Exists(path);
+        if (children.Any(HoldsElements))
+        {
+            // A Hyperlink cannot contain an InlineUIContainer (images, formulas): the link becomes a button around them.
+            var paragraph = new Paragraph();
+            foreach (var child in children)
+            {
+                paragraph.Inlines.Add(child);
+            }
+
+            var content = new RichTextBlock { IsTextSelectionEnabled = false, FontSize = inlineFontSize };
+            content.Blocks.Add(paragraph);
+            var button = new HyperlinkButton { Content = content, Padding = new Thickness(0) };
+            if (broken)
+            {
+                button.Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+            }
+
+            button.Click += async (_, _) => await OpenLinkAsync(target, url, path, sourcePath, editor);
+            ToolTipService.SetToolTip(button, url);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, PreviewLinks.PlainText(link.Children));
+            return new InlineUIContainer { Child = button };
+        }
+
+        var hyper = new Hyperlink();
+        hyper.Click += async (_, _) => await OpenLinkAsync(target, url, path, sourcePath, editor);
+        foreach (var child in children)
+        {
+            hyper.Inlines.Add(child);
+        }
+
+        if (broken)
+        {
+            hyper.Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+        }
+
+        return hyper;
+    }
+
+    private static bool HoldsElements(Microsoft.UI.Xaml.Documents.Inline inline) => inline switch
+    {
+        InlineUIContainer or Hyperlink => true,
+        Span span => span.Inlines.Any(HoldsElements),
+        _ => false
+    };
 
     private static async Task OpenLinkAsync(PreviewTarget target, string url, string path, string? sourcePath, EditorViewModel? editor)
     {
@@ -776,11 +827,12 @@ public sealed class PreviewRenderer
     private IEnumerable<Microsoft.UI.Xaml.Documents.Inline> WrapSpan(
         IReadOnlyList<PreviewInline> children,
         Action<Span> configure,
-        EditorViewModel? editor)
+        EditorViewModel? editor,
+        bool inLink)
     {
         var span = new Span();
         configure(span);
-        foreach (var child in children.SelectMany(item => CreateInlines(item, editor)))
+        foreach (var child in children.SelectMany(item => CreateInlines(item, editor, inLink)))
         {
             span.Inlines.Add(child);
         }
@@ -788,7 +840,8 @@ public sealed class PreviewRenderer
         yield return span;
     }
 
-    private InlineUIContainer CreateImage(LinkInline image)
+    /// <param name="inLink">Inside link text the enclosing button takes the click, so there is no zoom flyout.</param>
+    private InlineUIContainer CreateImage(LinkInline image, bool inLink)
     {
         var container = new InlineUIContainer();
         var target = PreviewLinks.ClassifyImage(image.Url, localDocumentPath);
@@ -803,7 +856,7 @@ public sealed class PreviewRenderer
 
         if (target == ImageTarget.Remote && !SettingsService.Instance.Preview.LoadRemoteImages)
         {
-            container.Child = new HyperlinkButton { Content = image.Url };
+            container.Child = inLink ? new TextBlock { Text = image.Url } : new HyperlinkButton { Content = image.Url };
             return container;
         }
 
@@ -837,6 +890,12 @@ public sealed class PreviewRenderer
                 Stretch = Stretch.Uniform,
                 HorizontalAlignment = HorizontalAlignment.Left
             };
+            container.Child = preview;
+            if (inLink)
+            {
+                return container;
+            }
+
             var flyout = new Flyout
             {
                 Content = new ScrollViewer
@@ -861,7 +920,6 @@ public sealed class PreviewRenderer
                 args.Handled = true;
                 flyout.ShowAt(preview);
             };
-            container.Child = preview;
         }
         catch (Exception ex)
         {

@@ -46,6 +46,38 @@ public static class PreviewLinks
         return ImageTarget.Local;
     }
 
+    /// <summary>Readable text of inlines for accessible names: link and alt text, code and formula sources.</summary>
+    public static string PlainText(IEnumerable<PreviewInline> inlines)
+    {
+        var text = new System.Text.StringBuilder();
+        Append(inlines);
+        return text.ToString().Trim();
+
+        void Append(IEnumerable<PreviewInline> items)
+        {
+            foreach (var item in items)
+            {
+                switch (item)
+                {
+                    case TextInline plain: text.Append(plain.Text); break;
+                    case CodeInline code: text.Append(code.Code); break;
+                    case MathInline math: text.Append(math.Expression); break;
+                    case LineBreakInline: text.Append(' '); break;
+                    case FootnoteRefInline note: text.Append('[').Append(note.Label).Append(']'); break;
+                    case WikiEmbedInline embed: text.Append(embed.Target); break;
+                    case LinkInline link: Append(link.Children); break;
+                    case StrongInline strong: Append(strong.Children); break;
+                    case EmphasisInline emphasis: Append(emphasis.Children); break;
+                    case StrikethroughInline strike: Append(strike.Children); break;
+                    case MarkedInline marked: Append(marked.Children); break;
+                    case SuperscriptInline sup: Append(sup.Children); break;
+                    case SubscriptInline sub: Append(sub.Children); break;
+                    case InsertedInline inserted: Append(inserted.Children); break;
+                }
+            }
+        }
+    }
+
     /// <summary>
     /// True when the target, or a relative target of a document on a share, names another machine. Even File.Exists
     /// on such a path opens an SMB or WebDAV session that sends the user's Windows credentials to that host.

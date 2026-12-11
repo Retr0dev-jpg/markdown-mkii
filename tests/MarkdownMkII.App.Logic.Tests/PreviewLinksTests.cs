@@ -1,4 +1,5 @@
-﻿using MarkdownMkII.Preview;
+﻿using MarkdownMkII.Core.Preview;
+using MarkdownMkII.Preview;
 
 namespace MarkdownMkII.App.Logic.Tests;
 
@@ -53,6 +54,17 @@ public sealed class PreviewLinksTests
     [InlineData("", PreviewTarget.Other)]
     public void LinksAreClassifiedWithoutTheFileSystem(string url, PreviewTarget expected)
         => Assert.Equal(expected, PreviewLinks.Classify(url, @"C:\notes\readme.md"));
+
+    [Theory]
+    [InlineData("[![CI](https://img.shields.io/x.svg)](https://ci.example)", "CI")]
+    [InlineData("[$E=mc^2$ and **more**](https://wiki.example)", "E=mc^2 and more")]
+    [InlineData("[see `code` and ~~old~~](https://x.example)", "see code and old")]
+    public void PlainTextReadsLinkTextAltTextAndFormulas(string markdown, string expected)
+    {
+        var paragraph = Assert.IsType<ParagraphBlockIr>(PreviewBuilder.Build(markdown).Blocks[0]);
+        var link = Assert.IsType<LinkInline>(Assert.Single(paragraph.Inlines));
+        Assert.Equal(expected, PreviewLinks.PlainText(link.Children));
+    }
 
     [Theory]
     [InlineData("attachment-name://note/shot.png", ImageTarget.Attachment)]
