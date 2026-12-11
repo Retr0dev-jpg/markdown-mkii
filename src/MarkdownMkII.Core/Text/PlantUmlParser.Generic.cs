@@ -88,6 +88,9 @@ public static partial class PlantUmlParser
     private static bool LooksLikeArchimate(string code)
         => code.Contains("archimate", StringComparison.OrdinalIgnoreCase);
 
+    private static bool IsTitle(string line)
+        => line.StartsWith("title", StringComparison.OrdinalIgnoreCase) && (line.Length == 5 || char.IsWhiteSpace(line[5]));
+
     private static bool TryParseLines(string code, Func<string, IEnumerable<string>> items, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(true, [], [], GraphKind.Flow);
@@ -98,7 +101,7 @@ public static partial class PlantUmlParser
             if (line.Length == 0 ||
                 line.StartsWith("@start", StringComparison.OrdinalIgnoreCase) ||
                 line.StartsWith("@end", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("title", StringComparison.OrdinalIgnoreCase))
+                IsTitle(line))
             {
                 continue;
             }

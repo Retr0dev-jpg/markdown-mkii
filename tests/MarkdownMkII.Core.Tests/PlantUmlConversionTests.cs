@@ -94,4 +94,14 @@ public class PlantUmlConversionTests
         Assert.Empty(diagram.Edges);
         Assert.True(diagram.Horizontal);
     }
+
+    [Theory]
+    [InlineData("@startfiles\nfile titles.md\nfile app.md\n@endfiles", "titles.md", "app.md")]
+    [InlineData("@startchronology\nTitled release : 2021\n@endchronology", "Titled release : 2021")]
+    [InlineData("@startregex\ntitle Flow\nTitleCase\n@endregex", "TitleCase")]
+    [InlineData("@startcute\ntitle\nApp\n@endcute", "App")]
+    public void Only_Title_Lines_Are_Skipped(string source, params string[] labels)
+    {
+        Assert.Equal(labels, Parse(source).Nodes.Select(node => node.Label));
+    }
 }
