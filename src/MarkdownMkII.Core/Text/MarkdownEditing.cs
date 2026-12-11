@@ -77,6 +77,20 @@ public static partial class MarkdownEditing
         while (innerRight < length - innerLeft && text[start + length - 1 - innerRight] == marker) innerRight++;
         if (innerLeft < length && Present(innerLeft) && Present(innerRight))
         {
+            var selection = text.Substring(start, length);
+            var runs = EmphasisRuns(selection, marker).Where(run => Present(run.Length)).ToList();
+            if (runs.Count > 2)
+            {
+                // The selection starts in one span and ends in another: unwrap every span instead of pairing the ends.
+                var unwrapped = new System.Text.StringBuilder(selection);
+                for (var i = runs.Count - 1; i >= 0; i--)
+                {
+                    unwrapped.Remove(runs[i].Start, size);
+                }
+
+                return Replace(text, start, length, unwrapped.ToString(), start, unwrapped.Length);
+            }
+
             var inner = text.Substring(start + size, length - 2 * size);
             return Replace(text, start, length, inner, start, inner.Length);
         }
@@ -93,6 +107,36 @@ public static partial class MarkdownEditing
 
         var markers = new string(marker, size);
         return Replace(text, start, length, markers + text.Substring(start, length) + markers, start + size, length);
+    }
+
+    /// <summary>Runs of <paramref name="marker"/> that can open or close emphasis: not escaped, not in code, not between spaces.</summary>
+    private static IEnumerable<(int Start, int Length)> EmphasisRuns(string value, char marker)
+    {
+        var code = CodeSpan().Matches(value);
+        for (var i = 0; i < value.Length;)
+        {
+            if (value[i] != marker)
+            {
+                i++;
+                continue;
+            }
+
+            var end = i;
+            while (end < value.Length && value[end] == marker)
+            {
+                end++;
+            }
+
+            var start = i;
+            var flanking = end < value.Length && !char.IsWhiteSpace(value[end]) || start > 0 && !char.IsWhiteSpace(value[start - 1]);
+            var inCode = code.Any(span => start >= span.Index && start < span.Index + span.Length);
+            if (flanking && !inCode && (start == 0 || value[start - 1] != '\\'))
+            {
+                yield return (start, end - start);
+            }
+
+            i = end;
+        }
     }
 
     private static EditResult ToggleDecoration(string text, int start, int length, string marker)
