@@ -53,4 +53,15 @@ public class FindReplaceTests
         Assert.StartsWith("XlphX", replaced);
         Assert.Contains("beta", replaced, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Regex_Anchors_Match_Each_Line()
+    {
+        const string text = "## One\ntext  \n## Two\nmore \n## Three";
+        var options = new FindReplaceOptions { UseRegex = true };
+        Assert.Equal(3, FindReplace.FindAll(text, "^## ", options).Count);
+        var (stripped, count) = FindReplace.ReplaceAll(text, "[ \\t]+$", "", options);
+        Assert.Equal(2, count);
+        Assert.Equal("## One\ntext\n## Two\nmore\n## Three", stripped);
+    }
 }

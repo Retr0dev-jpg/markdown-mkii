@@ -137,7 +137,8 @@ public static class FindReplace
         {
             try
             {
-                var flags = RegexOptions.CultureInvariant | (options.MatchCase ? RegexOptions.None : RegexOptions.IgnoreCase);
+                // The editor text is LF-only, so with Multiline ^ and $ anchor to each line as in other editors.
+                var flags = RegexOptions.CultureInvariant | RegexOptions.Multiline | (options.MatchCase ? RegexOptions.None : RegexOptions.IgnoreCase);
                 foreach (Match match in Regex.Matches(text, query, flags, RegexTimeout))
                 {
                     if (Include(match.Index, match.Length))
