@@ -566,7 +566,7 @@ public static partial class MarkdownEditing
             }
 
             var cells = SplitTableRow(map.LineText(i));
-            rows.Add(string.Join(separator, cells.Select(cell => QuoteDelimited(cell, separator))));
+            rows.Add(string.Join(separator, cells.Select(cell => QuoteDelimited(UnescapePipes(cell), separator))));
         }
 
         return rows.Count == 0 ? null : string.Join('\n', rows) + "\n";
@@ -622,7 +622,7 @@ public static partial class MarkdownEditing
             foreach (var cell in rows[i])
             {
                 builder.Append('<').Append(tag).Append('>')
-                    .Append(System.Net.WebUtility.HtmlEncode(cell))
+                    .Append(System.Net.WebUtility.HtmlEncode(UnescapePipes(cell)))
                     .Append("</").Append(tag).Append('>');
             }
 
@@ -1001,6 +1001,9 @@ public static partial class MarkdownEditing
 
     private static string EmptyTableRow(string indent, int cells)
         => indent + "|" + string.Join(" | ", Enumerable.Repeat(" ", Math.Max(1, cells))) + "|";
+
+    /// <summary>Drops the backslash before each pipe, as GFM does before reading the cell (inverse of <c>MarkdownTables.EscapePipes</c>).</summary>
+    private static string UnescapePipes(string cell) => cell.Replace("\\|", "|", StringComparison.Ordinal);
 
     private static string QuoteDelimited(string cell, char separator)
     {

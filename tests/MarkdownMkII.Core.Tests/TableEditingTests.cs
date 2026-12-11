@@ -236,6 +236,22 @@ public class TableEditingTests
 
         Assert.Equal("| Item |\n| --- |\n| apple |\n| Élan |\n| item 2 |\n| item 10 |\n| zebra |\n", sorted);
     }
+
+    [Fact]
+    public void Escaped_Pipes_Survive_A_Csv_Round_Trip()
+    {
+        const string table = "| A | B |\n| --- | --- |\n| a \\| b | c |\n";
+
+        var csv = MarkdownEditing.TableToDelimited(table, 0);
+        Assert.Equal("A,B\na | b,c\n", csv);
+        Assert.Equal("A\tB\na | b\tc\n", MarkdownEditing.TableToDelimited(table, 0, '\t'));
+        Assert.Contains("<td>a | b</td>", MarkdownEditing.TableToHtml(table, 0));
+        Assert.Equal(table, MarkdownEditing.InsertTableFromDelimited(string.Empty, 0, 0, csv!).Text);
+
+        var literal = MarkdownEditing.InsertTableFromDelimited(string.Empty, 0, 0, "A\n\"x\\|y\"").Text;
+        Assert.Equal("| A |\n| --- |\n| x\\\\\\|y |\n", literal);
+        Assert.Contains("<td>x\\|y</td>", Markdig.Markdown.ToHtml(literal, PipelineFactory.Preview));
+    }
 }
 
 internal static class ParsedTable

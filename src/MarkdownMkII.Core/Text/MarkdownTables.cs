@@ -100,10 +100,28 @@ public static class MarkdownTables
         => builder.Append("| ").Append(string.Join(" | ", cells)).Append(" |\n");
 
     private static string EscapeCell(string cell)
-        => (cell ?? string.Empty)
+        => EscapePipes((cell ?? string.Empty)
             .Replace("\r\n", " ", StringComparison.Ordinal)
             .Replace('\n', ' ')
             .Replace('\r', ' ')
-            .Replace("|", "\\|", StringComparison.Ordinal)
-            .Trim();
+            .Trim());
+
+    /// <summary>Escapes each pipe and doubles the backslashes before it, so none of them can end the cell.</summary>
+    private static string EscapePipes(string cell)
+    {
+        var builder = new StringBuilder(cell.Length);
+        var backslashes = 0;
+        foreach (var ch in cell)
+        {
+            if (ch == '|')
+            {
+                builder.Append('\\', backslashes + 1);
+            }
+
+            builder.Append(ch);
+            backslashes = ch == '\\' ? backslashes + 1 : 0;
+        }
+
+        return builder.ToString();
+    }
 }
