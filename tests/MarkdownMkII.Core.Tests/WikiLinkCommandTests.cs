@@ -44,6 +44,9 @@ public class WikiLinkCommandTests
     [InlineData("[[Plan (draft)|the plan]]", "[the plan](<Plan (draft).md>)")]
     [InlineData("[[Note#^block-1|a [b c]]", "[a \\[b c](Note.md#^block-1)")]
     [InlineData("[[#Next Steps]]", "[Next Steps](#next-steps)")]
+    [InlineData("[[manual.pdf#page=12|setup]]", "[setup](manual.pdf#page=12)")]
+    [InlineData("[[clip.mp4#t=60]]", "[clip.mp4](clip.mp4#t=60)")]
+    [InlineData("[[scan.pdf#a#b/c]]", "[scan.pdf](scan.pdf#a%23b%2Fc)")]
     public void WikilinksBecomeValidMarkdownLinks(string wiki, string markdown)
         => Assert.Equal(markdown, WikiLinks.ToMarkdownLinks(wiki));
 

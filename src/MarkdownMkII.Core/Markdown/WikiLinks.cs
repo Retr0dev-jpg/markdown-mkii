@@ -258,8 +258,18 @@ public static class WikiLinks
         // The parser's URL already has the .md suffix (not for media) and the heading id.
         return Rewrite(text, Links(text), link => link.IsEmbed
             ? null
-            : "[" + EscapeLabel(link.Alias ?? (link.Target.Length == 0 ? link.Heading! : link.Target)) + "](" + Destination(link.Url ?? string.Empty) + ")");
+            : "[" + EscapeLabel(link.Alias ?? (link.Target.Length == 0 ? link.Heading! : link.Target)) + "](" + Destination(MarkdownUrl(link)) + ")");
     }
+
+    /// <summary>
+    /// The parser leaves a media fragment such as <c>#page=12</c> or <c>#t=60</c> out of the URL; a Markdown link keeps
+    /// it as written, with the characters that would move or hide the fragment percent-encoded.
+    /// </summary>
+    private static string MarkdownUrl(WikiLinkInline link)
+        => link.Heading is not null && link.Target.Length > 0 && WikiIndex.IsMediaTarget(link.Target)
+            ? link.Url + "#" + link.Heading.Replace("#", "%23", StringComparison.Ordinal)
+                .Replace("/", "%2F", StringComparison.Ordinal).Replace("\\", "%5C", StringComparison.Ordinal)
+            : link.Url ?? string.Empty;
 
     /// <summary>A CommonMark link destination for <paramref name="url"/>: note names with spaces or parentheses need angle brackets.</summary>
     private static string Destination(string url)
