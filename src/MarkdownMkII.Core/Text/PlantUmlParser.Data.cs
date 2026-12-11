@@ -30,7 +30,7 @@ public static partial class PlantUmlParser
             {
                 foreach (var prop in root.EnumerateObject())
                 {
-                    WalkJson(prop.Value, null, prop.Name, nodes, edges, ref index);
+                    WalkProperty(prop, null, nodes, edges, ref index);
                 }
             }
             else if (root.ValueKind == JsonValueKind.Array)
@@ -94,7 +94,7 @@ public static partial class PlantUmlParser
         List<GraphEdge> edges,
         ref int index)
     {
-        var id = "j" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var id = "j" + index.ToString(CultureInfo.InvariantCulture);
         index++;
         if (element.ValueKind == JsonValueKind.Object)
         {
@@ -106,17 +106,7 @@ public static partial class PlantUmlParser
 
             foreach (var prop in element.EnumerateObject())
             {
-                if (prop.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
-                {
-                    WalkJson(prop.Value, id, prop.Name, nodes, edges, ref index);
-                }
-                else
-                {
-                    var childId = "j" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                    index++;
-                    nodes.Add(new GraphNode(childId, prop.Name + ": " + JsonPrimitive(prop.Value)));
-                    edges.Add(new GraphEdge(id, childId, null));
-                }
+                WalkProperty(prop, id, nodes, edges, ref index);
             }
 
             return;
@@ -140,6 +130,24 @@ public static partial class PlantUmlParser
         }
 
         nodes.Add(new GraphNode(id, label.Length > 0 ? label : JsonPrimitive(element)));
+        if (parentId is not null)
+        {
+            edges.Add(new GraphEdge(parentId, id, null));
+        }
+    }
+
+    /// <summary>A property: objects and arrays become a subtree named after the key, values a "key: value" node.</summary>
+    private static void WalkProperty(JsonProperty prop, string? parentId, List<GraphNode> nodes, List<GraphEdge> edges, ref int index)
+    {
+        if (prop.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
+        {
+            WalkJson(prop.Value, parentId, prop.Name, nodes, edges, ref index);
+            return;
+        }
+
+        var id = "j" + index.ToString(CultureInfo.InvariantCulture);
+        index++;
+        nodes.Add(new GraphNode(id, prop.Name + ": " + JsonPrimitive(prop.Value)));
         if (parentId is not null)
         {
             edges.Add(new GraphEdge(parentId, id, null));

@@ -328,4 +328,11 @@ public class PlantUmlConversionTests
         var label = diagram.Nodes.ToDictionary(node => node.Id, node => node.Label);
         Assert.Equal(edges, string.Join(" ", diagram.Edges.Select(edge => label[edge.From] + ">" + label[edge.To])));
     }
+
+    [Fact]
+    public void Json_Top_Level_Values_Are_Shown()
+    {
+        var diagram = Parse("@startjson\n{\"name\": \"App\", \"version\": \"1.0\", \"deps\": {\"core\": \"2\"}}\n@endjson");
+        Assert.Equal(["name: App", "version: 1.0", "deps", "core: 2"], diagram.Nodes.Select(node => node.Label));
+    }
 }
