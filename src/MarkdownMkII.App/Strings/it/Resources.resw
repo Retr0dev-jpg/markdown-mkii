@@ -156,6 +156,7 @@
   <data name="CodeFence" xml:space="preserve"><value>codice</value></data>
   <data name="TableTruncated" xml:space="preserve"><value>Tabella troncata ({0}×{1}).</value></data>
   <data name="PreviewStub" xml:space="preserve"><value>{0} non reso in anteprima</value></data>
+  <data name="PreviewRemoteImageBlocked" xml:space="preserve"><value>Le immagini remote sono disattivate (Impostazioni, Carica immagini remote). Fai clic per aprire l’immagine nel browser.</value></data>
   <data name="TocHeading" xml:space="preserve"><value>Indice</value></data>
   <data name="RenameTitle" xml:space="preserve"><value>Rinomina nota</value></data>
   <data name="RenameFailed" xml:space="preserve"><value>Rinomina non riuscita</value></data>

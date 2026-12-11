@@ -844,15 +844,25 @@ public sealed class PreviewRenderer
         if (target == ImageTarget.Network)
         {
             // Never loaded, not even with remote images on: Windows would fetch it over SMB or WebDAV.
-            var blocked = new TextBlock { Text = image.Url, Opacity = 0.7 };
-            ToolTipService.SetToolTip(blocked, Strings.Format(Strings.DefaultMap, "LocalFileNetworkBlocked", image.Url));
-            container.Child = blocked;
+            var network = new TextBlock { Text = image.Url, Opacity = 0.7 };
+            ToolTipService.SetToolTip(network, Strings.Format(Strings.DefaultMap, "LocalFileNetworkBlocked", image.Url));
+            container.Child = network;
             return container;
         }
 
         if (target == ImageTarget.Remote && !SettingsService.Instance.Preview.LoadRemoteImages)
         {
-            container.Child = inLink ? new TextBlock { Text = image.Url } : new HyperlinkButton { Content = image.Url };
+            if (inLink || !Uri.TryCreate(image.Url, UriKind.Absolute, out var remote))
+            {
+                container.Child = new TextBlock { Text = image.Url };
+                return container;
+            }
+
+            // The image stays unloaded; opening it in the browser is the user's choice.
+            var blocked = new HyperlinkButton { Content = image.Url };
+            blocked.Click += async (_, _) => await OpenLinkAsync(PreviewTarget.Web, remote.AbsoluteUri, remote.AbsoluteUri, null, null);
+            ToolTipService.SetToolTip(blocked, Strings.T("PreviewRemoteImageBlocked"));
+            container.Child = blocked;
             return container;
         }
 
