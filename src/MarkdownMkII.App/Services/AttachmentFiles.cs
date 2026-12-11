@@ -29,7 +29,8 @@ public static class AttachmentFiles
     /// </summary>
     public static async Task EnsureCachedCopyAsync(string path, string id, Func<Stream, Task> copy)
     {
-        if (!IsIntactCopy(path, id) && TryRemoveCopy(path))
+        // Attachments reach 256 MB: reading and hashing one must not hold up the UI thread.
+        if (await Task.Run(() => !IsIntactCopy(path, id) && TryRemoveCopy(path)))
         {
             await WriteAsync(path, copy);
         }
