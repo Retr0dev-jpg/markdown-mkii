@@ -194,4 +194,11 @@ public class FrontMatterTests
         Assert.Equal("---\n# keep me\n---\nBody", FrontMatter.StripEmptyKeys("---\n# keep me\nempty:\n---\nBody"));
         Assert.Equal("Body", FrontMatter.RemoveKey("---\ntitle: x\n\n---\nBody", "title"));
     }
+
+    [Fact]
+    public void Rename_Can_Change_Only_The_Case_Of_A_Key()
+    {
+        Assert.Equal("---\ntitle: x\n---\nBody", FrontMatter.RenameKey("---\nTitle: x\n---\nBody", "Title", "title"));
+        Assert.Equal("---\na: 1\nb: 2\n---\n", FrontMatter.RenameKey("---\na: 1\nb: 2\n---\n", "a", "B"));
+    }
 }

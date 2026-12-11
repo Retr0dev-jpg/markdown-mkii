@@ -756,7 +756,7 @@ public static partial class FrontMatter
         newKey = (newKey ?? string.Empty).Trim();
         if (oldKey.Length == 0 ||
             newKey.Length == 0 ||
-            string.Equals(oldKey, newKey, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(oldKey, newKey, StringComparison.Ordinal) ||
             !TryLocate(markdown, out var start, out var end, out _))
         {
             return markdown;
@@ -764,7 +764,7 @@ public static partial class FrontMatter
 
         var entries = Entries(markdown[start..end]);
         var index = entries.FindIndex(entry => KeyEquals(entry.Key, oldKey));
-        if (index < 0 || entries.Any(entry => KeyEquals(entry.Key, newKey)))
+        if (index < 0 || entries.Where((_, i) => i != index).Any(entry => KeyEquals(entry.Key, newKey)))
         {
             return markdown;
         }
