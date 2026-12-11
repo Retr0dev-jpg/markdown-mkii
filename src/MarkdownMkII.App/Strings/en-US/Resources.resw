@@ -8,7 +8,7 @@
   <data name="LanguageItalian" xml:space="preserve"><value>Italiano</value></data>
   <data name="LanguageEnglish" xml:space="preserve"><value>English</value></data>
   <data name="CmdNew.Label" xml:space="preserve"><value>New note</value></data>
-  <data name="CmdOpen.Label" xml:space="preserve"><value>Import Markdown</value></data>
+  <data name="CmdOpen.Label" xml:space="preserve"><value>Import Markdown…</value></data>
   <data name="CmdSave.Label" xml:space="preserve"><value>Save</value></data>
   <data name="CmdBold.Label" xml:space="preserve"><value>Bold</value></data>
   <data name="CmdItalic.Label" xml:space="preserve"><value>Italic</value></data>
@@ -24,7 +24,7 @@
   <data name="CmdFence.Label" xml:space="preserve"><value>Code fence</value></data>
   <data name="CmdFind.Label" xml:space="preserve"><value>Find</value></data>
   <data name="CmdPrint.Label" xml:space="preserve"><value>Print</value></data>
-  <data name="CmdExport.Label" xml:space="preserve"><value>Export HTML</value></data>
+  <data name="CmdExport.Label" xml:space="preserve"><value>Export HTML…</value></data>
   <data name="CmdH1.Label" xml:space="preserve"><value>Heading 1</value></data>
   <data name="CmdH2.Label" xml:space="preserve"><value>Heading 2</value></data>
   <data name="CmdH3.Label" xml:space="preserve"><value>Heading 3</value></data>
@@ -93,7 +93,7 @@
   <data name="CmdMoveLineDown.Label" xml:space="preserve"><value>Move line down</value></data>
   <data name="SettingsRememberWindow.Header" xml:space="preserve"><value>Remember window position</value></data>
   <data name="CmdToc.Label" xml:space="preserve"><value>Table of contents</value></data>
-  <data name="CmdRename.Label" xml:space="preserve"><value>Rename</value></data>
+  <data name="CmdRename.Label" xml:space="preserve"><value>Rename…</value></data>
   <data name="CmdShare.Label" xml:space="preserve"><value>Share</value></data>
   <data name="CmdImmersive.Label" xml:space="preserve"><value>Full screen</value></data>
   <data name="FindPrev.Content" xml:space="preserve"><value>Previous</value></data>
@@ -267,7 +267,7 @@
   <data name="CmdSortTable.Label" xml:space="preserve"><value>Sort table</value></data>
   <data name="CmdStripFrontMatter.Label" xml:space="preserve"><value>Strip front matter</value></data>
   <data name="CmdRenameHeading.Label" xml:space="preserve"><value>Rename heading</value></data>
-  <data name="CmdEnsureTitle.Label" xml:space="preserve"><value>Assign note title</value></data>
+  <data name="CmdEnsureTitle.Label" xml:space="preserve"><value>Assign note title…</value></data>
   <data name="CmdTransposeTable.Label" xml:space="preserve"><value>Transpose table</value></data>
   <data name="CmdPromoteHeading.Label" xml:space="preserve"><value>Promote heading</value></data>
   <data name="CmdDemoteHeading.Label" xml:space="preserve"><value>Demote heading</value></data>
@@ -285,7 +285,7 @@
   <data name="CmdCheckTasks.Label" xml:space="preserve"><value>Check tasks</value></data>
   <data name="CmdUncheckTasks.Label" xml:space="preserve"><value>Uncheck tasks</value></data>
   <data name="CmdEnsureAlias.Label" xml:space="preserve"><value>Add YAML alias</value></data>
-  <data name="CmdEnsureTags.Label" xml:space="preserve"><value>Add YAML tag</value></data>
+  <data name="CmdEnsureTags.Label" xml:space="preserve"><value>Add YAML tag…</value></data>
   <data name="CmdUnwrapWikilinks.Label" xml:space="preserve"><value>Unwrap wikilinks</value></data>
   <data name="CmdWrapDetails.Label" xml:space="preserve"><value>Wrap in details</value></data>
   <data name="CmdDuplicateHeading.Label" xml:space="preserve"><value>Duplicate heading section</value></data>

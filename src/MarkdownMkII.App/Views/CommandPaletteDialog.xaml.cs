@@ -49,7 +49,8 @@ public sealed partial class CommandPaletteDialog : ContentDialog
             return;
         var commands = EditorPalette.Commands(viewModel).Where(c => c.Id != "palette").ToDictionary(c => c.Id);
         var recent = SettingsService.Instance.Current.RecentCommands;
-        var ids = CommandSearch.Find(commands.Values.Select(c => new CommandSearchEntry(c.Id, c.Label, c.Category, c.Keywords, (viewModel.CurrentNote is not null || c.IsGlobal) && c.Command.CanExecute(null))), SearchBox.Text, recent, Frequent);
+        // The ellipsis of a label that opens a prompt is not part of its name: "rename" is an exact match for "Rename…".
+        var ids = CommandSearch.Find(commands.Values.Select(c => new CommandSearchEntry(c.Id, c.Label.TrimEnd('…'), c.Category, c.Keywords, (viewModel.CurrentNote is not null || c.IsGlobal) && c.Command.CanExecute(null))), SearchBox.Text, recent, Frequent);
         IEnumerable<Group> groups;
         if (string.IsNullOrWhiteSpace(SearchBox.Text))
         {
