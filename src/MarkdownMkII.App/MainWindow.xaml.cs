@@ -12,6 +12,8 @@ using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
@@ -34,7 +36,6 @@ public sealed partial class MainWindow : Window
     private readonly TaskCompletionSource contentLoaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
     /// <summary>Completes once the content has a XamlRoot, which dialogs require.</summary>
     internal Task ContentLoaded => contentLoaded.Task;
-    public string NotesAccessibleName => Strings.T("WorkspaceNotes");
 
     public EditorViewModel Editor { get; } = new();
 
@@ -50,6 +51,9 @@ public sealed partial class MainWindow : Window
         var appearance = SettingsService.Instance.Appearance;
         ApplyTheme(appearance.Theme);
         ApplyBackdrop(appearance.Backdrop);
+
+        AutomationProperties.SetName(NotesSidebar, Strings.T("WorkspaceNotes"));
+        AutomationProperties.SetLandmarkType(NotesSidebar, AutomationLandmarkType.Navigation);
 
         RestoreWindowPlacement();
 

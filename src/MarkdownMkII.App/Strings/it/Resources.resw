@@ -902,7 +902,7 @@
   <data name="WorkspaceLibrary.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Libreria</value></data>
   <data name="WorkspaceLibrary.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Libreria</value></data>
   <data name="WorkspaceLibrary.Label" xml:space="preserve"><value>Libreria</value></data>
-  <data name="WorkspaceNotes" xml:space="preserve"><value>Note aperte</value></data>
+  <data name="WorkspaceNotes" xml:space="preserve"><value>Note</value></data>
   <data name="WorkspaceSaved" xml:space="preserve"><value>Salvato</value></data>
   <data name="WorkspaceUnsaved" xml:space="preserve"><value>Da salvare</value></data>
   <data name="WorkspaceNew" xml:space="preserve"><value>Nuova nota</value></data>
