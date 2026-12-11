@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace MarkdownMkII.Core.Text;
 
-public static class MarkdownTables
+public static partial class MarkdownTables
 {
     public static string FromRows(IReadOnlyList<IReadOnlyList<string>> rows)
     {
@@ -40,11 +40,15 @@ public static class MarkdownTables
         return builder.ToString();
     }
 
+    /// <summary>
+    /// Converts pasted text only when it looks like a spreadsheet copy: tab-separated rows with the same number of cells.
+    /// Prose and code often have a comma on every line, so comma CSV needs the explicit Table from CSV command.
+    /// </summary>
     public static bool TryFromDelimited(string text, out string markdown)
     {
         markdown = string.Empty;
         text = (text ?? string.Empty).Trim();
-        if (text.Length == 0 || LooksLikeMarkdownTable(text))
+        if (text.Length == 0 || LooksLikeMarkdownTable(text) || DelimitedText.Separator(text) != '\t')
         {
             return false;
         }
@@ -84,7 +88,7 @@ public static class MarkdownTables
     private static bool TryRows(IReadOnlyList<IReadOnlyList<string>> rows, out string markdown)
     {
         markdown = string.Empty;
-        if (rows.Count < 2 || rows.Any(row => row.Count < 2) || rows.Max(row => row.Count) < 2)
+        if (rows.Count < 2 || rows[0].Count < 2 || rows.Any(row => row.Count != rows[0].Count || BlockMarker().IsMatch(row[0])))
         {
             return false;
         }
@@ -92,6 +96,10 @@ public static class MarkdownTables
         markdown = FromRows(rows);
         return markdown.Length > 0;
     }
+
+    /// <summary>A list item, quote, or heading marker: such lines are Markdown, not spreadsheet rows.</summary>
+    [GeneratedRegex(@"^ {0,3}(?:[-*+>](?:\s|$)|#{1,6}(?:\s|$)|\d{1,9}[.)](?:\s|$))")]
+    private static partial Regex BlockMarker();
 
     private static bool LooksLikeMarkdownTable(string text)
         => text.Contains('|', StringComparison.Ordinal) &&

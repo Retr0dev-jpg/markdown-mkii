@@ -71,7 +71,7 @@ internal static class DelimitedText
         return rows;
     }
 
-    private static char Separator(string source)
+    public static char Separator(string source)
     {
         var quoted = false;
         for (var i = 0; i < source.Length; i++)

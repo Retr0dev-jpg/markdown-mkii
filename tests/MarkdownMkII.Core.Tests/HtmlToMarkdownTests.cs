@@ -18,8 +18,8 @@ public class HtmlToMarkdownTests
         Assert.Contains("| 1 | 2 |", htmlTable);
         Assert.True(MarkdownTables.TryFromDelimited("A\tB\n1\t2", out var tsv));
         Assert.Contains("| A | B |", tsv);
-        Assert.True(MarkdownTables.TryFromDelimited("A,B\n\"1,2\",3", out var csv));
-        Assert.Contains("| 1,2 | 3 |", csv);
+        Assert.False(MarkdownTables.TryFromDelimited("A,B\n\"1,2\",3", out _));
+        Assert.Contains("| 1,2 | 3 |", MarkdownEditing.InsertTableFromDelimited(string.Empty, 0, 0, "A,B\n\"1,2\",3").Text);
         Assert.False(MarkdownTables.TryFromDelimited("| A | B |\n| --- | --- |\n| 1 | 2 |", out _));
         Assert.False(MarkdownTables.TryFromDelimited("plain paragraph", out _));
     }
