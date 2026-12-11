@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
@@ -108,9 +109,12 @@ public sealed class PreviewRenderer
             var line = block.SourceLine;
             if (editor is not null && embeddedDocumentPath is null && block is not ListBlockIr)
             {
-                framework.Tapped += (_, args) =>
+                framework.Tapped += (sender, args) =>
                 {
-                    if (args.OriginalSource is CheckBox or Image or HyperlinkButton)
+                    // The innermost block wins: an enclosing quote or callout must not move the caret again.
+                    args.Handled = true;
+                    if (IsOnControl(args.OriginalSource as UIElement, framework) ||
+                        (sender is RichTextBlock text && IsOnHyperlink(text, args)))
                     {
                         return;
                     }
@@ -121,6 +125,34 @@ public sealed class PreviewRenderer
         }
 
         return element;
+    }
+
+    /// <summary>OriginalSource is a part of a control template, so look for the control among its ancestors.</summary>
+    private static bool IsOnControl(UIElement? source, UIElement block)
+    {
+        for (DependencyObject? node = source; node is UIElement && !ReferenceEquals(node, block); node = VisualTreeHelper.GetParent(node))
+        {
+            if (node is ButtonBase or ScrollBar or Image)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>A Hyperlink is not a UIElement: a tap on it reaches the RichTextBlock, which must leave it to the link.</summary>
+    private static bool IsOnHyperlink(RichTextBlock block, TappedRoutedEventArgs args)
+    {
+        var pointer = block.GetPositionFromPoint(args.GetPosition(block));
+        return pointer is not null && block.Blocks.OfType<Paragraph>().Any(paragraph => Contains(paragraph.Inlines, pointer.Offset));
+
+        static bool Contains(InlineCollection inlines, int offset) => inlines.Any(inline => inline switch
+        {
+            Hyperlink link => offset >= link.ContentStart.Offset && offset <= link.ContentEnd.Offset,
+            Span span => Contains(span.Inlines, offset),
+            _ => false
+        });
     }
 
     private UIElement RenderBlockContent(PreviewBlock block, EditorViewModel? editor)
