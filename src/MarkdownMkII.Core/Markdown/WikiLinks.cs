@@ -106,7 +106,7 @@ public static class WikiLinks
         {
             if (link is WikiLinkInline wiki)
             {
-                if (wiki.Heading is not null && wikiHeading.Length > 0 &&
+                if (wiki.Heading is not null && wikiHeading.Length > 0 && !IsBlockReference(wiki.Heading) &&
                     HeadingEquals(wiki.Heading, oldHeading) && TargetMatches(wiki.Target, noteTarget))
                 {
                     edits.Add((wiki.Span, ReplaceWikiHeading(text.Substring(wiki.Span.Start, wiki.Span.Length), wikiHeading)));
@@ -135,7 +135,7 @@ public static class WikiLinks
         }
 
         var heading = Uri.UnescapeDataString(fragment);
-        if (!HeadingEquals(heading, oldHeading) || !MarkdownTargetMatches(Uri.UnescapeDataString(path), noteTarget))
+        if (IsBlockReference(heading) || !HeadingEquals(heading, oldHeading) || !MarkdownTargetMatches(Uri.UnescapeDataString(path), noteTarget))
         {
             return null;
         }
@@ -158,6 +158,9 @@ public static class WikiLinks
 
         return "<" + written[..hash] + "#" + replacement.Replace("<", "\\<", StringComparison.Ordinal).Replace(">", "\\>", StringComparison.Ordinal) + ">";
     }
+
+    // A ^ fragment names a block (the preview never reads it as a heading), so renaming a heading leaves it alone.
+    private static bool IsBlockReference(string fragment) => fragment.TrimStart().StartsWith('^');
 
     private static bool IsHeadingId(string fragment)
         => fragment.Length > 0 && string.Equals(fragment, LinkHelper.UrilizeAsGfm(fragment), StringComparison.Ordinal);

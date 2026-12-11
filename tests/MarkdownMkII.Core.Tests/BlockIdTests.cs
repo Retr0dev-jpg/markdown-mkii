@@ -1,4 +1,5 @@
-﻿using MarkdownMkII.Core.Text;
+﻿using MarkdownMkII.Core.Markdown;
+using MarkdownMkII.Core.Text;
 
 namespace MarkdownMkII.Core.Tests;
 
@@ -32,6 +33,20 @@ public class BlockIdTests
         Assert.Equal("## Overview ^intro\n\nSee [[#Overview]].\n", renamed.Value.Result.Text);
         Assert.Equal("# Overview #", MarkdownEditing.RenameHeading("# Intro #", 0, "Overview")!.Value.Result.Text);
         Assert.Equal("# C# notes", MarkdownEditing.RenameHeading("# C#", 0, "C# notes")!.Value.Result.Text);
+    }
+
+    [Fact]
+    public void RenamingAHeadingLeavesBlockReferencesAlone()
+    {
+        // The block id equals the heading's slug, as AssignMissingBlockIds makes it.
+        const string text = "## Intro ^intro\n\nSee [[#^intro]], [link](#^intro) and [[#Intro]].\n";
+        var renamed = MarkdownEditing.RenameHeading(text, 0, "Overview");
+        Assert.Equal("## Overview ^intro\n\nSee [[#^intro]], [link](#^intro) and [[#Overview]].\n", renamed!.Value.Result.Text);
+
+        // A ^ fragment always names a block, as in the preview, even when a heading has the same text.
+        const string references = "[[#^intro]] [[Other#^intro]] [x](#^intro) [y](Other.md#%5Eintro)";
+        Assert.Equal(references, WikiLinks.RewriteHeading(references, "", "^intro", "Overview"));
+        Assert.Equal(references, WikiLinks.RewriteHeading(references, "Other", "^intro", "Overview"));
     }
 
     [Fact]
