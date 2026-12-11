@@ -1,29 +1,53 @@
-﻿using MarkdownMkII.Preview;
+﻿using MarkdownMkII.Core.Services;
+using MarkdownMkII.Preview;
+using MarkdownMkII.ViewModels;
 
 namespace MarkdownMkII.App.Logic.Tests;
 
 public sealed class PreviewSnapshotTests
 {
-    private const string Rendered = "# Tasks\n\n- [ ] Pay rent\n- [ ] Call bank\n";
+    private const string Rendered = "- [ ] one\n- [ ] two\n";
 
-    [Fact]
-    public void AToggleFromAStalePreviewIsRefusedWhenItsLineMoved()
-        => Assert.False(PreviewSnapshot.SameLine(Rendered, "New line\n" + Rendered, 2));
-
-    [Fact]
-    public void EditsElsewhereKeepTheLineValid()
+    private static NoteEditorViewModel Note()
     {
-        Assert.True(PreviewSnapshot.SameLine(Rendered, Rendered, 2));
-        Assert.True(PreviewSnapshot.SameLine(Rendered, Rendered + "- [ ] More\n", 3));
-        Assert.True(PreviewSnapshot.SameLine(Rendered, Rendered.Replace("# Tasks", "# To do"), 2));
+        var tab = new NoteEditorViewModel();
+        tab.LoadLocalFile(new DocumentSnapshot { Path = Path.Combine(Path.GetTempPath(), "tasks.md"), Text = Rendered });
+        return tab;
     }
 
     [Fact]
-    public void MissingTextsAndLinesAreRefused()
+    public void AClickOnAPreviewOfTheLastParseFollowsItsLine()
     {
-        Assert.False(PreviewSnapshot.SameLine(null, Rendered, 2));
-        Assert.False(PreviewSnapshot.SameLine(Rendered, null, 2));
-        Assert.False(PreviewSnapshot.SameLine(Rendered, "# Tasks", 2));
-        Assert.False(PreviewSnapshot.SameLine(Rendered, Rendered + "x", -1));
+        var tab = Note();
+        var rendered = tab.Parsed!.Text;
+
+        tab.SetTextFromEditor("new\n" + Rendered, 4, 0);
+
+        Assert.True(PreviewSnapshot.MatchesParse(rendered, tab.Parsed!.Text));
+        Assert.Equal(2, tab.CurrentLine(1));
+    }
+
+    [Fact]
+    public void AClickOnAPreviewOlderThanTheLastParseIsRefused()
+    {
+        var tab = Note();
+        var rendered = tab.Parsed!.Text;
+        tab.SetTextFromEditor("new\n" + Rendered, 4, 0);
+
+        // A command parses again before the preview is redrawn, then typing removes the new line: line 1 still reads
+        // "two" as in the preview, but the view model would map it from the newer parse, where line 1 is "one".
+        tab.EnsureParsed();
+        tab.SetTextFromEditor(Rendered, 0, 0);
+
+        Assert.Equal(0, tab.CurrentLine(1));
+        Assert.False(PreviewSnapshot.MatchesParse(rendered, tab.Parsed!.Text));
+    }
+
+    [Fact]
+    public void APreviewWithoutTextNeverMatches()
+    {
+        Assert.False(PreviewSnapshot.MatchesParse(null, Rendered));
+        Assert.False(PreviewSnapshot.MatchesParse(Rendered, null));
+        Assert.False(PreviewSnapshot.MatchesParse(null, null));
     }
 }

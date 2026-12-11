@@ -368,8 +368,8 @@ public sealed class PreviewRenderer
                         return;
                     }
 
-                    // A preview older than the text (Live preview off, or a pending refresh) would toggle another line.
-                    if (!ReferenceEquals(editor.CurrentNote, note) || !PreviewSnapshot.SameLine(text, editor.CurrentNote?.Text, line))
+                    // SetTaskChecked maps the line from the note's last parse to the current text: right only for the parse drawn here.
+                    if (!ReferenceEquals(editor.CurrentNote, note) || !PreviewSnapshot.MatchesParse(text, note?.Parsed?.Text))
                     {
                         box.IsChecked = check;
                         editor.RefreshPreviewNow();
