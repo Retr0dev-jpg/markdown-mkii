@@ -33,6 +33,7 @@ public sealed class Lru<TKey, TValue>(int capacity) where TKey : notnull
     private readonly Dictionary<TKey, LinkedListNode<(TKey Key, TValue Value)>> map = [];
     private readonly LinkedList<(TKey Key, TValue Value)> order = new();
     private readonly Lock gate = new();
+    private long generation;
 
     public int Count
     {
@@ -41,6 +42,7 @@ public sealed class Lru<TKey, TValue>(int capacity) where TKey : notnull
 
     public TValue GetOrAdd(TKey key, Func<TKey, TValue> create)
     {
+        long seen;
         lock (gate)
         {
             if (map.TryGetValue(key, out var hit))
@@ -49,11 +51,19 @@ public sealed class Lru<TKey, TValue>(int capacity) where TKey : notnull
                 order.AddFirst(hit);
                 return hit.Value.Value;
             }
+
+            seen = generation;
         }
 
         var value = create(key);
         lock (gate)
         {
+            // A Clear while create ran (protected notes locking) must not let the value back in.
+            if (generation != seen)
+            {
+                return value;
+            }
+
             if (map.TryGetValue(key, out var raced))
             {
                 return raced.Value.Value;
@@ -76,6 +86,7 @@ public sealed class Lru<TKey, TValue>(int capacity) where TKey : notnull
         {
             map.Clear();
             order.Clear();
+            generation++;
         }
     }
 }

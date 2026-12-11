@@ -84,4 +84,4 @@ Diagram layout happens in the app, because it depends on real text measurement: 
 
 HTML export (`ExportRenderers`) replaces the Markdig math and code renderers: each formula and diagram becomes inline SVG with a unique `IdPrefix` (`m1-`, `d2-`, …), so definitions from different pictures do not collide. Diagrams use the dark theme when the export embeds a dark CSS theme. A source with an error is exported as Markdig would (TeX source or code block). Copy as HTML keeps the TeX source.
 
-The caches live only in memory and are emptied by `PreviewCaches.Clear` when protected notes are locked; formula and diagram sources are never logged.
+The caches live only in memory and are emptied by `PreviewCaches.Clear` when protected notes are locked; a layout still being computed at that moment is returned but not stored. Formula and diagram sources are never logged.
