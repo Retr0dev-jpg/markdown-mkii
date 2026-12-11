@@ -32,7 +32,8 @@ internal static class NoteGraphView
 
         var layout = LayeredLayout.Compute(graph);
         var canvas = new Canvas { Width = Math.Max(8, layout.Width), Height = Math.Max(8, layout.Height) };
-        var stroke = MathView.Brush("AccentFillColorDefaultBrush");
+        var palette = PreviewPalette.Current();
+        var stroke = palette.Brush("AccentFillColorDefaultBrush");
         foreach (var edge in layout.Edges)
         {
             var points = LayeredLayout.Clip(edge.Points, layout.Nodes[edge.From].Bounds, layout.Nodes[edge.To].Bounds);
@@ -49,7 +50,7 @@ internal static class NoteGraphView
             }
         }
 
-        var fill = MathView.Brush("CardBackgroundFillColorDefaultBrush");
+        var fill = palette.Brush("CardBackgroundFillColorDefaultBrush");
         foreach (var node in layout.Nodes.Values)
         {
             var id = node.Id;

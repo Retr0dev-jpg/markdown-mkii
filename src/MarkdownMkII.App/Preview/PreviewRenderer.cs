@@ -32,9 +32,13 @@ public sealed class PreviewRenderer
     /// <summary>Font size of the block whose inlines are being built; inline formulas match it.</summary>
     private double inlineFontSize = BodyFontSize;
 
+    /// <summary>Brushes of the render in progress, resolved for the theme the preview is shown in.</summary>
+    private PreviewPalette palette = null!;
+
     public UIElement Render(PreviewDocument document, EditorViewModel? editor, double zoomLevel = 1)
     {
         zoom = Math.Clamp(zoomLevel, 0.7, 2);
+        palette = PreviewPalette.Current();
         localDocumentPath = editor?.CurrentNote?.FilePath;
         var panel = new StackPanel { Spacing = 12 * zoom };
         foreach (var block in document.Blocks)
@@ -120,13 +124,13 @@ public sealed class PreviewRenderer
             ThematicBreakIr => new Rectangle
             {
                 Height = 1,
-                Fill = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"],
+                Fill = palette.Brush("DividerStrokeColorDefaultBrush"),
                 Margin = new Thickness(0, 8, 0, 8)
             },
             HtmlStubIr html => RenderStub(html.Kind, html.Preview),
             FigureBlockIr figure => RenderFigure(figure, editor),
-            MathBlockIr math => MathView.Block(math.Expression, math.Layout, BodyFontSize * zoom),
-            DiagramBlockIr diagram => DiagramView.Render(diagram, IsDarkTheme(), BodyFontSize * zoom),
+            MathBlockIr math => MathView.Block(math.Expression, math.Layout, BodyFontSize * zoom, palette),
+            DiagramBlockIr diagram => DiagramView.Render(diagram, palette, BodyFontSize * zoom),
             DefinitionListIr definitions => RenderDefinitions(definitions, editor),
             CustomContainerIr container => RenderContainer(container, editor),
             FootnoteBlockIr note => RenderFootnote(note, editor),
@@ -195,7 +199,7 @@ public sealed class PreviewRenderer
 
         return new Border
         {
-            BorderBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"],
+            BorderBrush = palette.Brush("AccentFillColorDefaultBrush"),
             BorderThickness = new Thickness(3, 0, 0, 0),
             Padding = new Thickness(12, 4, 0, 4),
             Child = inner
@@ -236,8 +240,8 @@ public sealed class PreviewRenderer
 
         return new Border
         {
-            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-            BorderBrush = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"],
+            Background = palette.Brush("CardBackgroundFillColorDefaultBrush"),
+            BorderBrush = palette.Brush("DividerStrokeColorDefaultBrush"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(12),
@@ -291,7 +295,7 @@ public sealed class PreviewRenderer
         return panel;
     }
 
-    private static UIElement RenderCode(CodeBlockIr code)
+    private UIElement RenderCode(CodeBlockIr code)
     {
         var language = (code.Language ?? string.Empty).Trim();
         var isDiagram = language.Equals("mermaid", StringComparison.OrdinalIgnoreCase) ||
@@ -333,14 +337,14 @@ public sealed class PreviewRenderer
         stack.Children.Add(scroller);
         return new Border
         {
-            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
+            Background = palette.Brush("CardBackgroundFillColorDefaultBrush"),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(12),
             Child = stack
         };
     }
 
-    private static void AddCodeRuns(InlineCollection target, string code, IReadOnlyList<CodeToken> tokens)
+    private void AddCodeRuns(InlineCollection target, string code, IReadOnlyList<CodeToken> tokens)
     {
         var ordered = tokens.OrderBy(token => token.Start).ToList();
         var cursor = 0;
@@ -376,13 +380,9 @@ public sealed class PreviewRenderer
         }
     }
 
-    private static bool IsDarkTheme() => App.MainWindow?.Content is FrameworkElement root
-        ? root.ActualTheme == ElementTheme.Dark
-        : Application.Current.RequestedTheme == ApplicationTheme.Dark;
-
-    private static Windows.UI.Color ColorForToken(CodeTokenKind kind)
+    private Windows.UI.Color ColorForToken(CodeTokenKind kind)
     {
-        var dark = IsDarkTheme();
+        var dark = palette.IsDark;
         return kind switch
         {
             CodeTokenKind.Keyword => dark ? Windows.UI.Color.FromArgb(255, 86, 156, 214) : Windows.UI.Color.FromArgb(255, 0, 0, 255),
@@ -414,7 +414,7 @@ public sealed class PreviewRenderer
                 {
                     var cell = new Border
                     {
-                        BorderBrush = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"],
+                        BorderBrush = palette.Brush("DividerStrokeColorDefaultBrush"),
                         BorderThickness = new Thickness(0, 0, 1, 1),
                         Padding = new Thickness(8, 4, 8, 4)
                     };
@@ -547,11 +547,11 @@ public sealed class PreviewRenderer
         Brush background;
         try
         {
-            background = (Brush)Application.Current.Resources[backgroundKey];
+            background = palette.Brush(backgroundKey);
         }
         catch
         {
-            background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"];
+            background = palette.Brush("CardBackgroundFillColorDefaultBrush");
         }
 
         if (!string.IsNullOrEmpty(container.Info))
@@ -573,10 +573,10 @@ public sealed class PreviewRenderer
         };
     }
 
-    private static UIElement RenderStub(string kind, string preview)
+    private UIElement RenderStub(string kind, string preview)
         => new Border
         {
-            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
+            Background = palette.Brush("CardBackgroundFillColorDefaultBrush"),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(12),
             Child = new TextBlock
@@ -667,13 +667,13 @@ public sealed class PreviewRenderer
                 yield return new LineBreak();
                 yield break;
             case MathInline math:
-                yield return new InlineUIContainer { Child = MathView.Inline(math.Expression, math.Layout, inlineFontSize) };
+                yield return new InlineUIContainer { Child = MathView.Inline(math.Expression, math.Layout, inlineFontSize, palette) };
                 yield break;
             case HtmlInlineStub stub:
                 yield return new Run
                 {
                     Text = stub.Tag,
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+                    Foreground = palette.Brush("TextFillColorSecondaryBrush")
                 };
                 yield break;
             case FootnoteRefInline note when inLink:
@@ -708,7 +708,7 @@ public sealed class PreviewRenderer
             case MarkedInline marked:
                 foreach (var child in WrapSpan(marked.Children, span =>
                 {
-                    span.Foreground = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+                    span.Foreground = palette.Brush("AccentFillColorDefaultBrush");
                 }, editor, inLink))
                 {
                     yield return child;
@@ -777,7 +777,7 @@ public sealed class PreviewRenderer
             var button = new HyperlinkButton { Content = content, Padding = new Thickness(0) };
             if (broken)
             {
-                button.Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+                button.Foreground = palette.Brush("SystemFillColorCriticalBrush");
             }
 
             button.Click += async (_, _) => await OpenLinkAsync(target, url, path, sourcePath, editor);
@@ -795,7 +795,7 @@ public sealed class PreviewRenderer
 
         if (broken)
         {
-            hyper.Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
+            hyper.Foreground = palette.Brush("SystemFillColorCriticalBrush");
         }
 
         return hyper;
