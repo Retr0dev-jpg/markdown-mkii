@@ -1180,9 +1180,22 @@ public static partial class MarkdownEditing
         var line = map.LineOfOffset(caret);
         var lineText = map.LineText(line);
         var span = map.LineSpan(line);
-        if (caret < span.Start + lineText.Length || MarkdownFence.CodeLines(map)[line])
+        if (caret < span.Start + lineText.Length)
         {
             return null;
+        }
+
+        if (MarkdownFence.QuoteDepths(map)[line] is >= 0 and var depth)
+        {
+            // Code continues with the markers of its quotes alone: a line without them would end the quote and the code.
+            var markers = lineText[..QuotePrefixLength(lineText, depth)];
+            if (markers.Length == 0)
+            {
+                return null;
+            }
+
+            var codeInsert = PreferredNewline(text) + markers;
+            return Replace(text, caret, 0, codeInsert, caret + codeInsert.Length, 0);
         }
 
         // A quote prefix is every '>' marker with its indentation; a list inside the quote continues after it.
@@ -1217,8 +1230,11 @@ public static partial class MarkdownEditing
         return Replace(text, caret, 0, insertion, caret + insertion.Length, 0);
     }
 
-    /// <summary>Length of the leading <c>&gt;</c> markers of a quote line, with their indentation and optional space.</summary>
-    private static int QuotePrefixLength(string line)
+    /// <summary>
+    /// Length of the leading <c>&gt;</c> markers of a quote line, at most <paramref name="max"/> of them, with their
+    /// indentation and optional space.
+    /// </summary>
+    private static int QuotePrefixLength(string line, int max = int.MaxValue)
     {
         var i = 0;
         while (i < line.Length && line[i] is ' ' or '\t')
@@ -1227,7 +1243,7 @@ public static partial class MarkdownEditing
         }
 
         var end = 0;
-        while (i < line.Length && line[i] == '>')
+        for (var markers = 0; markers < max && i < line.Length && line[i] == '>'; markers++)
         {
             i++;
             if (i < line.Length && line[i] is ' ' or '\t')
