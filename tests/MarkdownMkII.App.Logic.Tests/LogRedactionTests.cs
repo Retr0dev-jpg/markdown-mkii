@@ -15,6 +15,22 @@ public sealed class LogRedactionTests
     [InlineData(@"Failed to open D:\Clients\Acme merger plan.md now", "Failed to open <path>")]
     public void AbsolutePathsKeepOnlyTheirExtension(string message, string expected) => Assert.Equal(expected, LogRedaction.RedactPaths(message));
 
+    /// <summary>An apostrophe in a file or folder name (dell'anno, po' di, Students') is not the quote that closes the path.</summary>
+    [Theory]
+    [InlineData(@"The process cannot access the file 'D:\Clienti\Offerta dell'azienda Rossi.md' because it is being used by another process.",
+        "The process cannot access the file '<path>.md' because it is being used by another process.")]
+    [InlineData(@"Could not find file 'D:\Lavoro\Progetti dell'anno\Acme merger.md'.", "Could not find file '<path>.md'.")]
+    [InlineData(@"Access to the path 'C:\Users\x\John's notes\plan.md' is denied.", "Access to the path '<path>.md' is denied.")]
+    [InlineData(@"Could not find file 'D:\Note\Un po' di tutto.md'.", "Could not find file '<path>.md'.")]
+    [InlineData(@"Could not find a part of the path 'D:\Students' work\Lab'.", "Could not find a part of the path '<path>'.")]
+    [InlineData(@"Could not find file 'D:\Music\Rock 'n' roll.mp3'.", "Could not find file '<path>.mp3'.")]
+    [InlineData(@"2026-12-01 10:00:00.000 | ERROR [Preview] Link not opened :: IOException: Could not find file 'D:\Lavoro\Progetti dell'anno\Acme merger.md'.",
+        "2026-12-01 10:00:00.000 | ERROR [Preview] Link not opened :: IOException: Could not find file '<path>.md'.")]
+    [InlineData(@"Cannot open ""D:\Progetti dell'anno\l'offerta.docx"" now", @"Cannot open ""<path>.docx"" now")]
+    [InlineData(@"Failed to open D:\Progetti dell'anno\plan.md now", "Failed to open <path>")]
+    [InlineData(@"Could not copy 'C:\a b\x.md' to 'D:\c\y.pdf'.", "Could not copy '<path>.md' to '<path>.pdf'.")]
+    public void ApostrophesInNamesDoNotEndThePath(string message, string expected) => Assert.Equal(expected, LogRedaction.RedactPaths(message));
+
     [Theory]
     [InlineData("Database is locked")]
     [InlineData("See https://github.com/Retr0dev-jpg/markdown-mkii/issues")]

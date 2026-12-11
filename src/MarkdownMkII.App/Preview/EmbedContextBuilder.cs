@@ -6,7 +6,7 @@ namespace MarkdownMkII.Preview;
 
 /// <summary>
 /// Collects the notes that an archive note embeds with ![[...]], for its preview: at most <see cref="MaxDepth"/> levels
-/// and <see cref="MaxNotes"/> distinct notes, as docs/limits.md states.
+/// and <see cref="MaxNotes"/> distinct notes read, as docs/limits.md states.
 /// </summary>
 public sealed class EmbedContextBuilder(
     Func<string, Task<IReadOnlyList<NoteSummary>>> resolve,
@@ -21,9 +21,11 @@ public sealed class EmbedContextBuilder(
     public async Task<NotePreviewContext> BuildAsync(string id, string markdown)
     {
         var embedded = new Dictionary<string, EmbeddedNote>(StringComparer.OrdinalIgnoreCase) { [id] = new(id, "", markdown) };
-        // Distinct notes: every note is stored under its id and under the key of each target that names it, the key
-        // NotePreviewContext.Resolve looks up.
+        // Distinct notes read, too long ones included: reading (and decrypting) is what the cap bounds. Embedded notes are
+        // stored under their id and under the key of each target that names them, the key NotePreviewContext.Resolve looks up.
         var notes = 0;
+        // Read but too long to embed: a repeat is neither read nor counted again.
+        var oversized = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         await Visit(markdown, 0);
         throwIfStale();
         return new(id, embedded);
@@ -50,6 +52,8 @@ public sealed class EmbedContextBuilder(
                     continue;
                 }
 
+                if (oversized.Contains(summary.Id))
+                    continue;
                 if (summary.IsLocked)
                 {
                     var placeholder = lockedPlaceholder(summary);
@@ -61,12 +65,16 @@ public sealed class EmbedContextBuilder(
 
                 var body = await load(summary.Id);
                 throwIfStale();
+                notes++;
                 if (body is null || body.Length > MaxNoteLength)
+                {
+                    oversized.Add(summary.Id);
                     continue;
+                }
+
                 var resolved = new EmbeddedNote(summary.Id, summary.Title, body);
                 embedded[summary.Id] = resolved;
                 embedded[key] = resolved;
-                notes++;
                 await Visit(body, depth + 1);
             }
         }

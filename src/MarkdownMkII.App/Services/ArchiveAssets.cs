@@ -105,10 +105,9 @@ public static class ArchiveAssets
         {
             var file = await FilePickerService.SaveAttachmentAsync(name);
             if (file is null) return;
+            await AttachmentFiles.WriteAsync(file.Path, output => NoteArchive.Database.CopyAttachmentAsync(id, output, token), token);
             token.ThrowIfCancellationRequested();
-            await AttachmentFiles.WriteAsync(file.Path, output => NoteArchive.Database.CopyAttachmentAsync(id, output, token));
-            token.ThrowIfCancellationRequested();
-            await LocalFileLauncher.OpenAsync(file.Path);
+            await LocalFileLauncher.OpenAsync(file.Path, chosenInDialog: true);
             return;
         }
         await CacheGate.WaitAsync(token);
@@ -118,12 +117,7 @@ public static class ArchiveAssets
             var folder = Path.Combine(AppPaths.Root, "attachment-cache");
             Directory.CreateDirectory(folder);
             var path = Path.Combine(folder, id + Path.GetExtension(name));
-            // A copy left by a failed write or edited in another app must not be opened again.
-            if (!AttachmentFiles.IsIntactCopy(path, id))
-            {
-                await AttachmentFiles.WriteAsync(path, output => NoteArchive.Database.CopyAttachmentAsync(id, output));
-            }
-
+            await AttachmentFiles.EnsureCachedCopyAsync(path, id, output => NoteArchive.Database.CopyAttachmentAsync(id, output));
             await LocalFileLauncher.OpenAsync(path);
         }
         finally { CacheGate.Release(); }

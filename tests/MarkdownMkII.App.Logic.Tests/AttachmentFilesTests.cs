@@ -43,6 +43,42 @@ public sealed class AttachmentFilesTests : IDisposable
     }
 
     [Fact]
+    public async Task ALockWhileTheSavePickerWasOpenLeavesNoFile()
+    {
+        // The picker creates the empty file as the user confirms; notes were locked while it was open.
+        var picked = Path.Combine(folder, "contract.pdf");
+        await File.WriteAllBytesAsync(picked, []);
+        using var locked = new CancellationTokenSource();
+        await locked.CancelAsync();
+        var copied = false;
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => AttachmentFiles.WriteAsync(picked, output =>
+        {
+            copied = true;
+            return output.WriteAsync(new byte[] { 1, 2, 3 }).AsTask();
+        }, locked.Token));
+
+        Assert.False(copied);
+        Assert.Empty(Directory.EnumerateFiles(folder));
+    }
+
+    [Fact]
+    public async Task ALockAfterTheCopyStillLeavesNoFile()
+    {
+        var picked = Path.Combine(folder, "contract.pdf");
+        await File.WriteAllBytesAsync(picked, []);
+        using var locked = new CancellationTokenSource();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => AttachmentFiles.WriteAsync(picked, async output =>
+        {
+            await output.WriteAsync(new byte[] { 1, 2, 3 });
+            await locked.CancelAsync();
+        }, locked.Token));
+
+        Assert.Empty(Directory.EnumerateFiles(folder));
+    }
+
+    [Fact]
     public async Task ACompletedCopyReplacesTheDestination()
     {
         var destination = Path.Combine(folder, "photo.png");
@@ -69,4 +105,52 @@ public sealed class AttachmentFilesTests : IDisposable
         await File.WriteAllBytesAsync(path, []);
         Assert.False(AttachmentFiles.IsIntactCopy(path, id));
     }
+
+    [Fact]
+    public async Task ACopyOpenInWordIsStillChecked()
+    {
+        byte[] content = [1, 2, 3, 4];
+        var id = Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant();
+        var path = Path.Combine(folder, id + ".docx");
+        await File.WriteAllBytesAsync(path, content);
+
+        using var word = HoldLikeOffice(path);
+
+        Assert.True(AttachmentFiles.IsIntactCopy(path, id));
+    }
+
+    [Fact]
+    public async Task ACachedCopyIsRewrittenUnlessAnotherProgramHoldsItOpen()
+    {
+        byte[] content = [1, 2, 3, 4];
+        var id = Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant();
+        var path = Path.Combine(folder, id + ".docx");
+        var copies = 0;
+        Task Copy(Stream output)
+        {
+            copies++;
+            return output.WriteAsync(content).AsTask();
+        }
+
+        await AttachmentFiles.EnsureCachedCopyAsync(path, id, Copy);
+        await AttachmentFiles.EnsureCachedCopyAsync(path, id, Copy);
+        Assert.Equal(1, copies);
+
+        using (var word = HoldLikeOffice(path))
+        {
+            await AttachmentFiles.EnsureCachedCopyAsync(path, id, Copy);
+            // Edited and saved in Word, which still holds it: it cannot be replaced, and Word shows it already.
+            word.SetLength(2);
+            await AttachmentFiles.EnsureCachedCopyAsync(path, id, Copy);
+            Assert.Equal(1, copies);
+        }
+
+        await AttachmentFiles.EnsureCachedCopyAsync(path, id, Copy);
+        Assert.Equal(2, copies);
+        Assert.Equal(content, await File.ReadAllBytesAsync(path));
+        Assert.Single(Directory.EnumerateFiles(folder));
+    }
+
+    /// <summary>Word and Excel keep an open document under a write handle that lets others only read it.</summary>
+    private static FileStream HoldLikeOffice(string path) => new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
 }

@@ -33,10 +33,14 @@ public static class LocalFileLauncher
     public static Task ExplainNetworkPathAsync(string target) =>
         ArchiveDialogs.MessageAsync(Strings.T("LocalFileOpenFailed"), Strings.Format(Strings.DefaultMap, "LocalFileNetworkBlocked", target));
 
-    /// <summary>Opens a file with its default app; every launch from a note or attachment goes through here.</summary>
-    public static async Task OpenAsync(string path)
+    /// <summary>
+    /// Opens a file with its default app; every launch from a note or attachment goes through here. A network path is
+    /// refused unless the user chose it in a file dialog (<paramref name="chosenInDialog"/>), which has connected to that
+    /// machine already.
+    /// </summary>
+    public static async Task OpenAsync(string path, bool chosenInDialog = false)
     {
-        if (LocalPaths.IsNetworkPath(path))
+        if (!chosenInDialog && LocalPaths.IsNetworkPath(path))
         {
             // Even resolving the file would send the user's credentials to that host.
             await ExplainNetworkPathAsync(path);

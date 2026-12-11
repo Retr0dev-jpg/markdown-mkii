@@ -380,6 +380,8 @@ public static class NoteSecurity
     public static async Task ProtectNoteAsync(string id, bool remove = false)
     {
         if (Blocking) return;
+        // Read before the first await: a lock that starts later, even while the editor flushes the note, wins.
+        var generation = epoch;
         if (!await EnsureUnlockedAsync()) return;
         if (remove && !await ConfirmPlaintextAsync(removing: true)) return;
         if (window!.Editor.CurrentNote?.NoteId == id)
@@ -387,7 +389,7 @@ public static class NoteSecurity
             await window.Editor.CloseForProtectionChangeAsync();
             if (window.Editor.CurrentNote is not null) return;
         }
-        var generation = epoch;
+        if (Blocking || generation != epoch) return;
         Blocking = true;
         try
         {
