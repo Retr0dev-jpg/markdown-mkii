@@ -2,6 +2,10 @@
 
 public static partial class MarkdownEditing
 {
+    /// <summary>A trailing <c> ^id</c> block ID; it accepts every letter and digit that <see cref="HeadingAnchor"/> keeps.</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"\s\^([\p{L}\p{N}_-]+)\s*$", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex BlockIdSuffix();
+
     public static string AsQuote(string text)
     {
         text ??= string.Empty;
@@ -68,7 +72,7 @@ public static partial class MarkdownEditing
 
         var line = map.LineOfOffset(Math.Clamp(start, 0, Math.Max(0, text.Length)));
         var lineText = map.LineText(line);
-        if (System.Text.RegularExpressions.Regex.IsMatch(lineText, @"\s\^[A-Za-z0-9_-]+\s*$"))
+        if (BlockIdSuffix().IsMatch(lineText))
         {
             return new EditResult(text, start, 0);
         }
@@ -93,7 +97,7 @@ public static partial class MarkdownEditing
                 continue;
             }
 
-            var match = System.Text.RegularExpressions.Regex.Match(lines[i], @"\s\^([A-Za-z0-9_-]+)\s*$");
+            var match = BlockIdSuffix().Match(lines[i]);
             if (match.Success)
             {
                 used.Add(match.Groups[1].Value);
@@ -114,7 +118,7 @@ public static partial class MarkdownEditing
                 continue;
             }
 
-            if (System.Text.RegularExpressions.Regex.IsMatch(lines[i], @"\s\^[A-Za-z0-9_-]+\s*$"))
+            if (BlockIdSuffix().IsMatch(lines[i]))
             {
                 continue;
             }
@@ -160,10 +164,7 @@ public static partial class MarkdownEditing
                 continue;
             }
 
-            var next = System.Text.RegularExpressions.Regex.Replace(
-                lines[i],
-                @"\s\^[A-Za-z0-9_-]+\s*$",
-                string.Empty);
+            var next = BlockIdSuffix().Replace(lines[i], string.Empty);
             if (!string.Equals(next, lines[i], StringComparison.Ordinal))
             {
                 changed = true;
