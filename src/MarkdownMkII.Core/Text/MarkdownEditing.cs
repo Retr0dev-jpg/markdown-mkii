@@ -45,22 +45,107 @@ public static partial class MarkdownEditing
 
     /// <summary>
     /// Carries a selection from <paramref name="before"/> into <paramref name="after"/>: it keeps its place
-    /// when the change is elsewhere, shifts after it, and collapses to the start of a change it overlaps.
+    /// when the change is elsewhere and shifts after it. Inside the changed span, which may hold several separate
+    /// edits, each end keeps its line and moves with the text around it, collapsing to the start of an edit it falls in.
     /// </summary>
     public static EditResult MapSelection(string before, string after, int start, int length)
     {
         before ??= string.Empty;
         after ??= string.Empty;
-        var prefix = 0;
+        (start, length) = Clamp(before, start, length);
+        var (prefix, suffix) = CommonEnds(before, after);
+        if (start + length <= prefix) return new EditResult(after, start, length);
+        var delta = after.Length - before.Length;
+        if (start >= before.Length - suffix) return new EditResult(after, start + delta, length);
+
+        var beforeLines = new LineMap(before);
+        var afterLines = new LineMap(after);
+        var partner = AlignLines(beforeLines, afterLines);
+        int Map(int offset)
+        {
+            var line = beforeLines.LineOfOffset(offset);
+            var oldText = beforeLines.LineText(line);
+            var newText = afterLines.LineText(partner[line]);
+            var lineStart = afterLines.OffsetOfLine(partner[line]);
+            var column = Math.Min(offset - beforeLines.OffsetOfLine(line), oldText.Length);
+            var (same, tail) = CommonEnds(oldText, newText);
+            return lineStart + (column <= same ? column : column >= oldText.Length - tail ? column + newText.Length - oldText.Length : same);
+        }
+
+        var newStart = Map(start);
+        return new EditResult(after, newStart, length == 0 ? 0 : Math.Max(0, Map(start + length) - newStart));
+    }
+
+    /// <summary>Lengths of the common prefix and suffix, never splitting a surrogate pair or a CRLF.</summary>
+    private static (int Prefix, int Suffix) CommonEnds(string before, string after)
+    {
+        static bool Splits(string text, int index) => index > 0 && index < text.Length &&
+            (char.IsLowSurrogate(text[index]) && char.IsHighSurrogate(text[index - 1]) || text[index] == '\n' && text[index - 1] == '\r');
+
         var limit = Math.Min(before.Length, after.Length);
+        var prefix = 0;
         while (prefix < limit && before[prefix] == after[prefix]) prefix++;
+        if (Splits(before, prefix) || Splits(after, prefix)) prefix--;
         var suffix = 0;
         while (suffix < limit - prefix && before[^(suffix + 1)] == after[^(suffix + 1)]) suffix++;
-        var changedEnd = before.Length - suffix;
-        var delta = after.Length - before.Length;
-        if (start + length <= prefix) return new EditResult(after, start, Math.Min(length, after.Length - start));
-        if (start >= changedEnd) return new EditResult(after, Math.Clamp(start + delta, 0, after.Length), Math.Min(length, Math.Max(0, after.Length - start - delta)));
-        return new EditResult(after, Math.Min(prefix, after.Length), 0);
+        if (suffix > 0 && (Splits(before, before.Length - suffix) || Splits(after, after.Length - suffix))) suffix--;
+        return (prefix, suffix);
+    }
+
+    /// <summary>
+    /// The line of <paramref name="after"/> that corresponds to each line of <paramref name="before"/>. With the same
+    /// line count lines correspond one to one; otherwise lines found exactly once in both texts anchor the alignment
+    /// and the lines between anchors keep their distance from the previous one.
+    /// </summary>
+    private static int[] AlignLines(LineMap before, LineMap after)
+    {
+        var partner = new int[before.LineCount];
+        if (before.LineCount == after.LineCount)
+        {
+            for (var i = 0; i < partner.Length; i++) partner[i] = i;
+            return partner;
+        }
+
+        var counts = new Dictionary<string, (int Before, int After, int AfterLine)>(StringComparer.Ordinal);
+        for (var i = 0; i < before.LineCount; i++)
+        {
+            var key = before.LineText(i);
+            counts[key] = counts.TryGetValue(key, out var count) ? count with { Before = count.Before + 1 } : (1, 0, -1);
+        }
+
+        for (var j = 0; j < after.LineCount; j++)
+        {
+            if (counts.TryGetValue(after.LineText(j), out var count))
+            {
+                counts[after.LineText(j)] = count with { After = count.After + 1, AfterLine = j };
+            }
+        }
+
+        var anchors = new List<(int Before, int After)>();
+        for (var i = 0; i < before.LineCount; i++)
+        {
+            if (counts[before.LineText(i)] is { Before: 1, After: 1, AfterLine: var j } && (anchors.Count == 0 || j > anchors[^1].After))
+            {
+                anchors.Add((i, j));
+            }
+        }
+
+        var next = 0;
+        var previous = (Before: -1, After: -1);
+        for (var i = 0; i < partner.Length; i++)
+        {
+            if (next < anchors.Count && anchors[next].Before == i)
+            {
+                previous = anchors[next++];
+                partner[i] = previous.After;
+                continue;
+            }
+
+            var upper = next < anchors.Count ? anchors[next].After - 1 : after.LineCount - 1;
+            partner[i] = Math.Max(0, Math.Min(previous.After + i - previous.Before, upper));
+        }
+
+        return partner;
     }
 
     /// <summary>
