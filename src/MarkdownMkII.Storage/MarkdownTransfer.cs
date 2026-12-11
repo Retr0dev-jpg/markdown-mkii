@@ -12,7 +12,7 @@ namespace MarkdownMkII.Storage;
 /// <param name="Root">The folder the user selected (or the file's own folder): links in the file may read only files inside it.</param>
 public sealed record ImportCandidate(string Path, string Title, long Size, string? Root = null);
 public sealed record ImportResult(IReadOnlyList<string> NoteIds, IReadOnlyList<string> Warnings);
-public sealed class MarkdownTransfer(NoteDatabase database)
+public sealed partial class MarkdownTransfer(NoteDatabase database)
 {
     /// <summary>Larger Markdown files are not imported: the note is parsed, indexed and copied in memory several times.</summary>
     public const long MaxNoteFileBytes = 64L * 1024 * 1024;
@@ -250,14 +250,17 @@ public sealed class MarkdownTransfer(NoteDatabase database)
         return chain.Count > 0;
     }
 
-    public async Task ExportAsync(IEnumerable<string> ids, string folder, CancellationToken token = default)
+    public Task ExportAsync(IEnumerable<string> ids, string folder, CancellationToken token = default) => ExportAsync(ids, folder, null, token);
+    internal async Task ExportAsync(IEnumerable<string> ids, string folder, IProgress<BulkProgress>? progress, CancellationToken token = default)
     {
         var selected = ids.Distinct().ToArray();
         foreach (var note in await database.SummariesAsync(selected, token: token))
             if (note.IsLocked) throw new NoteLockedException();
-        var result = await ExportDetailedAsync(selected, folder, token: token);
+        var result = await ExportDetailedAsync(selected, folder, progress, token);
         token.ThrowIfCancellationRequested();
         if (result.FailedIds.Count > 0) throw new IOException("Some notes could not be exported.");
+        // A lock or unlock in the meantime stops the export without cancelling the token.
+        if (result.NotExecuted > 0) throw new IOException("The export stopped because the protected notes were locked or unlocked.");
     }
     public Task<BulkResult> ExportDetailedAsync(IEnumerable<string> ids, string folder, IProgress<BulkProgress>? progress = null, CancellationToken token = default)
     {
@@ -285,9 +288,10 @@ public sealed class MarkdownTransfer(NoteDatabase database)
         foreach (var note in notes)
         {
             var path = DocumentStore.UniqueMarkdownPath(folder, note.Title);
-            var suffix = 2;
-            while (!reserved.Add(path))
-                path = DocumentStore.UniqueMarkdownPath(folder, note.Title + "-" + suffix++);
+            // Suffix the chosen file name, not the title: a shortened name could drop a suffix on the title.
+            var stem = Path.GetFileNameWithoutExtension(path);
+            for (var suffix = 2; File.Exists(path) || Directory.Exists(path) || !reserved.Add(path); suffix++)
+                path = Path.Combine(folder, stem + "-" + suffix + ".md");
             paths[note.Id] = path;
         }
 
@@ -308,12 +312,18 @@ public sealed class MarkdownTransfer(NoteDatabase database)
                 string? target = null;
                 if (parts[0].StartsWith("attachment:", StringComparison.OrdinalIgnoreCase))
                 {
+                    // The id comes from the note text and the name from the archive: neither may shape a path.
                     var id = parts[0][11..].TrimStart('/');
+                    if (!AttachmentId().IsMatch(id))
+                        continue;
                     var name = await database.AttachmentNameAsync(id, note.Summary.Id);
                     if (name is null)
                         continue;
-                    var relative = "attachments/" + id + Path.GetExtension(name);
+                    var extension = Path.GetExtension(name);
+                    var relative = "attachments/" + id + (FileExtension().IsMatch(extension) ? extension : "");
                     var destination = Path.Combine(folder, relative.Replace('/', Path.DirectorySeparatorChar));
+                    if (!IsUnder(Path.GetFullPath(folder), Path.GetFullPath(destination)))
+                        continue;
                     Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                     if (!File.Exists(destination))
                     {
@@ -349,10 +359,17 @@ public sealed class MarkdownTransfer(NoteDatabase database)
             completed.Add(summary.Id);
             }
             catch (OperationCanceledException) { break; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException or System.Security.Cryptography.CryptographicException or NoteLockedException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException or CryptographicException or NoteLockedException
+                or InvalidDataException or KeyNotFoundException or System.Text.Json.JsonException)
             { failed.Add(summary.Id); }
             progress?.Report(new(completed.Count, 0, failed.Count, ids.Count));
         }
         return new(completed, [], failed, ids.Count - notes.Count, notes.Count - completed.Count - failed.Count, false);
     }
+
+    // App ids are SHA-256 hex or p-<note id>-<hex>; letters, digits, '-' and '_' cannot leave a folder.
+    [GeneratedRegex("^[A-Za-z0-9_-]{1,200}$")]
+    private static partial Regex AttachmentId();
+    [GeneratedRegex(@"^\.[A-Za-z0-9]{1,10}$")]
+    private static partial Regex FileExtension();
 }
