@@ -101,7 +101,8 @@ public static class TocExtractor
             Append(child, builder);
         }
 
-        return builder.ToString().Trim();
+        // The lines of a Setext heading reach the inline text with their line breaks.
+        return builder.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ').ToString().Trim();
     }
 
     private static void Append(Markdig.Syntax.Inlines.Inline inline, System.Text.StringBuilder builder)
@@ -113,6 +114,18 @@ public static class TocExtractor
                 break;
             case Markdig.Syntax.Inlines.CodeInline code:
                 builder.Append(code.Content);
+                break;
+            case Markdig.Syntax.Inlines.HtmlEntityInline entity:
+                builder.Append(entity.Transcoded.ToString());
+                break;
+            case Markdig.Extensions.Mathematics.MathInline math:
+                builder.Append(math.Content.ToString());
+                break;
+            case Markdig.Syntax.Inlines.AutolinkInline autolink:
+                builder.Append(autolink.Url);
+                break;
+            case Markdig.Syntax.Inlines.LineBreakInline:
+                builder.Append(' ');
                 break;
             case Markdig.Syntax.Inlines.ContainerInline container:
                 foreach (var child in container)

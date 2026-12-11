@@ -31,4 +31,11 @@ public class TocTests
         HeadingFold.Prune(folded, outline.Skip(1).ToList());
         Assert.DoesNotContain(outline[0].SourceLine, folded);
     }
+
+    [Fact]
+    public void Titles_Keep_Entities_Math_Autolinks_And_Line_Breaks()
+    {
+        var outline = TocExtractor.Extract("# Tom &amp; Jerry\n\n# Euler $e^{i\\pi}$\n\n# See <https://x.com>\n\nLine one\nLine two\n===\n");
+        Assert.Equal(["Tom & Jerry", "Euler e^{i\\pi}", "See https://x.com", "Line one Line two"], outline.Select(node => node.Title));
+    }
 }
