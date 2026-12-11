@@ -117,7 +117,6 @@ public static class ArchiveAssets
             var folder = Path.Combine(AppPaths.Root, "attachment-cache");
             Directory.CreateDirectory(folder);
             var path = Path.Combine(folder, id + Path.GetExtension(name));
-            // A copy left by a failed write or edited in another app must not be opened again.
             await AttachmentFiles.EnsureCachedCopyAsync(path, id, output => NoteArchive.Database.CopyAttachmentAsync(id, output));
             await LocalFileLauncher.OpenAsync(path);
         }

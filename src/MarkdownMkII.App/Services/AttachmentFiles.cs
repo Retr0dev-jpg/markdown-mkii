@@ -2,7 +2,7 @@
 
 namespace MarkdownMkII.Services;
 
-/// <summary>Copies of attachments outside the archive: never partial, and reused only while intact.</summary>
+/// <summary>Copies of attachments outside the archive: never partial, and reused only while intact or held open elsewhere.</summary>
 public static class AttachmentFiles
 {
     private const int SharingViolation = unchecked((int)0x80070020), LockViolation = unchecked((int)0x80070021);
