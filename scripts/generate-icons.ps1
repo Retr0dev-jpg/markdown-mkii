@@ -70,7 +70,6 @@ foreach ($scale in @{ 100 = 1.0; 125 = 1.25; 150 = 1.5; 200 = 2.0; 400 = 4.0 }.G
     Save-Png (Join-Path $OutputDir "Wide310x150Logo.$q.png") ([int](310 * $f)) ([int](150 * $f)) 0.66
     Save-Png (Join-Path $OutputDir "StoreLogo.$q.png") ([int](50 * $f)) ([int](50 * $f))
     Save-Png (Join-Path $OutputDir "SplashScreen.$q.png") ([int](620 * $f)) ([int](300 * $f)) 0.5
-    Save-Png (Join-Path $OutputDir "LockScreenLogo.$q.png") ([int](24 * $f)) ([int](24 * $f))
 }
 # Taskbar, Start and Explorer pick exact pixel sizes; "unplated" versions are shown without a tile behind.
 foreach ($size in 16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256) {

@@ -2,35 +2,66 @@ name: Build and Latest Release
 
 on:
   push:
-    branches: [main, master]
+    branches: [main]
+    # Documentation alone does not change the app: no new version, update download, or Store submission.
+    paths-ignore: ["**/*.md", "docs/**", "LICENSE"]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+# One release at a time, in push order: otherwise an older run that finishes last takes the Latest flag.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
+  # The pull request checks, on the commit being released: nothing is published unless they pass.
+  verify:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/core-tests.yml
+
   release:
+    needs: verify
+    # A manual run from another branch must not become the Latest release that installations update to.
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
+    # Write access only for this job; gh and vpk get the token from env, so checkout does not keep it in .git/config.
+    permissions:
+      contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
-          dotnet-version: "10.0.x"
+          global-json-file: global.json
 
       - name: Fetch MkTeX and MkMermaid
         shell: pwsh
         run: ./scripts/fetch-libraries.ps1
 
       # Major.Minor come from Directory.Build.props; the run number is the patch, so every release is unique.
+      # The run number restarts if this file is renamed or recreated, so a version below a published one stops here.
       - name: Version
         id: version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         shell: pwsh
         run: |
           $version = (dotnet msbuild src/MarkdownMkII.App -nologo -getProperty:Version -p:Platform=x64 -p:VersionPatch=${{ github.run_number }} | Out-String).Trim()
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Unexpected version '$version'" }
+          $tags = gh release list --limit 1000 --json tagName --jq '.[].tagName'
+          if ($LASTEXITCODE -ne 0) { throw "The published releases could not be listed" }
+          $published = @($tags | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | ForEach-Object { [version]$_.Substring(1) } | Sort-Object -Descending)
+          # Equal is a re-run of this same run, which replaces its own release.
+          if ($published.Count -gt 0 -and [version]$version -lt $published[0]) {
+            throw "Version $version is lower than the published v$($published[0]): raise AppVersionBase in Directory.Build.props"
+          }
           "version=$version" >> $env:GITHUB_OUTPUT
           Write-Host "Version $version"
 
@@ -60,8 +91,9 @@ jobs:
           $repo = "${{ github.server_url }}/${{ github.repository }}"
           $publish = Join-Path $env:GITHUB_WORKSPACE "artifacts/publish"
           $releases = Join-Path $env:GITHUB_WORKSPACE "artifacts/releases"
-          $project = [xml](Get-Content src/MarkdownMkII.App/MarkdownMkII.App.csproj -Raw)
-          $velopack = ($project.Project.ItemGroup.PackageReference | Where-Object Include -eq 'Velopack').Version
+          $packages = [xml](Get-Content Directory.Packages.props -Raw)
+          $velopack = ($packages.Project.ItemGroup.PackageVersion | Where-Object Include -eq 'Velopack').Version
+          if (-not $velopack) { throw "Directory.Packages.props has no Velopack version" }
           dotnet tool install -g vpk --version $velopack
           if ($LASTEXITCODE -ne 0) { throw "vpk $velopack could not be installed" }
           $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
@@ -91,7 +123,7 @@ jobs:
 
       # Kept with the workflow run, not in the release: users cannot install an unsigned Store package.
       - name: Upload Store package
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: MarkdownMkII-${{ steps.version.outputs.version }}-Store
           path: ${{ steps.store.outputs.file }}
@@ -101,6 +133,7 @@ jobs:
       - name: Publish Latest GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         shell: pwsh
         run: |
           $version = "${{ steps.version.outputs.version }}"
@@ -123,8 +156,7 @@ jobs:
           foreach ($required in "MarkdownMkII-$version-Setup.exe", "MarkdownMkII-$version-full.nupkg", "releases.win.json") {
             if (-not (Test-Path -LiteralPath (Join-Path $releases $required))) { throw "Missing artifact $required" }
           }
-          # The unversioned release used before versioning, and a previous attempt of this same run.
-          gh release delete latest --yes --cleanup-tag 2>$null
+          # A previous attempt of this same run.
           gh release delete $tag --yes --cleanup-tag 2>$null
           $global:LASTEXITCODE = 0
           gh release create $tag @files `
@@ -138,7 +170,7 @@ jobs:
       # A Store failure (for example a submission still in certification) never blocks the GitHub release.
       - name: Setup Microsoft Store CLI
         if: vars.MSSTORE_APP_ID != ''
-        uses: microsoft/microsoft-store-apppublisher@v1.2
+        uses: microsoft/microsoft-store-apppublisher@271384ce0e6e03162184c55b05392e8f4044aa78 # v1.2
 
       - name: Submit to Microsoft Store
         if: vars.MSSTORE_APP_ID != ''

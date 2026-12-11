@@ -39,7 +39,7 @@ In both cases the folder contains `notes.db` (the notes) and `settings.json` (pr
 
 ## Build from source
 
-You need Windows and the [.NET SDK 10](https://dotnet.microsoft.com/download).
+You need Windows and the [.NET SDK 10](https://dotnet.microsoft.com/download), in the feature band pinned by `global.json`.
 
 ```powershell
 git clone https://github.com/Retr0dev-jpg/markdown-mkii

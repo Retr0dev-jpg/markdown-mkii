@@ -28,6 +28,6 @@ The limits of protection (memory, the paging file, and restoring the whole archi
 
 ## Platform
 
-- Windows only, x64. x86 and ARM64 publish profiles exist but are not tested.
+- Windows only, x64; there is no x86 build. The Microsoft Store package also contains an ARM64 build, which CI builds but does not test on ARM64 devices.
 - Custom shortcuts use letters, digits, F1–F12, navigation keys, and the keys that type `/ [ ] + - , .` on the current layout. Other keys (numpad, Insert, F13–F24, letters such as ò or ù) cannot be assigned.
 - Releases contain the installer and the portable zip, both unpackaged and not yet code-signed, so SmartScreen can warn on first run. The signed MSIX is distributed only through the Microsoft Store, which signs it (see [development](development.md#microsoft-store)).

@@ -5,7 +5,7 @@ How to build, test, and try the app without touching your own notes.
 ## Requirements
 
 - Windows 10 1809 or later, x64.
-- [.NET SDK 10](https://dotnet.microsoft.com/download).
+- [.NET SDK 10](https://dotnet.microsoft.com/download), in the feature band that `global.json` pins (10.0.4xx; any patch of it works). CI installs the SDK from the same file, so a new SDK release changes neither the compiler (`LangVersion` is `preview` in the app) nor the warnings until `global.json` changes. `AnalysisLevel` is pinned in `Directory.Build.props` for the same reason.
 - For debugging: Visual Studio with the WinUI app workload (Windows App SDK).
 
 ## Build and run
@@ -28,16 +28,18 @@ dotnet build src/MarkdownMkII.App -p:Platform=x64 -p:WindowsPackageType=None -p:
 dotnet build src/MarkdownMkII.App -p:Platform=x64 -p:WindowsPackageType=MSIX -p:WindowsAppSDKSelfContained=false
 ```
 
+The `Microsoft.Windows.SDK.BuildTools.WinApp` package lets `dotnet run` (and editors that use it, such as VS Code) register and start the MSIX app in Debug builds. Release builds turn it off (`EnableWinAppRunSupport`), so the Store and Velopack packages do not go through its targets.
+
 ## MkTeX and MkMermaid
 
 Formulas and diagrams come from two separate LGPL v3 libraries, each with its own repository, tests, and NuGet releases: [MkTeX](https://github.com/Retr0dev-jpg/mktex) and [MkMermaid](https://github.com/Retr0dev-jpg/mkmermaid). Changes to formula or diagram syntax, layout, or SVG belong there; the app only adapts the scene to XAML (see [architecture](architecture.md#formulas-and-diagrams)).
 
-`MarkdownMkII.Core.csproj` references exact versions. `nuget.config` maps the `MkTeX` and `MkMermaid` packages to the local `.packages` folder (not versioned) and everything else to nuget.org, so restore never depends on a feed that might change. `scripts/fetch-libraries.ps1` reads the versions from the project and downloads the matching `.nupkg` from the library's GitHub release `v<version>`; files already present are skipped. `verify.ps1`, `build-store.ps1`, and both workflows run it before restoring.
+`Directory.Packages.props` pins exact versions of both. `nuget.config` maps the `MkTeX` and `MkMermaid` packages to the local `.packages` folder (not versioned) and everything else to nuget.org, so restore never depends on a feed that might change. `scripts/fetch-libraries.ps1` reads these versions and downloads the matching `.nupkg` from the library's GitHub release `v<version>`. A release asset can be replaced without any commit in this repository, so the script accepts a package only if its SHA-256 matches `scripts/libraries.sha256`. A package already in the feed is checked the same way and downloaded again if it differs, and a different copy of the same version in the NuGet cache is removed, because restore would keep using it. `verify.ps1`, `build-store.ps1`, and the workflows run the script before restoring.
 
 To update a library:
 
 1. Release it from its repository: raise `VersionPrefix`, update `CHANGELOG.md`, and push the `v<version>` tag. The release workflow attaches the package to the GitHub release and, when the `NUGET_API_KEY` secret is set, publishes it to nuget.org.
-2. Change the version in `MarkdownMkII.Core.csproj`, run `fetch-libraries.ps1`, and run the tests.
+2. Change the version in `Directory.Packages.props`, add the SHA-256 of the released package to `scripts/libraries.sha256` (the digest GitHub shows for the release asset, or `Get-FileHash` on the file you released), run `fetch-libraries.ps1`, and run the tests.
 
 To try a library change before releasing it, pack it (`dotnet pack -c Release -o <folder>` in the library repository, both libraries in the same folder) and copy the packages into the feed:
 
@@ -45,7 +47,7 @@ To try a library change before releasing it, pack it (`dotnet pack -c Release -o
 powershell -File scripts/fetch-libraries.ps1 -Source <folder>
 ```
 
-NuGet caches a package by id and version: after repacking the same version, delete `%USERPROFILE%\.nuget\packages\mktex\<version>` (or `mkmermaid`) before restoring, or raise the version.
+Copied packages are not verified. The script also removes a different copy of the same version from the NuGet cache, so the next restore uses the copied package; close Visual Studio first if it holds the files. The next run without `-Source` puts the verified release back in the feed and in the cache, so a local build cannot end up in a Store package by mistake.
 
 ## Tests
 
@@ -66,12 +68,13 @@ The first three projects also run on Linux; the Windows-registry anchor test exi
 ./scripts/verify.ps1 -IncludeApp -Configuration Release
 ```
 
-The script requires PowerShell 7 (`pwsh`). With `-AppBuild MSIX` or `-AppBuild Unpackaged` it builds only one variant.
+The script runs in Windows PowerShell (`powershell -File scripts/verify.ps1`) and in PowerShell 7 (`pwsh`). With `-AppBuild MSIX` or `-AppBuild Unpackaged` it builds only one variant.
 
 ## Continuous integration
 
-- `.github/workflows/core-tests.yml` runs the tests on Linux and `verify.ps1 -IncludeApp` on Windows, on every push and pull request.
-- `.github/workflows/release.yml` publishes a versioned release, marked **Latest**, on every push to `main`, with the installer and the portable zip (see [Versioning](#versioning) and [Installer and updates](#installer-and-updates)).
+- `.github/workflows/core-tests.yml` (Verification) runs the tests on Linux and `verify.ps1 -IncludeApp` on Windows, on pushes to `main` and `cursor/**` and on every pull request. Other branches are checked once a pull request is open. For pull requests it also builds what the release ships: the self-contained ReadyToRun publish and the x64 + ARM64 Store bundle.
+- `.github/workflows/release.yml` publishes a versioned release, marked **Latest**, on every push to `main` that changes more than documentation (`*.md`, `docs/`, `LICENSE`), with the installer and the portable zip (see [Versioning](#versioning) and [Installer and updates](#installer-and-updates)). It first runs the Verification checks on the same commit and publishes nothing if they fail. A manual run (**Run workflow**) releases only from `main`. Release runs wait for each other, so releases are published in push order; while one runs, only the newest waiting push is kept.
+- Actions are pinned to commit SHAs, which Dependabot (`.github/dependabot.yml`) updates. Only the release job gets a token with write access, and no checkout keeps the token in `.git/config`.
 
 ## Versioning
 
@@ -79,14 +82,15 @@ The version has a single source, `Directory.Build.props`:
 
 - `AppVersionBase` holds `Major.Minor` and is changed by hand: raise the minor for new features, the major for incompatible changes (for example an archive the previous version cannot open).
 - The patch number is `VersionPatch`. The release workflow sets it to the GitHub Actions run number, so every release gets a new version (`1.0.42`). Local builds use `0` and add the `-dev` suffix (`1.0.0-dev`).
+- The run number counts per workflow file: renaming or recreating `release.yml` restarts it at 1. The workflow then stops before building rather than publish a version lower than the newest release; raise `AppVersionBase` to continue.
 - The .NET SDK appends the commit to the informational version (`1.0.42+<commit>`). The **About** page and the diagnostic report show both.
-- The MSIX package identity gets the same version with a fourth part set to zero (`1.0.42.0`): the `StampAppxManifestVersion` target in `MarkdownMkII.App.csproj` writes it into the generated `AppxManifest.xml`. The `Version` in `Package.appxmanifest` is not used.
+- The MSIX package identity gets the same version with a fourth part set to zero (`1.0.42.0`): the `StampAppxManifestVersion` target in `MarkdownMkII.App.csproj` writes it into the generated `AppxManifest.xml`. The `Version` in `Package.appxmanifest` is not used. These targets hook internal MSIX targets that a tooling update could rename, so `build-store.ps1` reads the version of every package in the Store bundle and fails if one differs.
 
 Each release is tagged `v<version>` (for example `v1.0.42`), is marked **Latest**, and has notes that GitHub generates from the commits since the previous release. The workflow fails if the published executable does not carry the expected version.
 
 ## Installer and updates
 
-Releases are packaged with [Velopack](https://velopack.io). The `vpk` tool runs in the release workflow, with the same version as the `Velopack` package in `MarkdownMkII.App.csproj`, and produces:
+Releases are packaged with [Velopack](https://velopack.io). The `vpk` tool runs in the release workflow, with the same version as the `Velopack` package in `Directory.Packages.props`, and produces:
 
 | File | Purpose |
 | --- | --- |
@@ -132,6 +136,8 @@ To build it locally, with the .NET SDK alone:
 ./scripts/build-store.ps1 -VersionPatch 42   # use the patch of the GitHub release you are submitting
 ```
 
+The upload goes to `artifacts\store`. The script deletes its output folder before building, so another `-OutputDir` must be new, empty, or inside `artifacts`; otherwise it stops.
+
 **Automatic submission (optional).** Once the app is live in the Store, the workflow can submit each new version for certification. It needs a Microsoft Entra app with the **Manager** role in Partner Center (Account settings → User management → Microsoft Entra applications), then in the GitHub repository:
 
 - the variable `MSSTORE_APP_ID` (Settings → Secrets and variables → Actions → Variables): the Store ID of the app, such as `9N…`;
@@ -142,21 +148,22 @@ Without the variable the submission steps are skipped. A failed submission, for 
 - `Identity` `Name` and `Publisher` and `PublisherDisplayName` in `Package.appxmanifest` must match **Product management → Product identity** in Partner Center. Changing them changes the package identity, and with it the data folder of the MSIX app.
 - The only target device family is `Windows.Desktop`; in Partner Center select only **Windows 10/11 Desktop**.
 - In the Store copy, automatic updates come from the Store: Velopack does not manage MSIX, so the app never downloads updates itself.
-- The runtime identifier follows the requested `Platform`, and `RuntimeIdentifiers` lists every supported runtime, so a single build can produce the ARM64 package on an x64 PC.
+- The runtime identifier follows the requested `Platform`, and `RuntimeIdentifiers` lists every supported runtime (`win-x64` and `win-arm64`; there is no x86 build), so a single build can produce the ARM64 package on an x64 PC.
 
 ## App icon
 
 `scripts/generate-icons.ps1` draws the icon in code (the Markdown mark on a rounded light-to-medium blue square) and writes everything into `src/MarkdownMkII.App/Assets`:
 
 - `AppIcon.ico`, with sizes from 16 to 256 pixels: the executable icon (`ApplicationIcon`), the window icon of the unpackaged build, and the setup icon (`vpk pack --icon`).
-- The MSIX images (`Square44x44Logo`, `Square150x150Logo`, `Wide310x150Logo`, `StoreLogo`, `SplashScreen`, `LockScreenLogo`) at every scale, plus the `targetsize` variants used by the taskbar, Start, and Explorer.
+- The MSIX images (`Square44x44Logo`, `Square150x150Logo`, `Wide310x150Logo`, `StoreLogo`, `SplashScreen`) at every scale, plus the `targetsize` variants used by the taskbar, Start, and Explorer.
 
 To change the icon, edit the colors or the shapes in the script and run it again (`powershell -File scripts/generate-icons.ps1`); it replaces all images in the folder. Do not edit the generated images by hand.
 
 ## Conventions
 
 - **Encoding:** C#, XAML, RESW, project files, the solution, the manifest, and PowerShell scripts are UTF-8 **with BOM** (see `.editorconfig`); without a BOM, Visual Studio reads files that contain only ASCII as Windows-1252. Documentation, JSON, and YAML are UTF-8 without a BOM.
-- **Warnings:** the build uses `-warnaserror`, so new warnings must not appear.
+- **Warnings:** every build treats warnings as errors (`TreatWarningsAsErrors` in `Directory.Build.props`, plus `-warnaserror` in CI), so new warnings must not appear. NuGet vulnerability advisories (NU1900–NU1904) stay warnings, so a newly published advisory does not block unrelated work; the weekly `.github/workflows/package-advisories.yml` restores every project with them as errors and fails until the package is updated.
+- **Package versions:** only in `Directory.Packages.props` (Central Package Management); a `PackageReference` has no `Version`. The app and `App.Logic.Tests`, which compiles `NoteEditorViewModel.cs` too, therefore always use the same toolkit.
 - **Interface text:** every string exists in `src/MarkdownMkII.App/Strings/it/Resources.resw` and `src/MarkdownMkII.App/Strings/en-US/Resources.resw`, with the same keys and the same placeholders. `ResourceParityTests` checks this, and that every key used in code, in XAML (`x:Uid`, `x:Bind` calls to `Strings`) and in the manifest exists, and that every key is used (keys built at run time are listed in the test).
 - **Counts:** a number goes after a label (“Matches: {0}”, “Risultati: {0}”), so the text stays correct for one item; the resources have no plural forms.
 - **Commands:** every editor command is registered once in `EditorPalette`. Menus, shortcuts, and command search read from there.

@@ -3,6 +3,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
+    <!-- Analyzer rules change only with this level, not with each SDK (global.json pins the SDK feature band). -->
+    <AnalysisLevel>10.0</AnalysisLevel>
     <!-- Same rule as CI and scripts/verify.ps1 (-warnaserror). NuGet vulnerability advisories stay warnings, so a newly
          published advisory does not break an offline or unrelated build; CI reports them. -->
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
@@ -10,7 +12,8 @@
   </PropertyGroup>
 
   <!-- Single source of the app version. Bump AppVersionBase by hand for new features or breaking changes;
-       the release workflow passes -p:VersionPatch with its run number, local builds stay "-dev". -->
+       the release workflow passes -p:VersionPatch with its run number, local builds stay "-dev".
+       The run number restarts if release.yml is renamed or recreated: then raise AppVersionBase. -->
   <PropertyGroup>
     <AppVersionBase>1.0</AppVersionBase>
     <VersionPatch Condition="'$(VersionPatch)' == ''">0</VersionPatch>
