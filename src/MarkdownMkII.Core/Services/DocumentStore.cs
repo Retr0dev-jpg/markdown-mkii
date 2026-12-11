@@ -10,10 +10,6 @@ public sealed class DocumentSnapshot
 
     public TextFileProfile Profile { get; init; } = TextFileProfile.Utf8Lf;
 
-    public DateTimeOffset LoadedAt { get; init; } = DateTimeOffset.Now;
-
-    public long FileSize { get; init; }
-
     public DateTimeOffset LastWriteTimeUtc { get; init; }
 }
 
@@ -43,7 +39,6 @@ public sealed class DocumentStore
                 Path = path,
                 Text = text,
                 Profile = profile,
-                FileSize = info.Length,
                 LastWriteTimeUtc = info.LastWriteTimeUtc
             };
         }
@@ -68,25 +63,6 @@ public sealed class DocumentStore
             gate.Release();
         }
     }
-
-    public async Task SaveBackupAsync(string originalPath, string text, CancellationToken cancellationToken = default)
-    {
-        var backup = BackupPath(originalPath);
-        await SaveAsync(backup, text, profile: null, cancellationToken).ConfigureAwait(false);
-    }
-
-    public static string BackupPath(string originalPath)
-    {
-        if (string.IsNullOrWhiteSpace(originalPath))
-        {
-            return Path.Combine(Path.GetTempPath(), "markdown-mkii-recovery.md.bak");
-        }
-
-        return originalPath + ".bak";
-    }
-
-    public static string RecoveryPath(string directory)
-        => Path.Combine(directory, "unsaved-recovery.md.bak");
 
     public static string UniqueMarkdownPath(string directory, string stem)
     {
