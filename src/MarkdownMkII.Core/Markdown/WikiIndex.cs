@@ -11,7 +11,7 @@ public static class WikiIndex
     public static string StemFromPath(string path)
         => Path.GetFileNameWithoutExtension(path ?? string.Empty);
 
-    public static string? Resolve(string target, string? documentPath, IEnumerable<string>? folders = null)
+    public static string? Resolve(string target, string? documentPath)
     {
         if (LocalPaths.IsNetworkPath(target))
         {
@@ -31,7 +31,7 @@ public static class WikiIndex
 
         if (IsMediaTarget(target))
         {
-            return ResolveMedia(target, documentPath, folders);
+            return ResolveMedia(target, documentPath);
         }
 
         if (target.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
@@ -69,39 +69,7 @@ public static class WikiIndex
             }
         }
 
-        var stem = Path.GetFileName(target);
-        string? aliasHit = null;
-        foreach (var path in MarkdownPaths(folders ?? []))
-        {
-            if (string.Equals(StemFromPath(path), stem, StringComparison.OrdinalIgnoreCase))
-            {
-                if (target.Contains('/', StringComparison.Ordinal))
-                {
-                    var normalized = path.Replace('\\', '/');
-                    if (normalized.EndsWith("/" + target + ".md", StringComparison.OrdinalIgnoreCase) ||
-                        normalized.EndsWith(target + ".md", StringComparison.OrdinalIgnoreCase))
-                    {
-                        return path;
-                    }
-
-                    continue;
-                }
-
-                return path;
-            }
-
-            if (aliasHit is null &&
-                TryRead(path, out var text) &&
-                FrontMatter.TrySplit(text, out var fields, out _) &&
-                (FrontMatter.Aliases(fields).Any(alias =>
-                     string.Equals(alias, stem, StringComparison.OrdinalIgnoreCase)) ||
-                 string.Equals(FrontMatter.Id(fields), stem, StringComparison.OrdinalIgnoreCase)))
-            {
-                aliasHit = path;
-            }
-        }
-
-        return aliasHit;
+        return null;
     }
 
     public static bool IsImageTarget(string target)
@@ -128,7 +96,7 @@ public static class WikiIndex
     public static bool IsMediaTarget(string target)
         => IsImageTarget(target) || MediaExtensions.Contains(Path.GetExtension(target ?? string.Empty));
 
-    public static string? ResolveMedia(string target, string? documentPath, IEnumerable<string>? folders = null)
+    public static string? ResolveMedia(string target, string? documentPath)
     {
         target = (target ?? string.Empty).Trim().Replace('\\', '/');
         if (target.Length == 0 || LocalPaths.IsNetworkPath(target))
@@ -159,17 +127,6 @@ public static class WikiIndex
             }
         }
 
-        foreach (var folder in folders ?? [])
-        {
-            if (string.IsNullOrWhiteSpace(folder))
-            {
-                continue;
-            }
-
-            candidates.Add(Path.Combine(folder, target.Replace('/', Path.DirectorySeparatorChar)));
-            candidates.Add(Path.Combine(folder, AttachmentFolderName, name));
-        }
-
         foreach (var candidate in candidates)
         {
             try
@@ -185,33 +142,6 @@ public static class WikiIndex
         }
 
         return null;
-    }
-
-    public static string ResolveOrFallback(string target, string? documentPath, IEnumerable<string>? folders = null)
-    {
-        var resolved = Resolve(target, documentPath, folders);
-        if (resolved is not null)
-        {
-            return resolved;
-        }
-
-        var file = target.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? target : target + ".md";
-        if (!string.IsNullOrWhiteSpace(documentPath) && !LocalPaths.IsNetworkPath(target))
-        {
-            try
-            {
-                var root = Path.GetDirectoryName(documentPath);
-                if (!string.IsNullOrEmpty(root))
-                {
-                    return Path.GetFullPath(Path.Combine(root, file.Replace('/', Path.DirectorySeparatorChar)));
-                }
-            }
-            catch (Exception)
-            {
-            }
-        }
-
-        return file;
     }
 
     public static string ExtractHeadingSection(string markdown, string? heading)
@@ -437,13 +367,11 @@ public static class WikiIndex
         return title.Length > 0;
     }
 
-    private static bool MatchesHeading(OutlineNode node, string heading)
+    /// <summary>Whether a wikilink heading names <paramref name="node"/>: its title, id or anchor, ignoring case.</summary>
+    internal static bool MatchesHeading(OutlineNode node, string heading)
         => string.Equals(node.Title, heading, StringComparison.OrdinalIgnoreCase) ||
            string.Equals(node.Id, heading, StringComparison.OrdinalIgnoreCase) ||
            string.Equals(MarkdownEditing.HeadingAnchor(node.Title), MarkdownEditing.HeadingAnchor(heading), StringComparison.OrdinalIgnoreCase);
-
-    private static IEnumerable<string> MarkdownPaths(IEnumerable<string> folders)
-        => WorkspaceScanner.EnumerateMarkdownPaths(folders);
 
     private static bool TryRead(string path, out string text)
         => WorkspaceScanner.TryReadText(path, out text);

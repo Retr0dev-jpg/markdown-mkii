@@ -1,4 +1,5 @@
-﻿using MarkdownMkII.Core.Text;
+﻿using Markdig.Syntax;
+using MarkdownMkII.Core.Text;
 
 namespace MarkdownMkII.Core.Tests;
 
@@ -154,6 +155,20 @@ public class EditingTests
         Assert.False(MarkdownEditing.LooksLikeWebUrl("notaurl"));
         var emptyLink = MarkdownEditing.InsertLink(string.Empty, 0, 0, "https://example.com");
         Assert.Contains("example.com", emptyLink.Text);
+    }
+
+    // The alt text often comes from a file name, which can hold brackets or a backslash.
+    [Fact]
+    public void InsertImage_Escapes_The_Alt_Text_Unless_It_Is_Balanced_Markdown()
+    {
+        var image = MarkdownEditing.InsertImage(string.Empty, 0, 0, "./scan.png", @"Scan] receipt [1] \ copy");
+        Assert.Equal(@"![Scan\] receipt \[1\] \\ copy](./scan.png)", image.Text);
+        var parsed = Assert.Single(Markdig.Markdown.Parse(image.Text).Descendants<Markdig.Syntax.Inlines.LinkInline>());
+        Assert.True(parsed.IsImage);
+        Assert.Equal("./scan.png", parsed.Url);
+
+        Assert.Equal("![a [b] c](./x.png)", MarkdownEditing.InsertImage("a [b] c", 0, 7, "./x.png").Text);
+        Assert.Equal(@"![a \[b](./x.png)", MarkdownEditing.InsertImage("a [b", 0, 4, "./x.png").Text);
     }
 
     [Fact]

@@ -30,19 +30,19 @@ public static class PreviewBuilder
     // Typing rebuilds the preview several times a second and each local link probes the disk, a network round trip for a
     // document on a share. Results are reused for a few seconds, which is also how long a new or deleted file can go
     // unnoticed. Archive notes never use it: their targets come from possibly protected text.
-    private static readonly ExpiringCache<(string Kind, string? Document, string Folders, string Target), string?> LocalLinks =
+    private static readonly ExpiringCache<(string Kind, string? Document, string Target), string?> LocalLinks =
         new(TimeSpan.FromSeconds(3), 4096);
 
-    public static PreviewDocument Build(string markdown, string? documentPath = null, IEnumerable<string>? vaultFolders = null, NotePreviewContext? notes = null)
+    public static PreviewDocument Build(string markdown, string? documentPath = null, NotePreviewContext? notes = null)
     {
         markdown ??= string.Empty;
         var document = Markdig.Markdown.Parse(markdown, PipelineFactory.Preview);
-        return Build(document, markdown, documentPath, vaultFolders, notes);
+        return Build(document, markdown, documentPath, notes);
     }
 
-    public static PreviewDocument Build(MarkdownDocument document, string markdown, string? documentPath = null, IEnumerable<string>? vaultFolders = null, NotePreviewContext? notes = null)
+    public static PreviewDocument Build(MarkdownDocument document, string markdown, string? documentPath = null, NotePreviewContext? notes = null)
     {
-        var ctx = BuildContext.Create(document, markdown, documentPath, vaultFolders, notes);
+        var ctx = BuildContext.Create(document, markdown, documentPath, notes);
         var blocks = new List<PreviewBlock>();
         IReadOnlyDictionary<string, string> frontMatter = new Dictionary<string, string>();
         string? frontMatterRaw = null;
@@ -72,7 +72,6 @@ public static class PreviewBuilder
     private readonly record struct BuildContext(
         LineMap Lines,
         string? DocumentPath,
-        IReadOnlyList<string>? Folders,
         BuildState State,
         IReadOnlySet<string> Expanding,
         int Depth, NotePreviewContext? Notes = null, string? NoteId = null)
@@ -80,7 +79,7 @@ public static class PreviewBuilder
         public const int MaxEmbedDepth = 4;
         public const int MaxEmbeds = 32;
 
-        public static BuildContext Create(MarkdownDocument syntax, string text, string? documentPath, IEnumerable<string>? folders, NotePreviewContext? notes = null)
+        public static BuildContext Create(MarkdownDocument syntax, string text, string? documentPath, NotePreviewContext? notes = null)
         {
             var lines = new LineMap(text);
             var state = new BuildState(syntax, text, lines);
@@ -101,7 +100,6 @@ public static class PreviewBuilder
             return new BuildContext(
                 lines,
                 documentPath,
-                folders as IReadOnlyList<string> ?? folders?.ToList(),
                 state,
                 expanding,
                 0, notes, notes?.CurrentId);
@@ -296,7 +294,7 @@ public static class PreviewBuilder
     private static PreviewBlock ConvertFence(string? language, string code, int start, int end)
     {
         code = code.TrimEnd('\r', '\n');
-        if (DiagramSource.FromFence(language, code) is { } source)
+        if (DiagramSource.FromFence(language, code, cached: true) is { } source)
         {
             return new DiagramBlockIr(source, language, RenderCache.Diagram(source), start, end);
         }
@@ -559,7 +557,7 @@ public static class PreviewBuilder
         ctx.State.EmbedsLeft--;
         var expanding = new HashSet<string>(ctx.Expanding, StringComparer.OrdinalIgnoreCase) { key };
         // Source maps describe the extracted fragment; shared snapshots always retain full documents.
-        var nested = new BuildContext(new LineMap(markdown), documentPath, documentPath is null ? null : ctx.Folders, ctx.State, expanding, ctx.Depth + 1, ctx.Notes, noteId);
+        var nested = new BuildContext(new LineMap(markdown), documentPath, ctx.State, expanding, ctx.Depth + 1, ctx.Notes, noteId);
         var blocks = new List<PreviewBlock>();
         foreach (var block in Markdig.Markdown.Parse(markdown, PipelineFactory.Preview))
         {
@@ -585,17 +583,11 @@ public static class PreviewBuilder
         }
 
         var (lines, nodes) = state.Outline(document, markdown);
-        var node = nodes.FirstOrDefault(candidate => MatchesHeading(candidate, heading));
+        var node = nodes.FirstOrDefault(candidate => WikiIndex.MatchesHeading(candidate, heading));
         return node is null
             ? null
             : (lines.Text[lines.OffsetOfLine(node.SourceLine)..lines.OffsetOfLine(node.SourceEndLine + 1)], "L" + node.SourceLine);
     }
-
-    // Same matching as WikiIndex.ExtractHeadingSection: title, id or anchor, ignoring case.
-    private static bool MatchesHeading(OutlineNode node, string heading)
-        => string.Equals(node.Title, heading, StringComparison.OrdinalIgnoreCase) ||
-           string.Equals(node.Id, heading, StringComparison.OrdinalIgnoreCase) ||
-           string.Equals(MarkdownEditing.HeadingAnchor(node.Title), MarkdownEditing.HeadingAnchor(heading), StringComparison.OrdinalIgnoreCase);
 
     private static bool TryReadSnapshot(Dictionary<string, string> snapshots, string path, out string markdown)
     {
@@ -638,15 +630,15 @@ public static class PreviewBuilder
         }
     }
 
-    // A media embed resolves against the document and vault folders; a network target is never probed.
+    // A media embed resolves against the document's folder; a network target is never probed.
     private static string ResolveMediaEmbed(string target, string? url, BuildContext ctx)
     {
-        string? Resolve() => LocalPaths.IsNetworkPath(target) ? null : WikiIndex.Resolve(target, ctx.DocumentPath, ctx.Folders);
+        string? Resolve() => LocalPaths.IsNetworkPath(target) ? null : WikiIndex.Resolve(target, ctx.DocumentPath);
         return (ctx.Notes is null ? CachedLocal("media", target, ctx, Resolve) : Resolve()) ?? ResolveMediaUrl(url, ctx);
     }
 
     private static string? CachedLocal(string kind, string target, BuildContext ctx, Func<string?> resolve)
-        => LocalLinks.GetOrAdd((kind, ctx.DocumentPath, ctx.Folders is { Count: > 0 } folders ? string.Join('|', folders) : string.Empty, target), _ => resolve());
+        => LocalLinks.GetOrAdd((kind, ctx.DocumentPath, target), _ => resolve());
 
     // Archive notes have no folder: a relative image can only name an attachment, never another note.
     private static string ResolveMediaUrl(string? url, BuildContext ctx)
@@ -732,7 +724,7 @@ public static class PreviewBuilder
             stem = anchored;
         }
 
-        if (stem.Length > 0 && WikiIndex.Resolve(stem.Replace('\\', '/'), ctx.DocumentPath, ctx.Folders) is { } note)
+        if (stem.Length > 0 && WikiIndex.Resolve(stem.Replace('\\', '/'), ctx.DocumentPath) is { } note)
         {
             return note;
         }

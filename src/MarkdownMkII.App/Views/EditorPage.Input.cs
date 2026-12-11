@@ -228,7 +228,7 @@ public sealed partial class EditorPage
                 .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down)))
         {
             var delta = point.Properties.MouseWheelDelta > 0 ? 0.1 : -0.1;
-            var zoom = Math.Clamp(SettingsService.Instance.Preview.Zoom + delta, 0.7, 2.0);
+            var zoom = Math.Round(Math.Clamp(SettingsService.Instance.Preview.Zoom + delta, 0.7, 2.0), 2);
             _ = SettingsService.Instance.UpdateAsync(SettingsArea.Preview, s => s.Preview.Zoom = zoom);
             e.Handled = true;
         }

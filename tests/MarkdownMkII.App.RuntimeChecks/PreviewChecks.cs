@@ -20,9 +20,9 @@ public static class PreviewChecks
         var themeType = assemblies.Select(assembly => assembly.GetType("Microsoft.UI.Xaml.ElementTheme")).Single(type => type is not null)!;
 
         var build = core.GetType("MarkdownMkII.Core.Preview.PreviewBuilder", throwOnError: true)!
-            .GetMethod("Build", [typeof(string), typeof(string), typeof(IEnumerable<string>), core.GetType("MarkdownMkII.Core.Preview.NotePreviewContext", throwOnError: true)!])!;
+            .GetMethod("Build", [typeof(string), typeof(string), core.GetType("MarkdownMkII.Core.Preview.NotePreviewContext", throwOnError: true)!])!;
         var documents = Samples.ToDictionary(name => name, name => (object)build.Invoke(null,
-            [File.ReadAllText(Path.Combine(repositoryRoot, "tests", "MarkdownMkII.App.RuntimeChecks", "Samples", name)), null, null, null])!);
+            [File.ReadAllText(Path.Combine(repositoryRoot, "tests", "MarkdownMkII.App.RuntimeChecks", "Samples", name)), null, null])!);
 
         var failures = new List<string>();
         int formulas = 0, diagrams = 0;

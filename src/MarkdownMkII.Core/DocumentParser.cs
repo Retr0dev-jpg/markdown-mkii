@@ -42,13 +42,12 @@ public static class DocumentParser
         string? documentPath = null,
         int selectionStart = 0,
         int selectionLength = 0,
-        IEnumerable<string>? vaultFolders = null, NotePreviewContext? notes = null,
+        NotePreviewContext? notes = null,
         bool includePreview = true)
     {
         markdown ??= string.Empty;
-        var folders = vaultFolders as IReadOnlyList<string> ?? vaultFolders?.ToArray();
         var syntax = Markdig.Markdown.Parse(markdown, PipelineFactory.Preview);
-        var preview = includePreview ? PreviewBuilder.Build(syntax, markdown, documentPath, folders, notes) : FrontMatterOnly(syntax);
+        var preview = includePreview ? PreviewBuilder.Build(syntax, markdown, documentPath, notes) : FrontMatterOnly(syntax);
         var lines = new LineMap(markdown);
         var outline = TocExtractor.Extract(syntax, lines.LineCount, lines);
         var stats = WordStats.Compute(markdown, selectionStart, selectionLength);
@@ -61,8 +60,8 @@ public static class DocumentParser
             Stats = stats,
             FrontMatter = preview.FrontMatter,
             Lines = lines,
-            Diagnostics = MarkdownDiagnostics.Analyze(markdown, syntax, lines, outline, documentPath, folders),
-            Tags = MarkdownTags.Extract(markdown, preview.FrontMatter)
+            Diagnostics = MarkdownDiagnostics.Analyze(markdown, syntax, lines, outline, documentPath),
+            Tags = MarkdownTags.Extract(syntax, preview.FrontMatter)
         };
     }
 

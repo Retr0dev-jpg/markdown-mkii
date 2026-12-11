@@ -240,6 +240,8 @@ public sealed class DocumentStore
                 File.Move(temporary, target);
             }
 
+            // Not the temporary file's stamp: File.Replace copies the original's alternate streams (a download's
+            // Zone.Identifier) into the new file, which changes its write time.
             return (written, File.GetLastWriteTimeUtc(path));
         }
         catch

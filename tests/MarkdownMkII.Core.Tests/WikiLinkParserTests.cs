@@ -53,7 +53,7 @@ public class WikiLinkParserTests
         try
         {
             File.WriteAllText(Path.Combine(folder, "Other.md"), "Secret body");
-            var preview = PreviewBuilder.Build("[see](Other.md \"embed\")", Path.Combine(folder, "doc.md"), [folder]);
+            var preview = PreviewBuilder.Build("[see](Other.md \"embed\")", Path.Combine(folder, "doc.md"));
             var inlines = Assert.IsType<ParagraphBlockIr>(Assert.Single(preview.Blocks)).Inlines;
             Assert.DoesNotContain(inlines, inline => inline is WikiEmbedInline);
             Assert.Contains(inlines, inline => inline is LinkInline { Title: "embed" });
@@ -162,7 +162,7 @@ public class WikiLinkParserTests
         try
         {
             File.WriteAllText(Path.Combine(folder, "other.md"), "# C#\nSharp\n\n# C\nPlain\n");
-            var preview = PreviewBuilder.Build("![[other#C#]]", Path.Combine(folder, "doc.md"), [folder]);
+            var preview = PreviewBuilder.Build("![[other#C#]]", Path.Combine(folder, "doc.md"));
             var embed = Assert.IsType<WikiEmbedInline>(Assert.Single(Assert.IsType<ParagraphBlockIr>(Assert.Single(preview.Blocks)).Inlines));
             Assert.False(embed.Missing);
             Assert.Equal("C#", embed.Heading);

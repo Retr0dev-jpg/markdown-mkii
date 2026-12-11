@@ -63,7 +63,7 @@ public class PreviewRegressionTests
             File.WriteAllText(Path.Combine(folder, "note.md"), "Wrong content");
             File.WriteAllText(Path.Combine(folder, "picture.png"), "test");
             var document = Path.Combine(folder, "current.md");
-            var preview = PreviewBuilder.Build("![[picture.png]]\n\n![[nested/note]]", document, [folder]);
+            var preview = PreviewBuilder.Build("![[picture.png]]\n\n![[nested/note]]", document);
             var image = Assert.IsType<LinkInline>(Assert.Single(Assert.IsType<ParagraphBlockIr>(preview.Blocks[0]).Inlines));
             Assert.True(image.IsImage);
             Assert.Equal(Path.Combine(folder, "picture.png"), image.Url);
@@ -109,7 +109,7 @@ public class PreviewRegressionTests
         try
         {
             File.WriteAllText(Path.Combine(folder, "other.md"), "# Section\n![[#Sibling]]\n\n# Sibling\nFull external snapshot\n");
-            var preview = PreviewBuilder.Build("![[other#Section]]", Path.Combine(folder, "current.md"), [folder]);
+            var preview = PreviewBuilder.Build("![[other#Section]]", Path.Combine(folder, "current.md"));
             var section = SingleEmbed(preview.Blocks);
             var sibling = SingleEmbed(section.Children);
             Assert.False(sibling.Missing);
@@ -129,7 +129,7 @@ public class PreviewRegressionTests
             File.WriteAllText(Path.Combine(folder, "root.md"), "# Live\nStale disk content\n");
             File.WriteAllText(Path.Combine(folder, "nested", "other.md"), "# Section\n![[../root#Live]]\n");
             var source = "# Live\nCurrent unsaved root content\n\n# Entry\n![[nested/other#Section]]\n";
-            var preview = PreviewBuilder.Build(source, Path.Combine(folder, ".", "root.md"), [folder]);
+            var preview = PreviewBuilder.Build(source, Path.Combine(folder, ".", "root.md"));
             var external = Assert.IsType<WikiEmbedInline>(Assert.Single(Assert.IsType<ParagraphBlockIr>(preview.Blocks[^1]).Inlines));
             var returned = SingleEmbed(external.Children);
             Assert.False(returned.Missing);

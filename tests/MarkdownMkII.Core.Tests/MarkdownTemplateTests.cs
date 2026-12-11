@@ -40,6 +40,16 @@ public class MarkdownTemplateTests
             MarkdownTemplates.Quarterly(null, monday));
     }
 
+    // Archive notes pass their title plus ".md": only the extension goes, a slash in the title stays.
+    [Theory]
+    [InlineData("Note.md", "Note")]
+    [InlineData("Q3/Q4 plan.md", "Q3/Q4 plan")]
+    [InlineData(@"A\B.md", @"A\B")]
+    [InlineData("notes.v2.md", "notes.v2")]
+    [InlineData("README", "README")]
+    public void Filename_Snippet_Drops_Only_The_Extension(string fileName, string expected)
+        => Assert.Equal(expected, MarkdownSnippets.TryExpand(":filename", 9, fileName: fileName)?.Text);
+
     [Theory]
     [InlineData("th-TH")]
     [InlineData("fi-FI")]

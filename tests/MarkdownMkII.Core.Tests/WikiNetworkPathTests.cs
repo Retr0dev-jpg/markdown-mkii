@@ -31,14 +31,7 @@ public sealed class WikiNetworkPathTests : IDisposable
     public void NetworkTargetsResolveToNothing(string target)
     {
         var document = Path.Combine(root, "doc.md");
-        Assert.Null(WikiIndex.Resolve(target, document, [root]));
-        Assert.Null(WikiIndex.ResolveMedia(target, document, [root]));
-    }
-
-    [Fact]
-    public void FallbackForANetworkTargetIsNotCombinedIntoALocalPath()
-    {
-        var fallback = WikiIndex.ResolveOrFallback("//attacker.example/share/y", Path.Combine(root, "doc.md"));
-        Assert.Equal("//attacker.example/share/y.md", fallback);
+        Assert.Null(WikiIndex.Resolve(target, document));
+        Assert.Null(WikiIndex.ResolveMedia(target, document));
     }
 }

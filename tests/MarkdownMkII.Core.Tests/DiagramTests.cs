@@ -5,6 +5,7 @@ using MkMermaid.Scene;
 
 namespace MarkdownMkII.Core.Tests;
 
+[Collection(RenderCacheCollection.Name)]
 public class DiagramTests
 {
     private static DiagramBlockIr Single(string markdown) =>
@@ -145,6 +146,22 @@ public class DiagramTests
         Assert.Same(first, Single(markdown).Diagram);
         RenderCache.Clear();
         Assert.NotSame(first, Single(markdown).Diagram);
+    }
+
+    [Fact]
+    public void PlantUml_And_Dot_Conversions_Are_Reused_Until_Cleared()
+    {
+        const string markdown = "```plantuml\n@startuml\nAlice -> Bob: hi\n@enduml\n```\n\n```dot\ndigraph G { A -> B }\n```\n";
+        List<string> Sources() => [.. DocumentParser.Parse(markdown).Preview.Blocks.OfType<DiagramBlockIr>().Select(block => block.Source)];
+        var first = Sources();
+        Assert.Equal(2, first.Count);
+        Assert.All(first.Zip(Sources()), pair => Assert.Same(pair.First, pair.Second));
+        RenderCache.Clear();
+        Assert.All(first.Zip(Sources()), pair => Assert.NotSame(pair.First, pair.Second));
+
+        // The export converts without the cache: it can still be running after a lock has cleared it.
+        const string code = "@startuml\nAlice -> Bob: hi\n@enduml";
+        Assert.NotSame(DiagramSource.FromFence("plantuml", code), DiagramSource.FromFence("plantuml", code));
     }
 
     [Fact]

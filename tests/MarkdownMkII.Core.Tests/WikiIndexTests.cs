@@ -28,7 +28,7 @@ public class WikiIndexTests
             var source = Path.Combine(dir, "doc.md");
             File.WriteAllText(target, "# Hello\n\nInside hello\n\n# Other\n\nSkip me\n");
             File.WriteAllText(source, "Intro\n\n![[notes#Hello]]\n");
-            var parsed = DocumentParser.Parse(File.ReadAllText(source), source, vaultFolders: [dir]);
+            var parsed = DocumentParser.Parse(File.ReadAllText(source), source);
             var embed = parsed.Preview.Blocks
                 .OfType<ParagraphBlockIr>()
                 .SelectMany(block => block.Inlines)
