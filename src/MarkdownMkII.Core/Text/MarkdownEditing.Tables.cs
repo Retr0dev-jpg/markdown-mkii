@@ -234,7 +234,7 @@ public static partial class MarkdownEditing
         }
 
         (lines[line], lines[target]) = (lines[target], lines[line]);
-        return RebuildLines(lines, text, map.OffsetOfLine(target), lines[target].Length);
+        return RebuildLines(lines, text, RebuiltLineStart(lines, target, text), lines[target].Length);
     }
 
     public static EditResult? DeleteListItem(string text, int start, int length)
@@ -414,8 +414,9 @@ public static partial class MarkdownEditing
         }
 
         var lines = Lines(map);
+        var caretInLine = Math.Clamp(start - map.OffsetOfLine(line), 0, lines[line].Length);
         (lines[line], lines[target]) = (lines[target], lines[line]);
-        return RebuildLines(lines, text, map.OffsetOfLine(target), 0);
+        return RebuildLines(lines, text, RebuiltLineStart(lines, target, text) + caretInLine, 0);
     }
 
     public static EditResult? AlignTableColumn(string text, int start, int length, string align)
@@ -881,13 +882,7 @@ public static partial class MarkdownEditing
     /// <summary>Rebuilds the text with the caret in <paramref name="column"/> of the caret's row, which may have moved.</summary>
     private static EditResult RebuildTable(List<string> lines, string source, TableCaret caret, int column, int offset = 0)
     {
-        var newline = PreferredNewline(source);
-        var position = 0;
-        for (var i = 0; i < caret.Line; i++)
-        {
-            position += lines[i].Length + newline.Length;
-        }
-
+        var position = RebuiltLineStart(lines, caret.Line, source);
         var cells = TableCellRanges(lines[caret.Line]);
         if (cells.Count > 0)
         {
@@ -896,6 +891,19 @@ public static partial class MarkdownEditing
         }
 
         return RebuildLines(lines, source, position, 0);
+    }
+
+    /// <summary>Offset of <paramref name="line"/> in the text that <see cref="RebuildLines"/> builds from <paramref name="lines"/>.</summary>
+    private static int RebuiltLineStart(IReadOnlyList<string> lines, int line, string source)
+    {
+        var newline = PreferredNewline(source).Length;
+        var position = 0;
+        for (var i = 0; i < line; i++)
+        {
+            position += lines[i].Length + newline;
+        }
+
+        return position;
     }
 
     /// <summary>The cell holding the caret: the number of delimiters before it, not counting a leading pipe.</summary>

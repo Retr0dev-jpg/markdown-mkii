@@ -180,6 +180,22 @@ public class TableEditingTests
         Assert.Equal("| A | B |\n| --- | --- |\n", empty.Text);
         Assert.Equal(1, ParsedTable.Rows(empty.Text));
     }
+
+    [Fact]
+    public void Moving_A_Row_Down_Keeps_The_Caret_On_That_Row()
+    {
+        const string table = "| H |\n| --- |\n| a |\n| long text |\n| z |\n";
+
+        var moved = MarkdownEditing.MoveTableRow(table, table.IndexOf("a |", StringComparison.Ordinal), 0, 1)!.Value;
+        Assert.Equal("| H |\n| --- |\n| long text |\n| a |\n| z |\n", moved.Text);
+        Assert.Equal('a', moved.Text[moved.SelectionStart]);
+        var again = MarkdownEditing.MoveTableRow(moved.Text, moved.SelectionStart, 0, 1)!.Value;
+        Assert.Equal("| H |\n| --- |\n| long text |\n| z |\n| a |\n", again.Text);
+        Assert.Equal('a', again.Text[again.SelectionStart]);
+        var up = MarkdownEditing.MoveTableRow(again.Text, again.SelectionStart, 0, -1)!.Value;
+        Assert.Equal(moved.Text, up.Text);
+        Assert.Equal('a', up.Text[up.SelectionStart]);
+    }
 }
 
 internal static class ParsedTable
