@@ -9,8 +9,34 @@ namespace MarkdownMkII.Services;
 /// </summary>
 internal static class RecoveryDocument
 {
-    public static Task WriteAsync(string path, PreparedCredentials credentials, CancellationToken token = default)
-        => File.WriteAllTextAsync(path, Format(credentials), new System.Text.UTF8Encoding(true), token);
+    /// <summary>Writes through a temporary file, so a failed or cancelled write never leaves a partial code at the destination.</summary>
+    public static async Task WriteAsync(string path, PreparedCredentials credentials, CancellationToken token = default)
+    {
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await File.WriteAllTextAsync(temporary, Format(credentials), new System.Text.UTF8Encoding(true), token);
+            token.ThrowIfCancellationRequested();
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally { Discard([temporary]); }
+    }
+
+    /// <summary>Deletes files holding a code that was never activated; returns those that could not be deleted.</summary>
+    public static List<string> Discard(IEnumerable<string> paths)
+    {
+        var failed = new List<string>();
+        foreach (var path in paths)
+        {
+            try { if (File.Exists(path)) File.Delete(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                DiagnosticsService.LogError("Security", "Unused recovery file not deleted", ex);
+                failed.Add(path);
+            }
+        }
+        return failed;
+    }
 
     public static string FileName(PreparedCredentials credentials)
         => $"MarkdownMkII-Recupero-{credentials.ArchiveId[..8]}-{credentials.Created:yyyyMMdd-HHmmss}.txt";

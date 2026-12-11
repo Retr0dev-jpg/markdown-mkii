@@ -485,7 +485,11 @@ public static class NoteSecurity
         dialog.SecondaryButtonText = Strings.T("RecoveryDownload");
         dialog.IsPrimaryButtonEnabled = false;
         var committed = false;
+        var commitStarted = false;
+        var closed = false;
         var downloaded = false;
+        // Files holding this code; removed if the dialog ends before activation was even attempted.
+        var written = new List<string>();
         dialog.SecondaryButtonClick += async (_, args) =>
         {
             var deferral = args.GetDeferral(); args.Cancel = true;
@@ -495,7 +499,8 @@ public static class NoteSecurity
                 var file = await FilePickerService.SaveRecoveryAsync(RecoveryDocument.FileName(prepared));
                 if (file is null || generation != epoch) return;
                 await RecoveryDocument.WriteAsync(file.Path, prepared, OperationsToken);
-                if (generation != epoch) return;
+                if (closed || generation != epoch) { RecoveryDocument.Discard([file.Path]); return; }
+                if (!written.Contains(file.Path, StringComparer.OrdinalIgnoreCase)) written.Add(file.Path);
                 downloaded = true; error.Text = Strings.T("RecoveryDownloaded");
                 dialog.IsPrimaryButtonEnabled = true;
             }
@@ -510,6 +515,8 @@ public static class NoteSecurity
             try
             {
                 if (!downloaded || generation != epoch) return;
+                // From here the code may become active even if the commit reports a failure, so its files are kept.
+                commitStarted = true;
                 await NoteArchive.Database.CommitCredentialsAsync(prepared);
                 committed = true; Touch(); args.Cancel = false;
             }
@@ -520,8 +527,17 @@ public static class NoteSecurity
                 dialog.IsSecondaryButtonEnabled = true; deferral.Complete();
             }
         };
+        List<string> left = [];
         try { if (generation == epoch) await dialog.ShowAsync(); return committed; }
-        finally { value.Text = ""; await NoteArchive.Database.CancelCredentialsAsync(prepared); }
+        finally
+        {
+            closed = true;
+            value.Text = "";
+            if (!commitStarted) left = RecoveryDocument.Discard(written);
+            await NoteArchive.Database.CancelCredentialsAsync(prepared);
+            if (left.Count > 0)
+                await ArchiveDialogs.MessageAsync(Strings.T("SecurityTitle"), Strings.Format(Strings.DefaultMap, "RecoveryFileNotRemoved", string.Join("\n", left)));
+        }
     }
     private static async Task<string?> PasswordAsync(string title, Func<string, Task<bool>>? authenticate = null)
     {

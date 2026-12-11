@@ -1275,6 +1275,7 @@
   <data name="RecoveryDownloadDescription" xml:space="preserve"><value>Download the code before continuing. It recovers all protected notes in this archive. It becomes valid only after confirmation.</value></data>
   <data name="RecoveryDownloaded" xml:space="preserve"><value>File saved. Confirm to activate the code.</value></data>
   <data name="RecoveryDownloadFailed" xml:space="preserve"><value>Unable to save the file. Choose a destination and try again.</value></data>
+  <data name="RecoveryFileNotRemoved" xml:space="preserve"><value>The new recovery code was not activated, but its file could not be deleted. Delete it yourself so you do not mistake it for the current code: {0}</value></data>
   <data name="RecoveryFileType" xml:space="preserve"><value>Recovery code</value></data>
   <data name="RecoveryArchive" xml:space="preserve"><value>Archive identifier</value></data>
   <data name="RecoveryCreated" xml:space="preserve"><value>Generation date</value></data>

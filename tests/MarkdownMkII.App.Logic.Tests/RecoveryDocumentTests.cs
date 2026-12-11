@@ -41,4 +41,52 @@ public sealed class RecoveryDocumentTests
         }
         finally { await db.LockAsync(); SqliteConnection.ClearAllPools(); Directory.Delete(root, true); }
     }
+
+    [Fact]
+    public async Task FailedWriteKeepsThePreviousFileAndLeavesNoTemporaryCopy()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "mkii-recovery-" + Guid.NewGuid().ToString("N"));
+        var folder = Path.Combine(root, "out");
+        Directory.CreateDirectory(folder);
+        var db = new NoteDatabase(Path.Combine(root, "notes.db"));
+        try
+        {
+            using var prepared = await db.PrepareCredentialsAsync(CredentialChange.Configure, "", "test recovery passphrase");
+            Assert.NotNull(prepared);
+            var file = Path.Combine(folder, "code.txt");
+            await File.WriteAllTextAsync(file, "previous");
+            using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                var error = await Assert.ThrowsAnyAsync<Exception>(() => RecoveryDocument.WriteAsync(file, prepared));
+                Assert.True(error is IOException or UnauthorizedAccessException);
+            }
+            Assert.Equal("previous", await File.ReadAllTextAsync(file));
+            Assert.Equal([file], Directory.GetFiles(folder));
+
+            await RecoveryDocument.WriteAsync(file, prepared);
+            Assert.Contains(prepared.RecoveryCode, await File.ReadAllTextAsync(file));
+            Assert.Equal([file], Directory.GetFiles(folder));
+            await db.CancelCredentialsAsync(prepared);
+        }
+        finally { await db.LockAsync(); SqliteConnection.ClearAllPools(); Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void DiscardDeletesUnusedCodesAndReportsFilesItCannotDelete()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "mkii-recovery-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var free = Path.Combine(folder, "free.txt");
+            var held = Path.Combine(folder, "held.txt");
+            File.WriteAllText(free, "code");
+            File.WriteAllText(held, "code");
+            using (new FileStream(held, FileMode.Open, FileAccess.Read, FileShare.None))
+                Assert.Equal([held], RecoveryDocument.Discard([free, held, Path.Combine(folder, "missing.txt")]));
+            Assert.False(File.Exists(free));
+            Assert.True(File.Exists(held));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
 }
