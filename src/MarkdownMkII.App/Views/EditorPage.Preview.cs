@@ -332,7 +332,6 @@ public sealed partial class EditorPage
         if (length == 0)
         {
             StatusWords.Text = stats.Words + " " + Strings.T("Words");
-            StatusChars.Text = stats.Characters + " " + Strings.T("Characters");
         }
         StatusRead.Text = "~" + Math.Max(1, (int)Math.Ceiling(stats.ReadingTime.TotalMinutes)) + " min";
         StatusEncoding.Text = ViewModel.SaveStatus;
@@ -353,12 +352,10 @@ public sealed partial class EditorPage
         StatusPath.Text = string.Empty;
         ToolTipService.SetToolTip(StatusPath, null);
         StatusWords.Text = string.Empty;
-        StatusChars.Text = string.Empty;
         StatusRead.Text = string.Empty;
         StatusLine.Text = string.Empty;
-        StatusHeading.Text = string.Empty;
         StatusEncoding.Text = string.Empty;
-        shownCaret = (-1, -1); shownCrumb = (-1, null);
+        shownCaret = (-1, -1);
     }
 
     private UIElement RenderKanban(IReadOnlyList<KanbanColumn> columns)

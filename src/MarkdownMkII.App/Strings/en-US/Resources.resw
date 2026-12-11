@@ -63,7 +63,6 @@
   <data name="CloseWithoutSaving" xml:space="preserve"><value>Close without saving</value></data>
   <data name="Untitled" xml:space="preserve"><value>Untitled</value></data>
   <data name="Words" xml:space="preserve"><value>words</value></data>
-  <data name="Characters" xml:space="preserve"><value>characters</value></data>
   <data name="LargeFile" xml:space="preserve"><value>large file</value></data>
   <data name="SaveChangesTitle" xml:space="preserve"><value>Save changes?</value></data>
   <data name="LinkUrl" xml:space="preserve"><value>Link URL</value></data>
