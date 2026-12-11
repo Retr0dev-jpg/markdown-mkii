@@ -107,7 +107,8 @@ public sealed partial class EditorPage : Page, IEditorHost
 
         ApplyEditorSettings();
         renderedPreviewSettings = PreviewSettings();
-        EditorBox.ActualThemeChanged += (_, _) => { ApplyHighlight(); minimapText = null; RebuildMinimap(); };
+        // Code colors, formulas, diagrams and preview brushes are fixed when drawn.
+        EditorBox.ActualThemeChanged += (_, _) => { ApplyHighlight(); minimapText = null; RebuildMinimap(); RefreshPreview(force: true); };
         FindBox.TextChanged += (_, _) => OnFindQueryChanged();
         MatchCaseBox.Click += (_, _) => UpdateFindCount();
         WholeWordBox.Click += (_, _) => UpdateFindCount();
