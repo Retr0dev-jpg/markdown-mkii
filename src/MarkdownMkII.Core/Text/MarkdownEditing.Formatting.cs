@@ -8,28 +8,22 @@ public static partial class MarkdownEditing
     public static EditResult FormatDocument(string text)
     {
         text ??= string.Empty;
-        var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
-        var fence = new MarkdownFence();
+        var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        var lines = normalized.Split('\n');
+        var code = MarkdownFence.CodeLines(new LineMap(normalized));
         var formatted = new List<string>(lines.Length);
         var blank = 0;
         for (var index = 0; index < lines.Length; index++)
         {
             var raw = lines[index];
-            var inside = fence.IsOpen;
-            if (fence.Advance(raw) || inside)
+            if (code[index])
             {
                 formatted.Add(raw);
                 blank = 0;
                 continue;
             }
 
-            var line = raw.TrimEnd();
-            // Two trailing spaces before another line of the same paragraph are a hard line break.
-            if (line.Length > 0 && raw.EndsWith("  ", StringComparison.Ordinal) &&
-                index + 1 < lines.Length && lines[index + 1].Trim().Length > 0)
-            {
-                line += "  ";
-            }
+            var line = TrimTrailingWhitespace(raw, index + 1 < lines.Length && !code[index + 1] ? lines[index + 1] : null);
             blank = line.Length == 0 ? blank + 1 : 0;
             if (blank <= 2)
             {
@@ -50,19 +44,30 @@ public static partial class MarkdownEditing
     {
         markdown ??= string.Empty;
         var map = new LineMap(markdown);
-        var fence = new MarkdownFence();
+        var code = MarkdownFence.CodeLines(map);
         var rebuilt = new System.Text.StringBuilder(markdown.Length);
         for (var line = 0; line < map.LineCount; line++)
         {
             var raw = map.LineText(line);
-            var inside = fence.IsOpen;
-            var boundary = fence.Advance(raw);
-            rebuilt.Append(inside || boundary ? raw : raw.TrimEnd());
+            var next = line + 1 < map.LineCount && !code[line + 1] ? map.LineText(line + 1) : null;
+            rebuilt.Append(code[line] ? raw : TrimTrailingWhitespace(raw, next));
             var span = map.LineSpan(line);
             rebuilt.Append(markdown, span.Start + raw.Length, span.Length - raw.Length);
         }
 
         return rebuilt.ToString();
+    }
+
+    /// <summary>
+    /// Trims the end of a line but keeps two trailing spaces before <paramref name="next"/> paragraph text: they are a
+    /// hard line break. <paramref name="next"/> is null when no line follows or it is code.
+    /// </summary>
+    private static string TrimTrailingWhitespace(string raw, string? next)
+    {
+        var line = raw.TrimEnd();
+        return line.Length > 0 && raw.EndsWith("  ", StringComparison.Ordinal) && next is not null && next.Trim().Length > 0
+            ? line + "  "
+            : line;
     }
 
     public static EditResult NumberHeadings(string text)
