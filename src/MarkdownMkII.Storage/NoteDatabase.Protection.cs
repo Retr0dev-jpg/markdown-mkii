@@ -497,9 +497,13 @@ public sealed partial class NoteDatabase : INoteProtection
     }
 
     private PrivateMetadata ReadMetadata(SqliteConnection db, string id) => WithNoteKey(db, id, key => DecryptMetadata(db, id, key));
-    private PrivateMetadata DecryptMetadata(SqliteConnection db, string id, byte[] key) =>
-        JsonSerializer.Deserialize<PrivateMetadata>(NoteCipher.DecryptText(key,
+    private PrivateMetadata DecryptMetadata(SqliteConnection db, string id, byte[] key)
+    {
+        var value = JsonSerializer.Deserialize<PrivateMetadata>(NoteCipher.DecryptText(key,
             (byte[])Scalar(db, "SELECT Metadata FROM Notes WHERE Id=$id", ("$id", id))!, Context(id, "metadata"))) ?? throw new JsonException("Empty metadata.");
+        // Earlier versions could store an id of a category that did not exist; it never had a name.
+        return value is { CategoryId: not null, Category: null } ? value with { CategoryId = null } : value;
+    }
 
     /// <summary>
     /// Metadata for an edit. When the note key opens but the metadata record does not, the record is
@@ -525,6 +529,8 @@ public sealed partial class NoteDatabase : INoteProtection
 
     private void PutMetadata(SqliteConnection db, string id, PrivateMetadata value)
     {
+        // Encrypted metadata is out of reach of the foreign key that rejects an unknown category for plain notes.
+        if (value is { CategoryId: not null, Category: null }) throw new KeyNotFoundException("The category does not exist.");
         if (!hideDetails && value.Category is not null)
             value = value with { CategoryId = EnsureLabel(db, "Categories", value.Category) };
         WithNoteKey(db, id, key => Execute(db, "UPDATE Notes SET Metadata=$data WHERE Id=$id",
@@ -559,7 +565,7 @@ public sealed partial class NoteDatabase : INoteProtection
         Execute(db, "DELETE FROM session.Tags WHERE NoteId=$id", ("$id", id));
         foreach (var tag in value.Tags)
             Execute(db, "INSERT INTO session.Tags VALUES($id,$name,$normalized)", ("$id", id), ("$name", tag), ("$normalized", Normalize(tag)));
-        if (value.CategoryId is not null)
+        if (value is { CategoryId: not null, Category: not null })
             Execute(db, "INSERT OR REPLACE INTO session.Categories VALUES($id,$name)", ("$id", value.CategoryId), ("$name", value.Category));
         Execute(db, "DELETE FROM session.Links WHERE NoteId=$id", ("$id", id));
         foreach (var link in value.Links ?? [])

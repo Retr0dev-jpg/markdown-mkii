@@ -80,7 +80,7 @@ public sealed partial class NoteDatabase
                     ("$cipher", NoteCipher.EncryptText(key, RewriteAttachments(revision.Markdown, map), Context(id, "revision:" + revision.Id))));
             // Only this note's public labels can lose their last user here.
             if (hideDetails) RemovePublicDetails(db, "Id=$id", ("$id", id));
-            PutMetadata(db, id, new(note.Summary.Title, note.Summary.Favorite, note.Summary.Color, note.Summary.CategoryId, note.Summary.Category, note.Summary.Tags.ToArray(), ExtractLinks(body).ToArray()));
+            PutMetadata(db, id, new(note.Summary.Title, note.Summary.Favorite, note.Summary.Color, note.Summary.Category is null ? null : note.Summary.CategoryId, note.Summary.Category, note.Summary.Tags.ToArray(), ExtractLinks(body).ToArray()));
             Execute(db, "DELETE FROM NoteLinks WHERE NoteId=$id; DELETE FROM ImportSources WHERE NoteId=$id", ("$id", id));
             RemoveUnusedPublicAssets(db, map.Keys);
         }
@@ -145,7 +145,7 @@ public sealed partial class NoteDatabase
                 }
                 var body = RewriteAttachments(source.Markdown, map);
                 Execute(db, "UPDATE Notes SET Cipher=$cipher WHERE Id=$id", ("$id", id), ("$cipher", NoteCipher.EncryptText(key, body, BodyContext(id, 1))));
-                PutMetadata(db, id, new(title, source.Summary.Favorite, source.Summary.Color, source.Summary.CategoryId, source.Summary.Category, source.Summary.Tags.ToArray(), ExtractLinks(body).ToArray()));
+                PutMetadata(db, id, new(title, source.Summary.Favorite, source.Summary.Color, source.Summary.Category is null ? null : source.Summary.CategoryId, source.Summary.Category, source.Summary.Tags.ToArray(), ExtractLinks(body).ToArray()));
                 Checkpoint(db, id, body, true);
             }
             finally { CryptographicOperations.ZeroMemory(key); }

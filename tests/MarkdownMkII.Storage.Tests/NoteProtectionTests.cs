@@ -558,6 +558,19 @@ public sealed class NoteProtectionTests : IDisposable
         Assert.Equal(["gone", "kept"], summary.Tags);
     }
 
+    [Fact]
+    public async Task UnknownCategoryFailsForAProtectedNoteAsForAPlainOne()
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Private", "body");
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => db.UpdateMetadataAsync(note.Summary.Id, "Private", false, NoteColor.None, "missing-category", []));
+        var result = await db.ApplyBulkAsync([note.Summary.Id], new(BulkAction.Category, CategoryId: "missing-category"));
+        Assert.Equal([note.Summary.Id], result.FailedIds);
+        Assert.Empty(await db.LabelsAsync(true));
+        Assert.Null((await db.SummaryAsync(note.Summary.Id))!.CategoryId);
+    }
+
     private static object? Scalar(NoteDatabase db, string sql)
     {
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = db.FilePath, Pooling = false }.ToString());
