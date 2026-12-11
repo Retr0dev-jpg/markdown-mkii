@@ -208,23 +208,23 @@ public static class WikiLinks
     public static string ToMarkdownLinks(string text)
     {
         text ??= string.Empty;
-        return Rewrite(text, Links(text), link =>
-        {
-            if (link.IsEmbed)
-            {
-                return null;
-            }
-
-            var label = link.Alias ?? (link.Target.Length == 0 ? link.Heading! : link.Target);
-            var href = link.Target.Length == 0 || link.Target.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? link.Target : link.Target + ".md";
-            if (link.Heading is not null)
-            {
-                href += "#" + link.Heading;
-            }
-
-            return "[" + label + "](" + href + ")";
-        });
+        // The parser's URL already has the .md suffix (not for media) and the heading id.
+        return Rewrite(text, Links(text), link => link.IsEmbed
+            ? null
+            : "[" + EscapeLabel(link.Alias ?? (link.Target.Length == 0 ? link.Heading! : link.Target)) + "](" + Destination(link.Url ?? string.Empty) + ")");
     }
+
+    /// <summary>A CommonMark link destination for <paramref name="url"/>: note names with spaces or parentheses need angle brackets.</summary>
+    private static string Destination(string url)
+    {
+        url = url.Replace("\\", "\\\\", StringComparison.Ordinal);
+        return url.Any(ch => char.IsWhiteSpace(ch) || char.IsControl(ch) || ch is '(' or ')' or '<' or '>')
+            ? "<" + url.Replace("<", "\\<", StringComparison.Ordinal).Replace(">", "\\>", StringComparison.Ordinal) + ">"
+            : url;
+    }
+
+    private static string EscapeLabel(string label)
+        => label.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("[", "\\[", StringComparison.Ordinal).Replace("]", "\\]", StringComparison.Ordinal);
 
     public static string ToWikilinks(string text)
     {

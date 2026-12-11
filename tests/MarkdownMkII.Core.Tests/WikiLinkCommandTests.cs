@@ -1,4 +1,5 @@
 ﻿using MarkdownMkII.Core.Markdown;
+using Markdig.Syntax;
 using MarkdownMkII.Core.Text;
 
 namespace MarkdownMkII.Core.Tests;
@@ -34,5 +35,24 @@ public class WikiLinkCommandTests
     {
         Assert.Null(WikiLinks.AtCaret(CodeSamples, CodeSamples.IndexOf("Template", StringComparison.Ordinal)));
         Assert.Equal("Note", WikiLinks.AtCaret(CodeSamples, CodeSamples.IndexOf("Note", StringComparison.Ordinal))?.Target);
+    }
+
+    [Theory]
+    [InlineData("See [[My Note]]", "See [My Note](<My Note.md>)")]
+    [InlineData("[[Spec#Open Questions]]", "[Spec](Spec.md#open-questions)")]
+    [InlineData("[[report.pdf]]", "[report.pdf](report.pdf)")]
+    [InlineData("[[Plan (draft)|the plan]]", "[the plan](<Plan (draft).md>)")]
+    [InlineData("[[Note#^block-1|a [b c]]", "[a \\[b c](Note.md#^block-1)")]
+    [InlineData("[[#Next Steps]]", "[Next Steps](#next-steps)")]
+    public void WikilinksBecomeValidMarkdownLinks(string wiki, string markdown)
+        => Assert.Equal(markdown, WikiLinks.ToMarkdownLinks(wiki));
+
+    [Fact]
+    public void ConvertedLinksAreLinksToTheSameTargets()
+    {
+        const string source = "See [[My Note]] and [[Spec#Open Questions]] and [[report.pdf]] and [[Plan (draft)|plan]].";
+        var links = Markdig.Markdown.Parse(WikiLinks.ToMarkdownLinks(source), PipelineFactory.Preview)
+            .Descendants<Markdig.Syntax.Inlines.LinkInline>();
+        Assert.Equal(["My Note.md", "Spec.md#open-questions", "report.pdf", "Plan (draft).md"], links.Select(link => link.Url));
     }
 }
