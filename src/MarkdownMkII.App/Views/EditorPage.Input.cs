@@ -165,6 +165,21 @@ public sealed partial class EditorPage
         }
     }
 
+    // Ctrl+Insert, Shift+Delete and any other native copy of protected text need the plaintext confirmation too.
+    private void OnEditorCopying(RichEditBox sender, TextControlCopyingToClipboardEventArgs e)
+    {
+        if (ViewModel.CurrentNote?.Metadata?.IsProtected != true) return;
+        e.Handled = true;
+        CopySelection(cut: false);
+    }
+
+    private void OnEditorCutting(RichEditBox sender, TextControlCuttingToClipboardEventArgs e)
+    {
+        if (ViewModel.CurrentNote?.Metadata?.IsProtected != true) return;
+        e.Handled = true;
+        CopySelection(cut: true);
+    }
+
     private bool TryHandleAutoPair(KeyRoutedEventArgs e)
         => SettingsService.Instance.Editor.AutoPairBrackets &&
            KeyboardText.FromCurrentKey((uint)e.Key, e.KeyStatus.ScanCode) is { } character &&

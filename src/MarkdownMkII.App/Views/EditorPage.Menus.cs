@@ -1,4 +1,5 @@
 ﻿using MarkdownMkII.Services;
+using MarkdownMkII.Services.Interop;
 using MarkdownMkII.Core.Models;
 using MarkdownMkII.Core.Text;
 using MarkdownMkII.Editor;
@@ -271,7 +272,7 @@ public sealed partial class EditorPage
             if (!await NoteSecurity.ConfirmCopyAsync(tab) || !ReferenceEquals(tab, ViewModel.CurrentNote)) return;
             var package = new DataPackage();
             package.SetText(tab.Text.Substring(start, length));
-            Clipboard.SetContent(package);
+            ProtectedClipboard.SetContent(package, tab.Metadata?.IsProtected == true);
             if (cut) ViewModel.ApplyEdit((text, offset, count) => MarkdownEditing.InsertText(text, offset, count, string.Empty));
         }
         catch (Exception ex) { Services.DiagnosticsService.LogError("Editor", "Copia della selezione non riuscita", ex); }

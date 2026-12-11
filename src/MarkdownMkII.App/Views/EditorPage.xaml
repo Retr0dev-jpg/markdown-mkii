@@ -122,6 +122,8 @@
                                 PreviewKeyDown="OnEditorPreviewKeyDown"
                                 PointerWheelChanged="OnEditorWheel"
                                 Paste="OnEditorPaste"
+                                CopyingToClipboard="OnEditorCopying"
+                                CuttingToClipboard="OnEditorCutting"
                                 SelectionFlyout="{x:Null}"
                                 SelectionHighlightColorWhenNotFocused="{ThemeResource TextControlSelectionHighlightColor}"
                                 Loaded="OnEditorLoaded">
