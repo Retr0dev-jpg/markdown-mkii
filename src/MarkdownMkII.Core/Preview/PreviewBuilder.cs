@@ -9,7 +9,6 @@ using Markdig.Extensions.Yaml;
 using Markdig.Renderers.Html;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
-using MarkdownMkII.Core.Highlight;
 using MarkdownMkII.Core.Markdown;
 using MarkdownMkII.Core.Services;
 using MarkdownMkII.Core.Text;
@@ -302,8 +301,7 @@ public static class PreviewBuilder
             return new DiagramBlockIr(source, language, RenderCache.Diagram(source), start, end);
         }
 
-        var tokens = CodeTokenizer.Tokenize(code, language);
-        return new CodeBlockIr(language, code, tokens, start, end);
+        return new CodeBlockIr(language, code, RenderCache.Code(code, language), start, end);
     }
 
     private static MathBlockIr ConvertMath(string expression, int start, int end) =>

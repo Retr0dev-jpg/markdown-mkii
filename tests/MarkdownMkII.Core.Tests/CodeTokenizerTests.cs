@@ -73,6 +73,23 @@ public class CodeTokenizerTests
         => Assert.Equal(expected, Texts(code, language, CodeTokenKind.Number));
 
     [Fact]
+    public void Sql_And_PowerShell_Keywords_Ignore_Case()
+    {
+        Assert.Equal(["SELECT", "from", "Where"], Texts("SELECT x from t Where y = 1", "sql", CodeTokenKind.Keyword));
+        Assert.Equal(["Function", "RETURN"], Texts("Function f { RETURN 1 }", "powershell", CodeTokenKind.Keyword));
+    }
+
+    [Fact]
+    public void Json_Keys_Xml_Tags_And_Diff_Lines_Are_Classified()
+    {
+        Assert.Equal(["\"key\""], Texts("{\"key\": \"value\", \"n\" : 1}", "json", CodeTokenKind.TypeName).Take(1));
+        Assert.Equal(["<a href=\"x\">", "</a>"], Texts("<a href=\"x\">t</a><!-- c -->", "xml", CodeTokenKind.Keyword));
+        Assert.Equal(["<!-- c -->"], Texts("<a href=\"x\">t</a><!-- c -->", "xml", CodeTokenKind.Comment));
+        Assert.Equal(["+added"], Texts("@@ -1 +1 @@\n+added\n-removed\n context", "diff", CodeTokenKind.TypeName));
+        Assert.Equal(["-removed"], Texts("@@ -1 +1 @@\n+added\n-removed\n context", "diff", CodeTokenKind.Comment));
+    }
+
+    [Fact]
     public void Tokens_Are_Ordered_Non_Overlapping_And_Inside_The_Code_For_Any_Input()
     {
         const string alphabet = "abcXYZ_09 \t\n\r'\"`\\@$#/*-+.:;,{}[]()<>|=!?%&^~";
@@ -96,5 +113,30 @@ public class CodeTokenizerTests
                 }
             }
         }
+    }
+}
+
+[Collection(RenderCacheCollection.Name)]
+public class CodeTokenCacheTests
+{
+    private static IReadOnlyList<CodeToken> Tokens(string markdown)
+        => Assert.IsType<CodeBlockIr>(Assert.Single(PreviewBuilder.Build(markdown).Blocks)).Tokens;
+
+    [Fact]
+    public void Code_Blocks_Reuse_Their_Tokens_Until_The_Cache_Is_Cleared()
+    {
+        const string markdown = "```csharp\nvar cached = 20261211;\n```\n";
+        var first = Tokens(markdown);
+
+        Assert.Same(first, Tokens(markdown));
+        RenderCache.Clear();
+        Assert.NotSame(first, Tokens(markdown));
+    }
+
+    [Fact]
+    public void Huge_Code_Blocks_Are_Not_Kept()
+    {
+        var markdown = "```csharp\n" + string.Concat(Enumerable.Repeat("var x = 1;\n", 5_000)) + "```\n";
+        Assert.NotSame(Tokens(markdown), Tokens(markdown));
     }
 }

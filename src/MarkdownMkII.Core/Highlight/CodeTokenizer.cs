@@ -33,13 +33,13 @@ public static class CodeTokenizer
         "True", "try", "while", "with", "yield"
     ];
 
-    private static readonly HashSet<string> SqlKeywords =
-    [
+    private static readonly HashSet<string> SqlKeywords = new(StringComparer.OrdinalIgnoreCase)
+    {
         "select", "from", "where", "insert", "update", "delete", "create", "table", "index",
         "join", "left", "right", "inner", "outer", "on", "group", "by", "order", "having",
         "and", "or", "not", "null", "as", "into", "values", "set", "distinct", "limit",
         "offset", "union", "all", "case", "when", "then", "else", "end", "exists", "in"
-    ];
+    };
 
     private static readonly HashSet<string> BashKeywords =
     [
@@ -85,13 +85,13 @@ public static class CodeTokenizer
         "width", "height", "border", "font", "text", "align", "justify", "content", "important"
     ];
 
-    private static readonly HashSet<string> PowerShellKeywords =
-    [
+    private static readonly HashSet<string> PowerShellKeywords = new(StringComparer.OrdinalIgnoreCase)
+    {
         "begin", "break", "catch", "class", "continue", "data", "define", "do", "dynamicparam",
         "else", "elseif", "end", "exit", "filter", "finally", "for", "foreach", "from",
         "function", "if", "in", "param", "process", "return", "switch", "throw", "trap",
         "try", "until", "using", "var", "while"
-    ];
+    };
 
     /// <summary>How a language writes strings.</summary>
     /// <param name="Quotes">Characters that open a string.</param>
@@ -142,8 +142,8 @@ public static class CodeTokenizer
             LanguageId.CSharp => TokenizeCLike(code, CSharpKeywords, "//", "/*", "*/", CSharpStrings),
             LanguageId.JavaScript or LanguageId.TypeScript => TokenizeCLike(code, JsKeywords, "//", "/*", "*/", JsStrings),
             LanguageId.Python => TokenizePython(code),
-            LanguageId.Sql => TokenizeCLike(code, SqlKeywords, "--", "/*", "*/", SqlStrings, caseInsensitive: true),
-            LanguageId.PowerShell => TokenizeCLike(code, PowerShellKeywords, "#", "<#", "#>", PowerShellStrings, caseInsensitive: true),
+            LanguageId.Sql => TokenizeCLike(code, SqlKeywords, "--", "/*", "*/", SqlStrings),
+            LanguageId.PowerShell => TokenizeCLike(code, PowerShellKeywords, "#", "<#", "#>", PowerShellStrings),
             LanguageId.Bash => TokenizeCLike(code, BashKeywords, "#", null, null, BashStrings),
             LanguageId.Rust => TokenizeCLike(code, RustKeywords, "//", "/*", "*/", RustStrings),
             LanguageId.Go => TokenizeCLike(code, GoKeywords, "//", "/*", "*/", GoStrings),
@@ -162,9 +162,10 @@ public static class CodeTokenizer
         string? lineComment,
         string? blockOpen,
         string? blockClose,
-        StringRules strings,
-        bool caseInsensitive = false)
+        StringRules strings)
     {
+        // Keywords are looked up by span: no string per identifier. SQL and PowerShell sets ignore case.
+        var keywordLookup = keywords.GetAlternateLookup<ReadOnlySpan<char>>();
         var tokens = new List<Preview.CodeToken>();
         var i = 0;
         while (i < code.Length)
@@ -224,13 +225,9 @@ public static class CodeTokenizer
                     end++;
                 }
 
-                var word = code[i..end];
-                var isKeyword = caseInsensitive
-                    ? keywords.Contains(word.ToLowerInvariant())
-                    : keywords.Contains(word);
-                var kind = isKeyword
+                var kind = keywordLookup.Contains(code.AsSpan(i, end - i))
                     ? Preview.CodeTokenKind.Keyword
-                    : char.IsUpper(word[0])
+                    : char.IsUpper(ch)
                         ? Preview.CodeTokenKind.TypeName
                         : Preview.CodeTokenKind.Plain;
                 tokens.Add(new Preview.CodeToken(i, end - i, kind));
@@ -254,6 +251,7 @@ public static class CodeTokenizer
 
     private static List<Preview.CodeToken> TokenizePython(string code)
     {
+        var keywordLookup = PythonKeywords.GetAlternateLookup<ReadOnlySpan<char>>();
         var tokens = new List<Preview.CodeToken>();
         var i = 0;
         while (i < code.Length)
@@ -302,8 +300,7 @@ public static class CodeTokenizer
                     end++;
                 }
 
-                var word = code[i..end];
-                var kind = PythonKeywords.Contains(word)
+                var kind = keywordLookup.Contains(code.AsSpan(i, end - i))
                     ? Preview.CodeTokenKind.Keyword
                     : Preview.CodeTokenKind.Plain;
                 tokens.Add(new Preview.CodeToken(i, end - i, kind));
@@ -423,7 +420,7 @@ public static class CodeTokenizer
             var lineStart = i;
             var newline = code.IndexOf('\n', i);
             var lineEnd = newline < 0 ? code.Length : newline;
-            var line = code[lineStart..lineEnd];
+            var line = code.AsSpan(lineStart, lineEnd - lineStart);
             var kind = Preview.CodeTokenKind.Plain;
             if (line.StartsWith("diff ", StringComparison.Ordinal) ||
                 line.StartsWith("index ", StringComparison.Ordinal) ||
@@ -433,11 +430,11 @@ public static class CodeTokenizer
             {
                 kind = Preview.CodeTokenKind.Keyword;
             }
-            else if (line.StartsWith('+'))
+            else if (line.Length > 0 && line[0] == '+')
             {
                 kind = Preview.CodeTokenKind.TypeName;
             }
-            else if (line.StartsWith('-'))
+            else if (line.Length > 0 && line[0] == '-')
             {
                 kind = Preview.CodeTokenKind.Comment;
             }

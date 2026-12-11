@@ -1,10 +1,11 @@
-﻿using MkMermaid;
+﻿using MarkdownMkII.Core.Highlight;
+using MkMermaid;
 using MkTeX;
 
 namespace MarkdownMkII.Core.Preview;
 
 /// <summary>
-/// Formula layouts and parsed diagrams by source text, so reparsing a note does not redo unchanged ones.
+/// Formula layouts, parsed diagrams and code tokens by source text, so reparsing a note does not redo unchanged ones.
 /// Memory only: the keys are note content, so <see cref="Clear"/> runs when protected notes lock.
 /// </summary>
 public static class RenderCache
@@ -14,16 +15,26 @@ public static class RenderCache
 
     private static readonly Lru<(string Source, bool Display), MathLayout> Formulas = new(1024);
     private static readonly Lru<string, MermaidDiagram> Diagrams = new(128);
+    private static readonly Lru<(string Code, string? Language), IReadOnlyList<CodeToken>> Tokens = new(256);
+
+    // Each edit of a block is a new key: a huge block is tokenized again rather than kept in many versions.
+    private const int MaxCachedCodeLength = 20_000;
 
     public static MathLayout Math(string expression, bool display) =>
         Formulas.GetOrAdd((expression, display), key => MathEngine.Layout(key.Source, new MathOptions { Display = key.Display, FontSize = MathFontSize }));
 
     public static MermaidDiagram Diagram(string source) => Diagrams.GetOrAdd(source, MermaidEngine.Parse);
 
+    public static IReadOnlyList<CodeToken> Code(string code, string? language) =>
+        code.Length > MaxCachedCodeLength
+            ? CodeTokenizer.Tokenize(code, language)
+            : Tokens.GetOrAdd((code, language), key => CodeTokenizer.Tokenize(key.Code, key.Language));
+
     public static void Clear()
     {
         Formulas.Clear();
         Diagrams.Clear();
+        Tokens.Clear();
     }
 }
 
