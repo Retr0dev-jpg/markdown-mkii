@@ -20,8 +20,7 @@ public sealed partial class EditorPage
 
         if (composing)
         {
-            highlightTimer.Stop();
-            highlightTimer.Start();
+            ScheduleHighlight();
             return;
         }
 
@@ -34,6 +33,8 @@ public sealed partial class EditorPage
                 return;
             }
 
+            // This pass also covers any highlight scheduled until now.
+            highlightTimer.Stop();
             var hidden = HeadingFold.HiddenRanges(
                 ViewModel.CurrentNote.Text,
                 ViewModel.CurrentNote.Outline,
@@ -58,6 +59,12 @@ public sealed partial class EditorPage
         {
             DiagnosticsService.LogError("Editor", "Evidenziazione non applicata", ex);
         }
+    }
+
+    private void ScheduleHighlight()
+    {
+        highlightTimer.Stop();
+        highlightTimer.Start();
     }
 
     private bool previewRefreshPending;
@@ -93,9 +100,9 @@ public sealed partial class EditorPage
         if (tab.ViewMode == MarkdownMkII.Core.Models.EditorViewMode.Editor)
         {
             // Keep the outline current without building a hidden native visual
-            // tree (especially expensive for multi-megabyte paragraphs).
+            // tree (especially expensive for multi-megabyte paragraphs). A reparse rebinds it through Outline.
             if (tab.Parsed?.Text != tab.Text) tab.Reparse();
-            BindOutline();
+            else BindOutline();
             TagsLine.Text = tab.Metadata?.Tags.Count > 0
                 ? string.Join("  ", tab.Metadata.Tags.Select(tag => "#" + tag)) : string.Empty;
             UpdateStatus();
@@ -107,13 +114,16 @@ public sealed partial class EditorPage
         {
             var session = NoteArchive.Database.SessionVersion;
             var text = tab.Text;
+            var previous = tab.NoteResources;
             if (tab.NoteId is { } noteId) tab.NoteResources = await ArchiveAssets.PreviewContextAsync(noteId, text);
             if (!IsLoaded) return;
             if (NoteSecurity.Blocking || session != NoteArchive.Database.SessionVersion || !ReferenceEquals(ViewModel.CurrentNote, tab) || tab.Text != text || tab.ViewMode == MarkdownMkII.Core.Models.EditorViewMode.Editor)
             {
                 parseTimer.Stop(); parseTimer.Start(); return;
             }
-            tab.Reparse();
+            // The last parse still holds unless the text or an embedded note changed since; a reparse rebinds the outline.
+            var reparse = tab.Parsed?.Text != tab.Text || !SameEmbeds(previous, tab.NoteResources);
+            if (reparse) tab.Reparse();
             var offset = PreviewScroller.VerticalOffset;
             if (tab.DiffMode)
             {
@@ -167,7 +177,7 @@ public sealed partial class EditorPage
                 }
             }
 
-            BindOutline();
+            if (!reparse) BindOutline();
             TagsLine.Text = tab.Metadata?.Tags.Count > 0
                 ? string.Join("  ", tab.Metadata.Tags.Select(tag => "#" + tag))
                 : string.Empty;
@@ -202,6 +212,11 @@ public sealed partial class EditorPage
             }
         }
     }
+
+    private static bool SameEmbeds(NotePreviewContext? before, NotePreviewContext? after)
+        => ReferenceEquals(before, after) || before is not null && after is not null && before.CurrentId == after.CurrentId &&
+           before.Embedded.Count == after.Embedded.Count &&
+           before.Embedded.All(pair => after.Embedded.TryGetValue(pair.Key, out var note) && note == pair.Value);
 
     private Func<int, bool> gutterHidden = static _ => false;
     private int gutterHint;

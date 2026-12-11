@@ -11,6 +11,8 @@ namespace MarkdownMkII.Views;
 
 public sealed partial class EditorPage
 {
+    private object? outlineParse;
+
     public void ApplyText(string text, int selectionStart, int selectionLength)
     {
         // An unloaded page was cleared; Loaded reloads the model, which already holds the edit.
@@ -70,6 +72,7 @@ public sealed partial class EditorPage
         }
 
         boundTab = ViewModel.CurrentNote;
+        outlineParse = boundTab?.Parsed;
         if (boundTab is not null)
         {
             boundTab.PropertyChanged += OnTabPropertyChanged;
@@ -135,7 +138,11 @@ public sealed partial class EditorPage
         else if (e.PropertyName is nameof(NoteEditorViewModel.Outline))
         {
             BindOutline();
-            ApplyHighlight();
+            // A command highlights right after its reparse (ApplyText) and typing after its pause; a fold shows at once.
+            var reparsed = !ReferenceEquals(outlineParse, boundTab.Parsed);
+            outlineParse = boundTab.Parsed;
+            if (reparsed) ScheduleHighlight();
+            else ApplyHighlight();
         }
         else if (e.PropertyName is nameof(NoteEditorViewModel.SlideIndex) or nameof(NoteEditorViewModel.KanbanMode) or nameof(NoteEditorViewModel.DiffMode) or nameof(NoteEditorViewModel.DiffAgainstText) or nameof(NoteEditorViewModel.FocusMode))
         {
@@ -167,8 +174,7 @@ public sealed partial class EditorPage
             parseTimer.Start();
         }
 
-        highlightTimer.Stop();
-        highlightTimer.Start();
+        ScheduleHighlight();
         RebuildLineNumbers();
         ScheduleMinimap();
         UpdateStatus();
