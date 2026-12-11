@@ -65,7 +65,7 @@
                     <Button x:Uid="FindNext" Click="OnFindNext" />
                     <Button x:Uid="FindReplace" Click="OnReplace" />
                     <Button x:Uid="FindReplaceAll" Click="OnReplaceAll" />
-                    <TextBlock x:Name="FindCount" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock x:Name="FindCount" AutomationProperties.LiveSetting="Polite" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
             </ScrollViewer>
         </Grid>

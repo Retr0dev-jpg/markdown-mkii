@@ -8,6 +8,6 @@
             <ListView.ItemContainerStyle><Style TargetType="ListViewItem"><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="10,8"/></Style></ListView.ItemContainerStyle>
             <ListView.ItemTemplate><DataTemplate x:DataType="vm:PaletteCommand"><Grid ColumnSpacing="14"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="100"/><ColumnDefinition Width="Auto" MinWidth="100"/></Grid.ColumnDefinitions><TextBlock Text="{x:Bind Label}" TextTrimming="CharacterEllipsis"/><TextBlock Grid.Column="1" Text="{x:Bind Category}" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/><TextBlock Grid.Column="2" Text="{x:Bind Shortcut}" FontSize="12" HorizontalAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/></Grid></DataTemplate></ListView.ItemTemplate>
         </ListView>
-        <TextBlock x:Name="HintText" Grid.Row="2" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+        <TextBlock x:Name="HintText" Grid.Row="2" AutomationProperties.LiveSetting="Polite" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
     </Grid>
 </ContentDialog>

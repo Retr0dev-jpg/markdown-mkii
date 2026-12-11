@@ -47,7 +47,7 @@
         </Grid>
         <Grid x:Name="SelectionBar" Grid.Row="1" Visibility="Collapsed" ColumnSpacing="6"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <CheckBox x:Name="SelectAllBox" MinWidth="0" Padding="8,0,0,0" VerticalAlignment="Center" VerticalContentAlignment="Center" Click="OnSelectAllClick">
-                <TextBlock x:Name="SelectionCount" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="SelectionCount" AutomationProperties.LiveSetting="Polite" FontSize="12" TextTrimming="CharacterEllipsis"/>
             </CheckBox>
             <DropDownButton x:Name="BulkActionsButton" Grid.Column="1" Height="32" Padding="10,0,6,0" Click="OnBulkActions"/>
             <Button x:Name="ExitSelectionButton" Grid.Column="2" Height="32" Padding="10,0" Style="{StaticResource AccentButtonStyle}" Click="OnExitSelection"/>
@@ -116,7 +116,7 @@
                 </DataTemplate></ListView.ItemTemplate>
             </ListView>
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="4">
-                <TextBlock x:Name="EmptyText" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" Margin="12" Visibility="Collapsed" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                <TextBlock x:Name="EmptyText" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" Margin="12" Visibility="Collapsed" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
                 <Button x:Name="RetryButton" x:Uid="ArchiveRetryButton" Visibility="Collapsed" HorizontalAlignment="Center" Click="OnRetry"/>
                 <Button x:Name="ClearQueryButton" Visibility="Collapsed" HorizontalAlignment="Center" Click="OnClearQuery"/>
             </StackPanel>
