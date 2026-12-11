@@ -62,6 +62,7 @@ public sealed partial class MainWindow : Window
         AppWindow.Closing += OnAppWindowClosing;
         Closed += OnClosed;
         SettingsService.Instance.Changed += OnSettingsChanged;
+        SettingsService.Instance.SaveFailed += OnSettingsSaveFailed;
         Editor.PropertyChanged += OnEditorChanged;
         RootGrid.Loaded += (_, _) => contentLoaded.TrySetResult();
         RootGrid.KeyDown += OnGlobalKeyDown;
@@ -162,6 +163,13 @@ public sealed partial class MainWindow : Window
             ApplyBackdrop(appearance.Backdrop);
         });
     }
+
+    private void OnSettingsSaveFailed(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(() => _ = SafeTask.RunAsync(Stage, async () =>
+    {
+        await ContentLoaded;
+        if (isClosing || isCloseConfirmed || IsClosed) return;
+        await ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"), Strings.T("SettingsSaveFailed"));
+    }));
 
     private void ApplyTheme(AppTheme theme)
     {
@@ -314,6 +322,7 @@ public sealed partial class MainWindow : Window
         placementTimer.Stop();
         NoteSecurity.Dispose();
         SettingsService.Instance.Changed -= OnSettingsChanged;
+        SettingsService.Instance.SaveFailed -= OnSettingsSaveFailed;
         Editor.PropertyChanged -= OnEditorChanged;
     }
 

@@ -168,6 +168,7 @@
   <data name="SettingsExport.Text" xml:space="preserve"><value>Export</value></data>
   <data name="SettingsCssTheme.Header" xml:space="preserve"><value>HTML CSS theme</value></data>
   <data name="SettingsResetConfirm" xml:space="preserve"><value>Restore default preferences? Notes and language stay unchanged.</value></data>
+  <data name="SettingsSaveFailed" xml:space="preserve"><value>Preferences could not be saved, so changes made now may be lost when the app closes. Details are in the diagnostic log.</value></data>
   <data name="CmdFormat.Label" xml:space="preserve"><value>Format</value></data>
   <data name="CmdCopyMarkdown.Label" xml:space="preserve"><value>Copy Markdown</value></data>
   <data name="CmdReopen.Label" xml:space="preserve"><value>Reopen tab</value></data>

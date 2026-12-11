@@ -168,6 +168,7 @@
   <data name="SettingsExport.Text" xml:space="preserve"><value>Esportazione</value></data>
   <data name="SettingsCssTheme.Header" xml:space="preserve"><value>Tema CSS HTML</value></data>
   <data name="SettingsResetConfirm" xml:space="preserve"><value>Ripristinare le preferenze? Le note e la lingua non cambiano.</value></data>
+  <data name="SettingsSaveFailed" xml:space="preserve"><value>Impossibile salvare le preferenze: le modifiche fatte ora potrebbero andare perse alla chiusura. I dettagli sono nel registro diagnostico.</value></data>
   <data name="CmdFormat.Label" xml:space="preserve"><value>Formatta</value></data>
   <data name="CmdCopyMarkdown.Label" xml:space="preserve"><value>Copia Markdown</value></data>
   <data name="CmdReopen.Label" xml:space="preserve"><value>Riapri scheda</value></data>
