@@ -10,31 +10,32 @@ namespace MarkdownMkII.Services.Interop;
 /// archive, and protects it with DPAPI so it is bound to this Windows account.
 /// </summary>
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-internal sealed class IntegrityAnchorStore : IIntegrityAnchor
+internal sealed class IntegrityAnchorStore(string keyPath = IntegrityAnchorStore.DefaultKeyPath) : IIntegrityAnchor
 {
-    private const string KeyPath = @"Software\Markdown MkII\Integrity";
+    // Tests pass their own path, so they never touch the anchors of real archives.
+    internal const string DefaultKeyPath = @"Software\Markdown MkII\Integrity";
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("MarkdownMkII.IntegrityAnchor.v1");
 
     public byte[]? Load(string archiveId)
     {
-        using var key = Registry.CurrentUser.OpenSubKey(KeyPath);
+        using var key = Registry.CurrentUser.OpenSubKey(keyPath);
         return key?.GetValue(archiveId) is byte[] value ? Unprotect(value) : null;
     }
 
     public void Store(string archiveId, byte[] value)
     {
-        using var key = Registry.CurrentUser.CreateSubKey(KeyPath, writable: true);
+        using var key = Registry.CurrentUser.CreateSubKey(keyPath, writable: true);
         key.SetValue(archiveId, Protect(value), RegistryValueKind.Binary);
     }
 
     public void Forget(string archiveId)
     {
-        using var key = Registry.CurrentUser.OpenSubKey(KeyPath, writable: true);
+        using var key = Registry.CurrentUser.OpenSubKey(keyPath, writable: true);
         key?.DeleteValue(archiveId, throwOnMissingValue: false);
     }
 
     /// <summary>Removes the anchors of every archive this account ever sealed; used by the factory reset.</summary>
-    public static void ForgetAll() => Registry.CurrentUser.DeleteSubKeyTree(KeyPath, throwOnMissingSubKey: false);
+    public static void ForgetAll(string keyPath = DefaultKeyPath) => Registry.CurrentUser.DeleteSubKeyTree(keyPath, throwOnMissingSubKey: false);
 
     private static byte[] Protect(byte[] value) => Transform(value, protect: true);
     private static byte[]? Unprotect(byte[] value)

@@ -101,7 +101,7 @@ Backups include encrypted data, the password and recovery wrappers, the integrit
   - the whole file replaced with an earlier copy (detected only with the anchor);
   - an unwritten anchor, and external edits that do not block plaintext notes;
   - restore from backup, and reset;
-  - DPAPI and registry round-trip of the anchor.
+  - DPAPI and registry round-trip of the anchor, an anchor that cannot be decrypted, and removal of every anchor.
 - Migration and restore of schemas 1, 2, and 3, and backup consistency.
 - Absence of the trial markers in the database, FTS, WAL, and free pages after cleanup.
 - Private and shared attachments, duplication with distinct keys, a failed save with a sealed draft, and cleanup interrupted and resumed.

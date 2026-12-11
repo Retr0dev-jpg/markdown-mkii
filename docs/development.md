@@ -53,7 +53,7 @@ NuGet caches a package by id and version: after repacking the same version, dele
 | --- | --- |
 | `tests/MarkdownMkII.Core.Tests` | Parsing, Markdown commands, preview, formulas and diagrams in the IR and the SVG export, the save queue, it/en resource parity and localized error codes |
 | `tests/MarkdownMkII.Storage.Tests` | SQLite, search, history, attachments, import/export, encryption, integrity, 100,000 notes |
-| `tests/MarkdownMkII.App.Logic.Tests` | Editor state, settings, recovery files, the integrity anchor |
+| `tests/MarkdownMkII.App.Logic.Tests` | Editor state, settings, recovery files, the integrity anchor, log redaction, shortcut keys per layout, the idle interval and the password delay |
 | `tests/MarkdownMkII.App.RuntimeChecks` | Resource, formula/diagram drawing, and line number checks to run inside the app started from the debugger ([instructions](../tests/MarkdownMkII.App.RuntimeChecks/README.md)) |
 
 The first three projects also run on Linux; the Windows-registry anchor test exits there without performing checks.
