@@ -131,6 +131,55 @@ public class DiagnosticsTests
     }
 
     [Fact]
+    public void Archive_Note_Checks_Links_To_Its_Own_Headings()
+    {
+        var issues = MarkdownDiagnostics.Analyze("# Introduction\n\nSee [[#Introdution]], [[#Introduction]] and [[Other#X]].\n");
+        var issue = Assert.Single(issues);
+        Assert.Equal(2, issue.Line);
+        Assert.Contains("Introdution", issue.Message);
+    }
+
+    [Fact]
+    public void Media_Fragments_And_Huge_Notes_Are_Not_Read_For_Headings()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "mkii-diag-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(folder, "lecture.mp4"), new byte[4096]);
+            File.WriteAllBytes(Path.Combine(folder, "report.pdf"), new byte[4096]);
+            File.WriteAllText(Path.Combine(folder, "big.md"), "# Only\n" + new string('x', 2_100_000));
+            var issues = MarkdownDiagnostics.Analyze(
+                "![[lecture.mp4#t=60]] [[report.pdf#page=3]] [[big#Missing]]\n", Path.Combine(folder, "doc.md"));
+            Assert.Empty(issues);
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    [Fact]
+    public void Headings_Of_Other_Notes_Are_Read_Again_Only_When_The_File_Changes()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "mkii-diag-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var other = Path.Combine(folder, "other.md");
+            var document = Path.Combine(folder, "doc.md");
+            File.WriteAllText(other, "# A\n");
+            var written = File.GetLastWriteTimeUtc(other);
+            Assert.Empty(MarkdownDiagnostics.Analyze("[[other#A]]\n", document));
+
+            // Same length and time: the cached headings answer; the edit is seen once the time moves.
+            File.WriteAllText(other, "# B\n");
+            File.SetLastWriteTimeUtc(other, written);
+            Assert.Empty(MarkdownDiagnostics.Analyze("[[other#A]]\n", document));
+            File.SetLastWriteTimeUtc(other, written.AddSeconds(5));
+            Assert.Single(MarkdownDiagnostics.Analyze("[[other#A]]\n", document));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    [Fact]
     public void HeadingRail_Plans_Marks()
     {
         var outline = TocExtractor.Extract("# One\n\n## Two\n\ntext\n");

@@ -252,6 +252,68 @@ public static class WikiIndex
         return TocExtractor.Extract(markdown).Any(node => MatchesHeading(node, heading));
     }
 
+    private const long MaxHeadingFileBytes = 2_000_000;
+    private const int MaxCachedHeadingFiles = 64;
+    private static readonly Dictionary<string, (DateTime Written, long Length, HeadingIndex Index)> HeadingCache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The headings of a Markdown file on disk, read again only when its time or size changes; null for other files,
+    /// files over 2 MB and files that cannot be read. Diagnostics call this on every reparse.
+    /// </summary>
+    internal static HeadingIndex? HeadingsOf(string path)
+    {
+        if (!DocumentStore.IsMarkdown(path) || LocalPaths.IsNetworkPath(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length > MaxHeadingFileBytes)
+            {
+                return null;
+            }
+
+            lock (HeadingCache)
+            {
+                if (HeadingCache.TryGetValue(info.FullName, out var cached) &&
+                    cached.Written == info.LastWriteTimeUtc && cached.Length == info.Length)
+                {
+                    return cached.Index;
+                }
+            }
+
+            var text = File.ReadAllText(info.FullName);
+            var lines = new LineMap(text);
+            var index = new HeadingIndex(TocExtractor.Extract(Markdig.Markdown.Parse(text, PipelineFactory.Preview), lines.LineCount, lines), lines);
+            lock (HeadingCache)
+            {
+                if (HeadingCache.Count >= MaxCachedHeadingFiles)
+                {
+                    HeadingCache.Clear();
+                }
+
+                HeadingCache[info.FullName] = (info.LastWriteTimeUtc, info.Length, index);
+            }
+
+            return index;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Forgets the cached headings of files on disk.</summary>
+    public static void ClearHeadingCache()
+    {
+        lock (HeadingCache)
+        {
+            HeadingCache.Clear();
+        }
+    }
+
     public static string NoteTitle(string path, string? markdown = null)
     {
         if (markdown is null && !TryRead(path, out markdown))

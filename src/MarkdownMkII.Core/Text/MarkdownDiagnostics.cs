@@ -180,56 +180,49 @@ public static class MarkdownDiagnostics
         IEnumerable<string>? vaultFolders,
         List<MarkdownIssue> issues)
     {
+        var folders = vaultFolders?.ToArray() ?? [];
+        var self = DocumentFullPath(documentPath);
+        // An archive note has no folder: only links to its own headings can be checked.
+        var canResolve = self is not null || folders.Length > 0;
         foreach (var hit in Markdown.WikiLinks.Find(syntax))
         {
-            if (string.IsNullOrWhiteSpace(documentPath) && (vaultFolders is null || !vaultFolders.Any()))
+            bool? found = null;
+            if (hit.Target.Length == 0)
             {
-                break;
+                found = headings.Contains(hit.Heading!);
             }
-
-            var resolved = Markdown.WikiIndex.Resolve(hit.Target, documentPath, vaultFolders);
-            if (resolved is null)
+            else if (canResolve)
             {
-                if (hit.Target.Length > 0)
+                var resolved = Markdown.WikiIndex.Resolve(hit.Target, documentPath, folders);
+                if (resolved is null)
                 {
                     issues.Add(new MarkdownIssue(map.LineOfOffset(hit.Start), "wiki", "Wikilink non trovato: " + hit.Target));
                 }
-            }
-
-            var heading = hit.Heading;
-            if (string.IsNullOrEmpty(heading))
-            {
-                continue;
-            }
-
-            bool? found = null;
-            if (resolved is null ? hit.Target.Length == 0 :
-                !string.IsNullOrWhiteSpace(documentPath) &&
-                string.Equals(resolved, Path.GetFullPath(documentPath), StringComparison.OrdinalIgnoreCase))
-            {
-                found = headings.Contains(heading);
-            }
-            else if (resolved is not null)
-            {
-                try
+                // A media fragment such as #page=3 or #t=60 is not a heading, and the file is not Markdown.
+                else if (hit.Heading is not null && !Markdown.WikiIndex.IsMediaTarget(hit.Target))
                 {
-                    found = Markdown.WikiIndex.ContainsHeading(File.ReadAllText(resolved), heading);
-                }
-                catch (IOException)
-                {
-                }
-                catch (UnauthorizedAccessException)
-                {
+                    found = string.Equals(resolved, self, StringComparison.OrdinalIgnoreCase)
+                        ? headings.Contains(hit.Heading)
+                        : Markdown.WikiIndex.HeadingsOf(resolved)?.Contains(hit.Heading);
                 }
             }
 
             if (found == false)
             {
-                issues.Add(new MarkdownIssue(
-                    map.LineOfOffset(hit.Start),
-                    "heading",
-                    "Titolo wikilink mancante: " + heading));
+                issues.Add(new MarkdownIssue(map.LineOfOffset(hit.Start), "heading", "Titolo wikilink mancante: " + hit.Heading));
             }
+        }
+    }
+
+    private static string? DocumentFullPath(string? documentPath)
+    {
+        try
+        {
+            return string.IsNullOrWhiteSpace(documentPath) ? null : Path.GetFullPath(documentPath);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
         }
     }
 
