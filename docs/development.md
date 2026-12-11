@@ -148,7 +148,7 @@ Without the variable the submission steps are skipped. A failed submission, for 
 - `Identity` `Name` and `Publisher` and `PublisherDisplayName` in `Package.appxmanifest` must match **Product management → Product identity** in Partner Center. Changing them changes the package identity, and with it the data folder of the MSIX app.
 - The only target device family is `Windows.Desktop`; in Partner Center select only **Windows 10/11 Desktop**.
 - In the Store copy, automatic updates come from the Store: Velopack does not manage MSIX, so the app never downloads updates itself.
-- The runtime identifier follows the requested `Platform`, and `RuntimeIdentifiers` lists every supported runtime, so a single build can produce the ARM64 package on an x64 PC.
+- The runtime identifier follows the requested `Platform`, and `RuntimeIdentifiers` lists every supported runtime (`win-x64` and `win-arm64`; there is no x86 build), so a single build can produce the ARM64 package on an x64 PC.
 
 ## App icon
 
