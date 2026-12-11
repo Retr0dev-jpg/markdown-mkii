@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using System.Text;
 using MarkdownMkII.Storage;
 using Microsoft.Win32;

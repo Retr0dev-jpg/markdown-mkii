@@ -1,4 +1,4 @@
-using MarkdownMkII.Services.Interop;
+﻿using MarkdownMkII.Services.Interop;
 using Microsoft.Win32;
 
 namespace MarkdownMkII.App.Logic.Tests;
