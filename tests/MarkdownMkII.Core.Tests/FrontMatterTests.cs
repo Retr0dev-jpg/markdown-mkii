@@ -105,6 +105,15 @@ public class FrontMatterTests
     }
 
     [Fact]
+    public void Quoted_Block_List_Items_Keep_A_Hash()
+    {
+        const string text = "---\naliases:\n  - \"Issue #42\"\n  - 'Chapter #3' # comment\n  - x # first\n---\n";
+        FrontMatter.TrySplit(text, out var fields, out _);
+        Assert.Equal(["Issue #42", "Chapter #3", "x"], FrontMatter.Aliases(fields));
+        Assert.Contains("aliases: [\"Issue #42\", \"Chapter #3\", x, New]", FrontMatter.EnsureAlias(text, "New"));
+    }
+
+    [Fact]
     public void Flow_Lists_And_Quoted_Values_May_Span_Lines()
     {
         Assert.True(FrontMatter.TryParse("tags: [a,\n  b]\ntitle: \"Hello\n  # world\"\nnext: x\n", out var fields));

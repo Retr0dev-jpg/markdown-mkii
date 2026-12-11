@@ -232,7 +232,10 @@ public static partial class FrontMatter
         }
 
         value = StripComment(value);
-        var lines = rest.Where(line => !line.TrimStart().StartsWith('#')).Select(line => StripComment(line.Trim())).ToList();
+        // A block list item's value starts after its "- ", where a quote opens a scalar.
+        var lines = rest.Where(line => !line.TrimStart().StartsWith('#')).Select(line => line.Trim())
+            .Select(line => line.StartsWith("- ", StringComparison.Ordinal) ? "- " + StripComment(line[2..].TrimStart()) : StripComment(line))
+            .ToList();
         var items = lines.Where(line => line.StartsWith("- ", StringComparison.Ordinal)).ToList();
         if (value.Length == 0 && items.Count > 0)
         {
