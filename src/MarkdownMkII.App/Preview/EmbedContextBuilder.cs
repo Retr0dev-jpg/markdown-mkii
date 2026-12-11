@@ -79,3 +79,62 @@ public sealed class EmbedContextBuilder(
         }
     }
 }
+
+/// <summary>
+/// The last context built, reused while the note keeps the same embed targets in the same session and no other note
+/// changes: building reads, and for protected notes decrypts, every embedded note.
+/// </summary>
+public sealed class EmbedContextCache
+{
+    private (string Id, long Session, string Targets, NotePreviewContext Context)? entry;
+
+    /// <summary>Changes with every invalidation, so a build that raced with one is not stored.</summary>
+    public long Version { get; private set; }
+
+    public NotePreviewContext? Get(string id, long session, string markdown)
+    {
+        if (entry is not { } cached || cached.Id != id || cached.Session != session || cached.Targets != Targets(markdown))
+        {
+            return null;
+        }
+
+        // Self-embeds (![[#heading]]) read the open note, whose text changes with every edit.
+        var root = new EmbeddedNote(id, "", markdown);
+        var embedded = new Dictionary<string, EmbeddedNote>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, note) in cached.Context.Embedded)
+        {
+            embedded[key] = note.Id == id ? root : note;
+        }
+
+        return new(id, embedded);
+    }
+
+    public void Set(long version, string id, long session, string markdown, NotePreviewContext context)
+    {
+        if (version == Version)
+        {
+            entry = (id, session, Targets(markdown), context);
+        }
+    }
+
+    /// <summary>Saving the open note keeps the context: the embedded notes come from other records.</summary>
+    public void OnArchiveChanged(bool content, IReadOnlyList<string> ids)
+    {
+        if (content && entry is { } cached && ids.Count > 0 && ids.All(changed => changed == cached.Id))
+        {
+            return;
+        }
+
+        Clear();
+    }
+
+    public void Clear()
+    {
+        Version++;
+        entry = null;
+    }
+
+    private static string Targets(string markdown) => string.Join('\n', WikiLinks.Find(markdown)
+        .Where(link => link.IsEmbed && link.Target.Length > 0 && !WikiIndex.IsMediaTarget(link.Target))
+        .Select(link => EmbedContextBuilder.Key(link.Target)));
+}

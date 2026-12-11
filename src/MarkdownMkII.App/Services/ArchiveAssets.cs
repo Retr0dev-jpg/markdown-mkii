@@ -86,10 +86,25 @@ public static class ArchiveAssets
         finally { CacheGate.Release(); }
     }
 
-    public static Task<NotePreviewContext> PreviewContextAsync(string id, string markdown)
+    private static readonly EmbedContextCache Contexts = new();
+
+    static ArchiveAssets()
+    {
+        NoteArchive.Changed += (_, change) => Contexts.OnArchiveChanged(change.Kind == ArchiveChangeKind.Content, change.Ids);
+        // Embedded protected notes must not stay in memory after a lock.
+        NoteSecurity.Clearing += (_, _) => Contexts.Clear();
+    }
+
+    public static async Task<NotePreviewContext> PreviewContextAsync(string id, string markdown)
     {
         var session = NoteArchive.Database.SessionVersion;
-        return new EmbedContextBuilder(
+        if (!NoteSecurity.Blocking && Contexts.Get(id, session, markdown) is { } cached)
+        {
+            return cached;
+        }
+
+        var version = Contexts.Version;
+        var context = await new EmbedContextBuilder(
             target => NoteArchive.Database.ResolveAsync(target),
             async noteId => (await NoteArchive.Database.GetAsync(noteId))?.Markdown,
             summary => new EmbeddedNote(summary.Id, string.IsNullOrEmpty(summary.Title) ? Strings.T("SecurityProtectedNote") : summary.Title,
@@ -98,5 +113,7 @@ public static class ArchiveAssets
             {
                 if (session != NoteArchive.Database.SessionVersion || NoteSecurity.Blocking) throw new OperationCanceledException();
             }).BuildAsync(id, markdown);
+        Contexts.Set(version, id, session, markdown, context);
+        return context;
     }
 }

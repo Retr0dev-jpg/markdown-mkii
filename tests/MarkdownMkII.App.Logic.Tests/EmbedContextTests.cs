@@ -78,6 +78,63 @@ public sealed class EmbedContextTests
         Assert.Equal(["big"], archive.Loaded);
     }
 
+    [Fact]
+    public async Task CacheReusesTheContextWhileEmbedsAreUnchanged()
+    {
+        var archive = new FakeArchive();
+        archive.Add("b", "B", "B body");
+        var cache = new EmbedContextCache();
+        var version = cache.Version;
+        cache.Set(version, "root", 7, "![[B]] first", await archive.Builder().BuildAsync("root", "![[B]] first"));
+
+        var reused = cache.Get("root", 7, "![[B]] edited");
+
+        Assert.NotNull(reused);
+        Assert.Equal("B body", reused.Resolve("B")?.Markdown);
+        // Self-embeds read the open note: the cached context carries its current text.
+        Assert.Equal("![[B]] edited", reused.Resolve("root")?.Markdown);
+        Assert.Null(cache.Get("root", 7, "![[B]] ![[C]]"));
+        Assert.Null(cache.Get("root", 8, "![[B]] edited"));
+        Assert.Null(cache.Get("other", 7, "![[B]] edited"));
+    }
+
+    [Fact]
+    public void CacheKeepsTheContextOnlyWhenTheOpenNoteIsSaved()
+    {
+        var cache = new EmbedContextCache();
+        // B embeds the open note back under its title, "Home".
+        var context = new NotePreviewContext("root", new Dictionary<string, EmbeddedNote>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["root"] = new("root", "", "old"),
+            ["b"] = new("b", "B", "![[Home]]"),
+            ["B"] = new("b", "B", "![[Home]]"),
+            ["Home"] = new("root", "", "old")
+        });
+        cache.Set(cache.Version, "root", 1, "![[B]]", context);
+
+        cache.OnArchiveChanged(content: true, ["root"]);
+        Assert.Equal("new ![[B]]", cache.Get("root", 1, "new ![[B]]")?.Resolve("Home")?.Markdown);
+
+        cache.OnArchiveChanged(content: true, ["b"]);
+        Assert.Null(cache.Get("root", 1, "![[B]]"));
+
+        cache.Set(cache.Version, "root", 1, "![[B]]", context);
+        cache.OnArchiveChanged(content: false, ["root"]);
+        Assert.Null(cache.Get("root", 1, "![[B]]"));
+    }
+
+    [Fact]
+    public void CacheIgnoresAContextBuiltBeforeAnInvalidation()
+    {
+        var cache = new EmbedContextCache();
+        var version = cache.Version;
+        cache.Clear();
+
+        cache.Set(version, "root", 1, "![[B]]", new NotePreviewContext("root", new Dictionary<string, EmbeddedNote>()));
+
+        Assert.Null(cache.Get("root", 1, "![[B]]"));
+    }
+
     internal sealed class FakeArchive
     {
         private readonly List<(NoteSummary Summary, string Markdown)> notes = [];
