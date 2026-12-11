@@ -180,6 +180,15 @@ public partial class NoteEditorViewModel : ObservableObject
             DiffAgainstText = null;
     }
 
+    /// <summary>Steps to the next or previous slide; outside slide mode either direction opens the first one.</summary>
+    public void ShiftSlide(int delta)
+    {
+        EnsureParsed();
+        var count = Preview is null ? 0 : ScrollMapper.Slides(Preview.Blocks).Count;
+        if (count == 0) return;
+        SlideIndex = SlideIndex < 0 ? 0 : ((SlideIndex + delta) % count + count) % count;
+    }
+
     public string FileName => Title;
 
     public override string ToString() => CardTitle;

@@ -904,40 +904,10 @@ public partial class EditorViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(HasNote))]
-    public void NextSlide()
-    {
-        ShiftSlide(1);
-    }
+    public void NextSlide() => CurrentNote?.ShiftSlide(1);
 
     [RelayCommand(CanExecute = nameof(HasNote))]
-    public void PreviousSlide()
-    {
-        ShiftSlide(-1);
-    }
-
-    private void ShiftSlide(int delta)
-    {
-        if (CurrentNote is null)
-        {
-            return;
-        }
-
-        CurrentNote.Reparse();
-        CurrentNote.KanbanMode = false;
-        if (CurrentNote.Preview is null)
-        {
-            return;
-        }
-
-        var slides = ScrollMapper.Slides(CurrentNote.Preview.Blocks);
-        if (slides.Count == 0)
-        {
-            return;
-        }
-
-        var index = CurrentNote.SlideIndex < 0 ? 0 : CurrentNote.SlideIndex;
-        CurrentNote.SlideIndex = (index + delta + slides.Count) % slides.Count;
-    }
+    public void PreviousSlide() => CurrentNote?.ShiftSlide(-1);
 
     [RelayCommand(CanExecute = nameof(HasNote))]
     public void CopyMarkdown()
