@@ -1,4 +1,5 @@
 ﻿using MarkdownMkII.Core.Preview;
+using MarkdownMkII.Core.Text;
 using MarkdownMkII.ViewModels;
 
 namespace MarkdownMkII.Views;
@@ -14,6 +15,20 @@ internal static class EditorPageRules
     /// </summary>
     public static bool NeedsReparse(NoteEditorViewModel tab, NotePreviewContext? previousResources)
         => tab.Parsed?.Text != tab.Text || !tab.HasPreview || tab.IsLocalFile || !SameEmbeds(previousResources, tab.NoteResources);
+
+    /// <summary>
+    /// Unfolds the folds that hide either end of the selection, where an edit put it (Enter at the end of a folded
+    /// heading), so the text typed there shows; false when none did. The outline must match the text.
+    /// </summary>
+    public static bool RevealSelection(NoteEditorViewModel tab, int start, int length)
+    {
+        if (tab.FoldedHeadings.Count == 0) return false;
+        var lines = tab.Metrics.Lines;
+        var first = lines.LineOfOffset(start);
+        var last = lines.LineOfOffset(start + length);
+        var revealed = HeadingFold.Reveal(tab.FoldedHeadings, tab.Outline, tab.Text, first);
+        return (last != first && HeadingFold.Reveal(tab.FoldedHeadings, tab.Outline, tab.Text, last)) || revealed;
+    }
 
     private static bool SameEmbeds(NotePreviewContext? before, NotePreviewContext? after)
         => ReferenceEquals(before, after) || before is not null && after is not null && before.CurrentId == after.CurrentId &&

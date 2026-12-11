@@ -104,6 +104,7 @@ public sealed partial class EditorPage
 
         // Before the highlight pass, which counts and marks the matches only while the find bar is shown.
         FindBar.Visibility = tab.FindBarOpen ? Visibility.Visible : Visibility.Collapsed;
+        foldsCheckedText = tab.Text;
         ApplyHighlight();
         // The previous note's preview must not stay beside this one while it is drawn, or if drawing fails.
         if (!ReferenceEquals(previewShownFor, tab))
@@ -147,7 +148,12 @@ public sealed partial class EditorPage
             var reparsed = !ReferenceEquals(outlineParse, boundTab.Parsed);
             outlineParse = boundTab.Parsed;
             if (reparsed) ScheduleHighlight();
-            else ApplyHighlight();
+            else
+            {
+                // Folds just set by a command: one hiding the caret stays until the next edit.
+                foldsCheckedText = boundTab.Text;
+                ApplyHighlight();
+            }
         }
         else if (e.PropertyName is nameof(NoteEditorViewModel.SlideIndex) or nameof(NoteEditorViewModel.KanbanMode) or nameof(NoteEditorViewModel.DiffMode) or nameof(NoteEditorViewModel.DiffAgainstText) or nameof(NoteEditorViewModel.FocusMode))
         {

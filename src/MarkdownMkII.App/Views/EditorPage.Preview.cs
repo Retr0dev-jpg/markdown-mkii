@@ -13,6 +13,9 @@ namespace MarkdownMkII.Views;
 
 public sealed partial class EditorPage
 {
+    // The text whose selection was last checked against the folds: only an edit since then unfolds around the caret.
+    private string? foldsCheckedText;
+
     private void ApplyHighlight()
     {
         if (ViewModel.CurrentNote is null)
@@ -39,6 +42,14 @@ public sealed partial class EditorPage
             if (ViewModel.CurrentNote.FoldedHeadings.Count > 0 && ViewModel.CurrentNote.Parsed?.Text != ViewModel.CurrentNote.Text)
             {
                 ViewModel.CurrentNote.Reparse();
+            }
+
+            // Text typed or inserted inside a fold would be hidden as it appears: an edit unfolds the folds around the caret.
+            if (!ReferenceEquals(foldsCheckedText, ViewModel.CurrentNote.Text))
+            {
+                foldsCheckedText = ViewModel.CurrentNote.Text;
+                var (start, length) = GetSelection();
+                if (EditorPageRules.RevealSelection(ViewModel.CurrentNote, start, length)) BindOutline();
             }
 
             // This pass also covers any highlight scheduled until now.
