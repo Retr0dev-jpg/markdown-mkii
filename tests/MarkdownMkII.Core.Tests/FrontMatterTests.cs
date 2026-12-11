@@ -160,6 +160,20 @@ public class FrontMatterTests
     }
 
     [Fact]
+    public void Apostrophes_And_Escaped_Quotes_In_Items_Keep_A_Flow_List()
+    {
+        var tags = FrontMatter.Upsert(string.Empty, "tags", "[don't-forget, todo]");
+        Assert.Equal("---\ntags: [don't-forget, todo]\n---\n", tags);
+        FrontMatter.TrySplit(tags, out var fields, out _);
+        Assert.Equal(["don't-forget", "todo"], FrontMatter.List(fields, "tags"));
+        Assert.Equal(["don't-forget", "todo"], MarkdownTags.Extract(string.Empty, fields));
+
+        Assert.Equal("---\naliases: [\"5\\\" screen\"]\n---\n", FrontMatter.Upsert(string.Empty, "aliases", "[\"5\\\" screen\"]"));
+        FrontMatter.TrySplit("---\naliases: ['It''s', \"5\\\" x\", a'b]\n---\n", out var quoted, out _);
+        Assert.Equal(["It's", "5\" x", "a'b"], FrontMatter.Aliases(quoted));
+    }
+
+    [Fact]
     public void Ids_That_Look_Like_Numbers_Stay_Strings()
     {
         Assert.Equal("---\nid: \"12345678\"\n---\n", FrontMatter.EnsureId(string.Empty, "12345678"));
