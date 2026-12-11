@@ -115,7 +115,6 @@ public static class PreviewBuilder
             CodeBlock code => ConvertFence(null, code.Lines.ToString(), Line(code), EndLine(code, ctx)),
             Table table => ConvertTable(table, ctx),
             ThematicBreakBlock rule => new ThematicBreakIr(Line(rule), EndLine(rule, ctx)),
-            HtmlBlock html => new HtmlStubIr("html", Truncate(html.Lines.ToString(), 200), Line(html), EndLine(html, ctx)),
             Figure figure => new FigureBlockIr(
                 ConvertChildren(figure, ctx),
                 figure.OfType<FigureCaption>().Select(c => ConvertInlines(c.Inline, ctx)).FirstOrDefault(),
@@ -345,9 +344,6 @@ public static class PreviewBuilder
                 yield break;
             case HtmlEntityInline entity:
                 yield return new TextInline(entity.Transcoded.ToString());
-                yield break;
-            case HtmlInline html:
-                yield return new HtmlInlineStub(html.Tag);
                 yield break;
             case MdMathInline math:
                 var expression = math.Content.ToString();
@@ -650,7 +646,4 @@ public static class PreviewBuilder
         foreach (var child in block.Descendants<Block>()) end = Math.Max(end, child.Span.End);
         return Math.Max(block.Line, ctx.Lines.LineOfOffset(end));
     }
-
-    private static string Truncate(string value, int max)
-        => value.Length <= max ? value : value[..max] + "…";
 }

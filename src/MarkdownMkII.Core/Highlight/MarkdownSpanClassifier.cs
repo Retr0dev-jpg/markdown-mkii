@@ -89,9 +89,6 @@ public static class MarkdownSpanClassifier
                     }
 
                     break;
-                case HtmlBlock:
-                    Add(spans, block.Span, MarkdownSpanKind.Html);
-                    break;
                 case ThematicBreakBlock:
                     Add(spans, block.Span, MarkdownSpanKind.ThematicBreak);
                     break;
@@ -150,9 +147,6 @@ public static class MarkdownSpanClassifier
                     break;
                 case AutolinkInline:
                     Add(spans, inline.Span, MarkdownSpanKind.Link);
-                    break;
-                case HtmlInline:
-                    Add(spans, inline.Span, MarkdownSpanKind.Html);
                     break;
                 case Markdig.Extensions.Mathematics.MathInline:
                     Add(spans, inline.Span, MarkdownSpanKind.Math);
