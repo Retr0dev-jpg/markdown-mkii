@@ -50,9 +50,23 @@ public static partial class PlantUmlParser
             "jcckit" => TryParseJcckit(code, out diagram),
             "wireviz" => TryParseWireviz(code, out diagram),
             "project" => TryParseProject(code, out diagram),
+            // Graphviz bodies without a graph line keep the generic line list below.
+            "dot" or "neato" or "circo" or "fdp" or "twopi" or "osage" or "sfdp" or "patchwork" when ContainsDotGraph(code)
+                => DotParser.TryParse(WithoutDirectives(code), out diagram),
             var other => GenericDialects.TryGetValue(other, out var idPrefix) && TryParseGenericFlow(code, idPrefix, out diagram)
         };
     }
+
+    private static bool ContainsDotGraph(string code)
+        => Split(code).Any(line => DotHeader().IsMatch(line));
+
+    [GeneratedRegex(@"^\s*(?:strict\s+)?(?:di)?graph\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DotHeader();
+
+    private static string WithoutDirectives(string code)
+        => string.Join('\n', Split(code).Where(line =>
+            !line.TrimStart().StartsWith("@start", StringComparison.OrdinalIgnoreCase) &&
+            !line.TrimStart().StartsWith("@end", StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>Name after the first <c>@start</c> directive line (<c>uml</c>, <c>json</c>, ...), lower case; null without one.</summary>
     private static string? Dialect(string code)

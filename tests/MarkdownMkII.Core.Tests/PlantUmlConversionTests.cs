@@ -47,4 +47,22 @@ public class PlantUmlConversionTests
         Assert.Equal(GraphKind.Sequence, diagram.Kind);
         Assert.Equal([call, "ok"], diagram.Messages!.Select(message => message.Text));
     }
+
+    [Theory]
+    [InlineData("dot")]
+    [InlineData("neato")]
+    [InlineData("circo")]
+    [InlineData("fdp")]
+    [InlineData("twopi")]
+    [InlineData("osage")]
+    [InlineData("sfdp")]
+    [InlineData("patchwork")]
+    public void StartDot_Content_Is_Parsed_As_Dot(string engine)
+    {
+        var diagram = Parse($"@start{engine}\ndigraph G {{\n  A -> B [label=\"x\"]\n}}\n@end{engine}");
+        Assert.Equal(["A", "B"], diagram.Nodes.Select(node => node.Label));
+        var edge = Assert.Single(diagram.Edges);
+        Assert.Equal(("A", "B", "x"), (edge.From, edge.To, edge.Label));
+        Assert.False(PlantUmlParser.TryParse($"@start{engine}\ndigraph G {{\n  A -> \n}}\n@end{engine}", out _));
+    }
 }
