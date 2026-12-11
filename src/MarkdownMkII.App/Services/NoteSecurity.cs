@@ -292,7 +292,9 @@ public static class NoteSecurity
         {
             var prepared = await NoteArchive.Database.PrepareCredentialsAsync(CredentialChange.Configure, "", result.Value.New);
             if (prepared is null) return false;
-            return await ShowRecoveryCodeAsync(prepared, generation);
+            if (!await ShowRecoveryCodeAsync(prepared, generation)) return false;
+            // Setup opens a session too: on a file this device sealed before, protected writes wait for this review.
+            return generation == epoch && await ReviewIntegrityAsync();
         }
         catch (Exception ex) { await FailureAsync("Protection setup failed", ex); return false; }
     }
