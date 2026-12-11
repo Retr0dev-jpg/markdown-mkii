@@ -377,4 +377,16 @@ public class PlantUmlConversionTests
         Assert.Equal("inet>router dmz>router dmz>web01 internal>web01", string.Join(" ", diagram.Edges.Select(edge => label[edge.From] + ">" + label[edge.To])));
         Assert.All(diagram.Edges, edge => Assert.Equal(EdgeStyle.Line, edge.Style));
     }
+
+    [Fact]
+    public void Timing_State_Changes_Are_Drawn_On_Their_Lifelines()
+    {
+        var diagram = Parse("@startuml\nrobust \"Web\" as WB\nconcise \"User\" as WU\n@0\nWU is Idle\nWB is \"Long idle\"\n@100\nWU is Waiting\n@enduml");
+        Assert.Equal(GraphKind.Sequence, diagram.Kind);
+        Assert.Empty(diagram.Edges);
+        Assert.Equal(["Web", "User"], diagram.Nodes.Select(node => node.Label));
+        Assert.Equal(["WU WU @0 Idle", "WB WB @0 Long idle", "WU WU @100 Waiting"], diagram.Messages!.Select(message => message.From + " " + message.To + " " + message.Text));
+        var text = DiagramAssert.Renders(diagram.ToMermaid(), DiagramKind.Sequence);
+        Assert.Contains("@100 Waiting", text);
+    }
 }

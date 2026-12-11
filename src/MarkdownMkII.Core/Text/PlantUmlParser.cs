@@ -72,74 +72,58 @@ public static partial class PlantUmlParser
         return null;
     }
 
-    private static readonly Regex TimingActor = new(
-        @"^\s*(?:robust|concise)\s+(?:""([^""]+)""|([A-Za-z][\w]*))(?:\s+as\s+([A-Za-z][\w]*))?\s*$",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"^(?:robust|concise)\s+(?:""(?<label>[^""]+)""|(?<label>[\p{L}_][\w.]*))(?:\s+as\s+(?<alias>[\p{L}_][\w.]*))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout)]
+    private static partial Regex TimingActor();
 
-    private static readonly Regex TimingState = new(
-        @"^\s*([A-Za-z][\w]*)\s+is\s+(.+)$",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"^(?<actor>[\p{L}_][\w.]*)\s+is\s+(?<state>.+)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout)]
+    private static partial Regex TimingState();
 
+    [GeneratedRegex(@"^@(?<time>[+-]?[\d.]+)$", RegexOptions.CultureInvariant, RegexTimeout)]
+    private static partial Regex TimingTime();
+
+    /// <summary>Timing diagram as lifelines; each "X is State" becomes a message from X to itself, after the current @time.</summary>
     private static bool TryParseTiming(string code, out GraphDiagram diagram)
     {
-        diagram = new GraphDiagram(true, [], [], GraphKind.Sequence);
-        var nodes = new Dictionary<string, string>(StringComparer.Ordinal);
-        var edges = new List<GraphEdge>();
-        string? previous = null;
+        diagram = new GraphDiagram(false, [], [], GraphKind.Sequence);
+        var actors = new Dictionary<string, string>(StringComparer.Ordinal);
+        var messages = new List<GraphMessage>();
+        string? time = null;
         foreach (var raw in Split(code))
         {
             var line = raw.Trim();
-            if (line.Length == 0 ||
-                line.StartsWith("@startuml", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("@enduml", StringComparison.OrdinalIgnoreCase) ||
-                line.StartsWith("'", StringComparison.Ordinal) ||
-                line.StartsWith("@"))
+            var tick = TimingTime().Match(line);
+            if (tick.Success)
             {
+                time = tick.Groups["time"].Value;
                 continue;
             }
 
-            var actor = TimingActor.Match(line);
+            var actor = TimingActor().Match(line);
             if (actor.Success)
             {
-                var label = actor.Groups[1].Success ? actor.Groups[1].Value.Trim() : actor.Groups[2].Value.Trim();
-                var id = actor.Groups[3].Success && actor.Groups[3].Value.Length > 0
-                    ? actor.Groups[3].Value.Trim()
-                    : label;
-                if (id.Length == 0)
-                {
-                    continue;
-                }
-
-                nodes.TryAdd(id, string.IsNullOrWhiteSpace(label) ? id : label);
-                if (previous is not null)
-                {
-                    edges.Add(new GraphEdge(previous, id, null));
-                }
-
-                previous = id;
+                var label = actor.Groups["label"].Value.Trim();
+                actors[actor.Groups["alias"].Success ? actor.Groups["alias"].Value : label] = label;
                 continue;
             }
 
-            var state = TimingState.Match(line);
+            var state = TimingState().Match(line);
             if (!state.Success)
             {
                 continue;
             }
 
-            var actorId = state.Groups[1].Value.Trim();
-            nodes.TryAdd(actorId, actorId);
+            var id = state.Groups["actor"].Value;
+            var value = Unquote(state.Groups["state"].Value.Trim());
+            actors.TryAdd(id, id);
+            messages.Add(new GraphMessage(id, id, time is null ? value : "@" + time + " " + value, false));
         }
 
-        if (nodes.Count == 0)
+        if (actors.Count == 0)
         {
             return false;
         }
 
-        diagram = new GraphDiagram(
-            true,
-            nodes.Select(pair => new GraphNode(pair.Key, pair.Value)).ToList(),
-            edges,
-            GraphKind.Sequence);
+        diagram = new GraphDiagram(false, Nodes(actors), [], GraphKind.Sequence, messages);
         return true;
     }
 
