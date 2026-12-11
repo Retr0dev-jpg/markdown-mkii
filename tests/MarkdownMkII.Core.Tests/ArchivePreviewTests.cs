@@ -41,6 +41,33 @@ public class ArchivePreviewTests
     public void Media_Keep_Absolute_Urls_And_Map_Relative_Names_To_Attachments(string markdown, string expected)
         => Assert.Equal(expected, SingleLink(PreviewBuilder.Build(markdown, notes: Empty)).Url);
 
+    [Fact]
+    public void Embeds_With_The_Extension_Or_Escapes_Find_Their_Note()
+    {
+        var meeting = new EmbeddedNote("m1", "Meeting", "Meeting body");
+        var spaced = new EmbeddedNote("ab", "A B", "Spaced body");
+        // Keys as ArchiveAssets stores them: the note id and the raw wikilink target.
+        var notes = new NotePreviewContext("n1", new Dictionary<string, EmbeddedNote>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["n1"] = new("n1", "", "Host"),
+            ["m1"] = meeting,
+            ["Meeting.md"] = meeting,
+            ["ab"] = spaced,
+            ["A%20B"] = spaced
+        });
+
+        var embeds = PreviewBuilder.Build("![[Meeting.md]]\n\n![[A%20B]]", notes: notes).Blocks
+            .OfType<ParagraphBlockIr>().SelectMany(block => block.Inlines).OfType<WikiEmbedInline>().ToList();
+
+        Assert.Equal(["Meeting", "A B"], embeds.Select(embed => embed.Target));
+        Assert.All(embeds, embed => Assert.False(embed.Missing));
+        Assert.Same(meeting, notes.Resolve("Meeting"));
+        Assert.Same(meeting, notes.Resolve("note://m1"));
+        Assert.Same(meeting, notes.Resolve("wiki:Meeting.md"));
+        Assert.Same(spaced, notes.Resolve("A B"));
+        Assert.Null(notes.Resolve("Other"));
+    }
+
     private static LinkInline SingleLink(PreviewDocument preview)
         => Assert.IsType<LinkInline>(Assert.Single(Assert.IsType<ParagraphBlockIr>(Assert.Single(preview.Blocks)).Inlines));
 }
