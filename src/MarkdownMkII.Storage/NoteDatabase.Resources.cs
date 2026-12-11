@@ -224,6 +224,17 @@ public sealed partial class NoteDatabase
                     foreach (var (table, columns) in new[] { ("Integrity", "Kind,Id,Digest"), ("IntegrityPending", "Kind,Id,Row"), ("Protection", "IntegrityKey,IntegritySeal,IntegrityGeneration") })
                         using (var check = Command(backup, $"SELECT {columns} FROM {table} LIMIT 0"))
                         using (var reader = check.ExecuteReader()) { }
+                // Checked before the copy: once it replaces the archive, a missing row, view or trigger breaks
+                // every later write and the rollback restore too. Integrity triggers are recreated on open.
+                if (sourceVersion >= 2 && Convert.ToInt64(Scalar(backup, "SELECT count(*) FROM Protection WHERE Id=1 AND typeof(ArchiveId)='text' AND length(ArchiveId)>0 AND typeof(HideDetails)='integer' AND typeof(IdleMinutes)='integer' AND typeof(Maintenance)='integer'" + (sourceVersion == 3 ? " AND typeof(IntegrityGeneration)='integer'" : ""))) != 1)
+                    throw new InvalidDataException("Invalid archive protection settings.");
+                var required = new List<(string Type, string Name)> { ("trigger", "SearchInsert"), ("trigger", "SearchDelete"), ("trigger", "SearchUpdate") };
+                if (sourceVersion >= 2)
+                    required.AddRange([("view", "PublicSearchValues"), ("trigger", "PublicSearchInsert"), ("trigger", "PublicSearchDelete"), ("trigger", "PublicSearchUpdate"),
+                        ("trigger", "PublicSearchTagInsert"), ("trigger", "PublicSearchTagDelete"), ("trigger", "PublicSearchTagRename"), ("trigger", "PublicSearchCategoryRename")]);
+                foreach (var (type, name) in required)
+                    if (Scalar(backup, "SELECT 1 FROM sqlite_master WHERE type=$type AND name=$name", ("$type", type), ("$name", name)) is null)
+                        throw new InvalidDataException("Invalid archive structure.");
                 using var db = Open();
                 ClearSession();
                 ForgetAnchor();
