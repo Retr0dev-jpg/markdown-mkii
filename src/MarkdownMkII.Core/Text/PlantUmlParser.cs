@@ -260,34 +260,59 @@ public static partial class PlantUmlParser
         return true;
     }
 
-    private static readonly Regex GanttTask = new(
-        @"\[([^\]]+)\]",
-        RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"\[(?<name>[^\[\]]+)\](?<reference>'s\s+(?:end|start))?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout)]
+    private static partial Regex GanttTask();
 
+    [GeneratedRegex(@"^\[(?<name>[^\[\]]+)\]\s+as\s+\[(?<alias>[^\[\]]+)\]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout)]
+    private static partial Regex GanttAlias();
+
+    [GeneratedRegex(@"^\[(?<from>[^\[\]]+)\]\s*->\s*\[(?<to>[^\[\]]+)\]", RegexOptions.CultureInvariant, RegexTimeout)]
+    private static partial Regex GanttArrow();
+
+    /// <summary>
+    /// One node per task (the first bracket on a line), and an edge only where the source links two tasks:
+    /// "[B] starts at [A]'s end" or "[A] -> [B]". Unrelated tasks are not chained.
+    /// </summary>
     private static bool TryParseGantt(string code, out GraphDiagram diagram)
     {
-        diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
+        diagram = new GraphDiagram(true, [], [], GraphKind.Flow);
         var nodes = new Dictionary<string, string>(StringComparer.Ordinal);
+        var aliases = new Dictionary<string, string>(StringComparer.Ordinal);
         var edges = new List<GraphEdge>();
-        string? previous = null;
-        var index = 0;
-        foreach (Match match in GanttTask.Matches(code ?? string.Empty))
+        string Task(string name)
         {
-            var label = match.Groups[1].Value.Trim();
-            if (label.Length == 0)
+            var key = aliases.GetValueOrDefault(name.Trim(), name.Trim());
+            nodes.TryAdd(key, key);
+            return key;
+        }
+
+        foreach (var raw in Split(code))
+        {
+            var line = raw.Trim();
+            var alias = GanttAlias().Match(line);
+            if (alias.Success)
+            {
+                aliases[alias.Groups["alias"].Value.Trim()] = alias.Groups["name"].Value.Trim();
+            }
+
+            var arrow = GanttArrow().Match(line);
+            if (arrow.Success)
+            {
+                edges.Add(new GraphEdge(Task(arrow.Groups["from"].Value), Task(arrow.Groups["to"].Value), null));
+                continue;
+            }
+
+            var tasks = GanttTask().Matches(line);
+            if (tasks.Count == 0 || tasks[0].Groups["reference"].Success)
             {
                 continue;
             }
 
-            var id = "g" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            index++;
-            nodes.TryAdd(id, label);
-            if (previous is not null)
+            var task = Task(tasks[0].Groups["name"].Value);
+            foreach (Match reference in tasks.Skip(1).Where(match => match.Groups["reference"].Success))
             {
-                edges.Add(new GraphEdge(previous, id, null));
+                edges.Add(new GraphEdge(Task(reference.Groups["name"].Value), task, null));
             }
-
-            previous = id;
         }
 
         if (nodes.Count == 0)
@@ -295,11 +320,7 @@ public static partial class PlantUmlParser
             return false;
         }
 
-        diagram = new GraphDiagram(
-            false,
-            nodes.Select(pair => new GraphNode(pair.Key, pair.Value)).ToList(),
-            edges,
-            GraphKind.Flow);
+        diagram = new GraphDiagram(true, Nodes(nodes), edges, GraphKind.Flow);
         return true;
     }
 

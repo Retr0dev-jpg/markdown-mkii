@@ -335,4 +335,17 @@ public class PlantUmlConversionTests
         var diagram = Parse("@startjson\n{\"name\": \"App\", \"version\": \"1.0\", \"deps\": {\"core\": \"2\"}}\n@endjson");
         Assert.Equal(["name: App", "version: 1.0", "deps", "core: 2"], diagram.Nodes.Select(node => node.Label));
     }
+
+    [Theory]
+    [InlineData("[Design] lasts 3 days\n[Code] lasts 5 days\n[Code] starts at [Design]'s end", "Design|Code", "Design>Code")]
+    [InlineData("Project starts 2026-01-05\n[Design] lasts 3 days\n[Code] lasts 5 days", "Design|Code", "")]
+    [InlineData("[Prototype design] as [P] lasts 5 days\n[Test] lasts 2 days\n[Test] starts at [P]'s end\n[Test] -> [Ship]", "Prototype design|Test|Ship", "Prototype design>Test Test>Ship")]
+    [InlineData("[Broken lasts 2 days\n[Code] lasts 5 days\n[Release] happens at [Code]'s end", "Code|Release", "Code>Release")]
+    public void Gantt_Tasks_Appear_Once_And_Link_Only_Through_Constraints(string body, string labels, string edges)
+    {
+        var diagram = Parse("@startgantt\n" + body + "\n@endgantt");
+        Assert.Equal(labels, string.Join("|", diagram.Nodes.Select(node => node.Label)));
+        var label = diagram.Nodes.ToDictionary(node => node.Id, node => node.Label);
+        Assert.Equal(edges, string.Join(" ", diagram.Edges.Select(edge => label[edge.From] + ">" + label[edge.To])));
+    }
 }

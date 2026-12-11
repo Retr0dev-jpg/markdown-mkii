@@ -7,7 +7,7 @@ public class PlantUmlParserTests
     [Theory]
     [InlineData("@startsalt\n{\n  Login\n  [Username]\n  [Password]\n  [OK]\n}\n@endsalt\n", new string[0], "Username", "OK")]
     [InlineData("@startwbs\n* Project\n** Task\n*** Sub\n@endwbs\n", new[] { "b0->b1", "b1->b2" }, "Project", "Task", "Sub")]
-    [InlineData("@startgantt\n[Design] lasts 3 days\n[Code] lasts 5 days\n@endgantt\n", new[] { "g0->g1" }, "Design", "Code")]
+    [InlineData("@startgantt\n[Design] lasts 3 days\n[Code] lasts 5 days\n@endgantt\n", new string[0], "Design", "Code")]
     [InlineData("@startjson\n{\n  \"App\": {\n    \"Core\": \"1.0\"\n  }\n}\n@endjson\n", new[] { "j0->j1" }, "App", "Core: 1.0")]
     [InlineData("@startyaml\nApp:\n  Core: 1.0\n@endyaml\n", new[] { "y0->y1" }, "App", "Core: 1.0")]
     [InlineData("@startmindmap\n* Root\n** Child\n*** Leaf\n@endmindmap\n", new[] { "m0->m1", "m1->m2" }, "Root", "Child", "Leaf")]
