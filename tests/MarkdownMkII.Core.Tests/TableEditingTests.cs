@@ -206,6 +206,36 @@ public class TableEditingTests
         Assert.Equal(1, ParsedTable.Rows(transposed));
         Assert.Equal("| A |\n| --- |\n| 1 |\n| 2 |\n", MarkdownEditing.TransposeTable(transposed, 0, 0)!.Value.Text);
     }
+
+    [Fact]
+    public void Numeric_Sort_Puts_Empty_Cells_Last_And_Reads_Local_Numbers()
+    {
+        const string quantities = "| Qty |\n| --- |\n| 9 |\n| 10 |\n|  |\n| 2 |\n";
+        Assert.Equal("| Qty |\n| --- |\n| 2 |\n| 9 |\n| 10 |\n|  |\n", MarkdownEditing.SortTableColumn(quantities, 2, 0)!.Value.Text);
+        Assert.Equal("| Qty |\n| --- |\n| 10 |\n| 9 |\n| 2 |\n|  |\n", MarkdownEditing.SortTableColumn(quantities, 2, 0, descending: true)!.Value.Text);
+
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("it-IT");
+            const string prices = "| Price |\n| --- |\n| € 10 |\n| 9,5 € |\n| 25% |\n| 2.5 |\n";
+            Assert.Equal("| Price |\n| --- |\n| 2.5 |\n| 9,5 € |\n| € 10 |\n| 25% |\n", MarkdownEditing.SortTableColumn(prices, 2, 0)!.Value.Text);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = culture;
+        }
+    }
+
+    [Fact]
+    public void Text_Sort_Compares_Numbers_By_Value_And_Ignores_Accents_Order()
+    {
+        const string table = "| Item |\n| --- |\n| zebra |\n| item 10 |\n| Élan |\n| item 2 |\n| apple |\n";
+
+        var sorted = MarkdownEditing.SortTableColumn(table, 2, 0)!.Value.Text;
+
+        Assert.Equal("| Item |\n| --- |\n| apple |\n| Élan |\n| item 2 |\n| item 10 |\n| zebra |\n", sorted);
+    }
 }
 
 internal static class ParsedTable

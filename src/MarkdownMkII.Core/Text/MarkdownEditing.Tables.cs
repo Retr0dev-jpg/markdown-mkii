@@ -473,42 +473,25 @@ public static partial class MarkdownEditing
                 return new EditResult(text, start, length);
             }
 
-            var rows = new List<(int Index, string Line, string Key)>();
+            var rows = new List<(string Line, string Key, double? Number)>();
             for (var i = bodyStart; i <= last; i++)
             {
                 var cells = SplitTableRow(lines[i]);
                 var key = column < cells.Count ? cells[column].Trim() : string.Empty;
-                rows.Add((i, lines[i], key));
+                rows.Add((lines[i], key, TryParseSortNumber(key, out var number) ? number : null));
             }
 
-            if (rows.Count == 0)
-            {
-                return new EditResult(text, start, length);
-            }
-
-            var numeric = rows.TrueForAll(row =>
-                double.TryParse(row.Key, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _));
-            IOrderedEnumerable<(int Index, string Line, string Key)> ordered;
-            if (numeric)
-            {
-                ordered = descending
-                    ? rows.OrderByDescending(row => double.Parse(row.Key, System.Globalization.CultureInfo.InvariantCulture))
-                        .ThenBy(row => row.Index)
-                    : rows.OrderBy(row => double.Parse(row.Key, System.Globalization.CultureInfo.InvariantCulture))
-                        .ThenBy(row => row.Index);
-            }
-            else
-            {
-                ordered = descending
-                    ? rows.OrderByDescending(row => row.Key, StringComparer.OrdinalIgnoreCase)
-                        .ThenBy(row => row.Index)
-                    : rows.OrderBy(row => row.Key, StringComparer.OrdinalIgnoreCase)
-                        .ThenBy(row => row.Index);
-            }
+            // As in spreadsheets, empty cells go last in both directions and do not make a column textual.
+            var filled = rows.Where(row => row.Key.Length > 0).ToList();
+            var numeric = filled.Count > 0 && filled.TrueForAll(row => row.Number is not null);
+            var comparer = new NaturalComparer(System.Globalization.CultureInfo.CurrentCulture.CompareInfo);
+            var ordered = numeric
+                ? descending ? filled.OrderByDescending(row => row.Number) : filled.OrderBy(row => row.Number)
+                : descending ? filled.OrderByDescending(row => row.Key, comparer) : filled.OrderBy(row => row.Key, comparer);
 
             var rebuilt = lines;
             var cursor = bodyStart;
-            foreach (var row in ordered)
+            foreach (var row in ordered.Concat(rows.Where(row => row.Key.Length == 0)))
             {
                 rebuilt[cursor++] = row.Line;
             }
@@ -833,6 +816,79 @@ public static partial class MarkdownEditing
         }
 
         return rest.Length == 0 ? [string.Empty] : [rest];
+    }
+
+    /// <summary>A number in the current or the invariant culture, ignoring a currency or percent sign at either end.</summary>
+    private static bool TryParseSortNumber(string key, out double value)
+    {
+        var span = key.AsSpan().Trim();
+        while (span.Length > 0 && IsUnitSign(span[0]))
+        {
+            span = span[1..].TrimStart();
+        }
+
+        while (span.Length > 0 && IsUnitSign(span[^1]))
+        {
+            span = span[..^1].TrimEnd();
+        }
+
+        const System.Globalization.NumberStyles style = System.Globalization.NumberStyles.Float;
+        value = 0;
+        return span.Length > 0 &&
+               (double.TryParse(span, style, System.Globalization.CultureInfo.CurrentCulture, out value) ||
+                double.TryParse(span, style, System.Globalization.CultureInfo.InvariantCulture, out value));
+
+        static bool IsUnitSign(char ch)
+            => ch == '%' || char.GetUnicodeCategory(ch) == System.Globalization.UnicodeCategory.CurrencySymbol;
+    }
+
+    /// <summary>Case-insensitive culture order that compares runs of digits by value, so "item 2" comes before "item 10".</summary>
+    private sealed class NaturalComparer(System.Globalization.CompareInfo compare) : IComparer<string>
+    {
+        public int Compare(string? x, string? y)
+        {
+            x ??= string.Empty;
+            y ??= string.Empty;
+            int i = 0, j = 0;
+            while (i < x.Length && j < y.Length)
+            {
+                var digits = char.IsAsciiDigit(x[i]);
+                var xEnd = RunEnd(x, i, digits);
+                var yEnd = RunEnd(y, j, char.IsAsciiDigit(y[j]));
+                int result;
+                if (digits && char.IsAsciiDigit(y[j]))
+                {
+                    var a = x.AsSpan(i, xEnd - i).TrimStart('0');
+                    var b = y.AsSpan(j, yEnd - j).TrimStart('0');
+                    result = a.Length != b.Length ? a.Length.CompareTo(b.Length) : a.SequenceCompareTo(b);
+                }
+                else
+                {
+                    result = compare.Compare(x, i, xEnd - i, y, j, yEnd - j, System.Globalization.CompareOptions.IgnoreCase);
+                }
+
+                if (result != 0)
+                {
+                    return result;
+                }
+
+                i = xEnd;
+                j = yEnd;
+            }
+
+            return (x.Length - i).CompareTo(y.Length - j);
+        }
+
+        private static int RunEnd(string value, int start, bool digits)
+        {
+            var end = start;
+            while (end < value.Length && char.IsAsciiDigit(value[end]) == digits)
+            {
+                end++;
+            }
+
+            return end;
+        }
     }
 
     /// <summary>The caret's row, its cell, and its offset inside the cell's trimmed content.</summary>
