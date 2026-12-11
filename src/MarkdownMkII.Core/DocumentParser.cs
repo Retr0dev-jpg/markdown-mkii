@@ -62,7 +62,7 @@ public static class DocumentParser
             FrontMatter = preview.FrontMatter,
             Lines = lines,
             Diagnostics = MarkdownDiagnostics.Analyze(markdown, syntax, lines, outline, documentPath, folders),
-            Tags = MarkdownTags.Extract(markdown, preview.FrontMatter)
+            Tags = MarkdownTags.Extract(syntax, preview.FrontMatter)
         };
     }
 

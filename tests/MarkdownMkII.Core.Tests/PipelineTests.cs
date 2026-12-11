@@ -1,4 +1,5 @@
 ﻿using MarkdownMkII.Core.Preview;
+using MarkdownMkII.Core.Text;
 
 namespace MarkdownMkII.Core.Tests;
 
@@ -178,5 +179,14 @@ public class PipelineTests
         Assert.Equal(full.Outline, light.Outline);
         Assert.Equal(full.Diagnostics, light.Diagnostics);
         Assert.Equal(full.Tags, light.Tags);
+    }
+
+    [Fact]
+    public void Parse_Reads_Tags_From_Its_Syntax_Tree_Like_MarkdownTags()
+    {
+        const string markdown = "---\ntags: [meta]\n---\n# Title #heading\n\nProse #idea and `#code`.\n\n```\n#fenced\n```\n";
+        var parsed = DocumentParser.Parse(markdown);
+        Assert.Equal(["idea", "meta"], parsed.Tags);
+        Assert.Equal(MarkdownTags.Extract(markdown, parsed.FrontMatter), parsed.Tags);
     }
 }
