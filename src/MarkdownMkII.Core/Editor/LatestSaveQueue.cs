@@ -32,8 +32,9 @@ public sealed class LatestSaveQueue<T>
         finally
         {
             IsSaving = false;
-            StateChanged?.Invoke(this, EventArgs.Empty);
+            // Released before the event, so a throwing handler cannot block every later save.
             gate.Release();
+            StateChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 }
