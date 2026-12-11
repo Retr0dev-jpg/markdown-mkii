@@ -201,8 +201,6 @@ public sealed record LineBreakInline(bool IsHard) : PreviewInline;
 /// <summary>Inline formula, laid out at <see cref="RenderCache.MathFontSize"/>; its depth aligns it to the text baseline.</summary>
 public sealed record MathInline(string Expression, MathLayout Layout) : PreviewInline;
 
-public sealed record HtmlInlineStub(string Tag) : PreviewInline;
-
 public sealed record FootnoteRefInline(string Label) : PreviewInline;
 
 public sealed record WikiEmbedInline(

@@ -721,13 +721,6 @@ public sealed class PreviewRenderer
             case MathInline math:
                 yield return new InlineUIContainer { Child = MathView.Inline(math.Expression, math.Layout, inlineFontSize, palette) };
                 yield break;
-            case HtmlInlineStub stub:
-                yield return new Run
-                {
-                    Text = stub.Tag,
-                    Foreground = palette.Brush("TextFillColorSecondaryBrush")
-                };
-                yield break;
             case FootnoteRefInline note when inLink:
                 yield return new Run { Text = "[" + note.Label + "]", FontSize = inlineFontSize * 0.85 };
                 yield break;
