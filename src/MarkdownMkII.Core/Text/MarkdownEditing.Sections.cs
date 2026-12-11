@@ -287,11 +287,13 @@ public static partial class MarkdownEditing
 
         var map = new LineMap(text);
         var line = map.LineOfOffset(Math.Clamp(start, 0, text.Length));
-        var range = TocExtractor.RangeAt(TocExtractor.Extract(text), line);
-        if (range is not null)
+        // Before the first heading the line can be front matter or code that only looks like a heading.
+        if (TocExtractor.RangeAt(TocExtractor.Extract(text), line) is not { } range)
         {
-            line = range.Value.StartLine;
+            return null;
         }
+
+        line = range.StartLine;
 
         var raw = map.LineText(line);
         var level = HeadingLevel(raw);
@@ -335,11 +337,13 @@ public static partial class MarkdownEditing
 
         var map = new LineMap(text);
         var line = map.LineOfOffset(Math.Clamp(start, 0, text.Length));
-        var range = TocExtractor.RangeAt(TocExtractor.Extract(text), line);
-        if (range is not null)
+        // Before the first heading the line can be front matter or code that only looks like a heading.
+        if (TocExtractor.RangeAt(TocExtractor.Extract(text), line) is not { } range)
         {
-            line = range.Value.StartLine;
+            return null;
         }
+
+        line = range.StartLine;
 
         var raw = map.LineText(line);
         if (HeadingLevel(raw) is >= 1 and <= 6)

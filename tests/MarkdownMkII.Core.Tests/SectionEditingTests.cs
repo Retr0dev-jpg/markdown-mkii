@@ -76,4 +76,15 @@ public class SectionEditingTests
         Assert.Equal("*  *\t*\n", MarkdownEditing.NormalizeListMarkers("*  *\t*\n").Text);
         Assert.Equal("- a\n```\n* bullet\n", MarkdownEditing.NormalizeListMarkers("* a\n```\n* bullet\n").Text);
     }
+
+    [Fact]
+    public void Setext_Commands_Only_Change_A_Real_Heading()
+    {
+        const string front = "---\ntitle: x\n---\n# Note\n";
+        Assert.Null(MarkdownEditing.FromSetextHeading(front, front.IndexOf("title", StringComparison.Ordinal)));
+
+        const string fenced = "```bash\n# comment\n```\n# Real\n";
+        Assert.Null(MarkdownEditing.ToSetextHeading(fenced, fenced.IndexOf("# comment", StringComparison.Ordinal)));
+        Assert.Equal("```bash\n# comment\n```\n\nReal\n====\n", MarkdownEditing.ToSetextHeading(fenced, fenced.IndexOf("# Real", StringComparison.Ordinal))!.Value.Text);
+    }
 }
