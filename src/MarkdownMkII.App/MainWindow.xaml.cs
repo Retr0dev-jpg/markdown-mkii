@@ -28,7 +28,10 @@ public sealed partial class MainWindow : Window
     private static readonly TimeSpan PlacementSaveDelay = TimeSpan.FromMilliseconds(500);
 
     private readonly DispatcherQueueTimer placementTimer;
+    // The restored bounds and maximized state: a minimized window reports about -32000,-32000, and a maximized or
+    // full-screen one the whole monitor, so neither may be saved as the normal size.
     private RectInt32? lastNormalBounds;
+    private bool maximized;
     private bool isCloseConfirmed;
     private bool isClosing;
     private Task? closing;
@@ -234,20 +237,20 @@ public sealed partial class MainWindow : Window
         var appearance = SettingsService.Instance.Appearance;
         if (!appearance.RememberWindowPlacement || appearance.Window is not { } placement)
         {
-            AppWindow.Resize(new SizeInt32(1120, 720));
+            ResizeUnplaced(new SizeInt32(1120, 720));
             return;
         }
 
         if (placement.Width <= 0 || placement.Height <= 0)
         {
-            AppWindow.Resize(new SizeInt32(1120, 720));
+            ResizeUnplaced(new SizeInt32(1120, 720));
             return;
         }
 
         var bounds = new RectInt32(placement.X, placement.Y, placement.Width, placement.Height);
         if (!IntersectsAnyDisplay(bounds))
         {
-            AppWindow.Resize(new SizeInt32(Math.Clamp(placement.Width, 640, 1920), Math.Clamp(placement.Height, 480, 1080)));
+            ResizeUnplaced(new SizeInt32(Math.Clamp(placement.Width, 640, 1920), Math.Clamp(placement.Height, 480, 1080)));
             return;
         }
 
@@ -258,12 +261,20 @@ public sealed partial class MainWindow : Window
             if (placement.IsMaximized && AppWindow.Presenter is OverlappedPresenter presenter)
             {
                 presenter.Maximize();
+                maximized = true;
             }
         }
         catch (Exception ex)
         {
             DiagnosticsService.LogError(Stage, "Window placement not restored", ex);
         }
+    }
+
+    // Changed is subscribed later, so the starting bounds are recorded here.
+    private void ResizeUnplaced(SizeInt32 size)
+    {
+        AppWindow.Resize(size);
+        lastNormalBounds = new RectInt32(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
     }
 
     private static bool IntersectsAnyDisplay(RectInt32 bounds)
@@ -286,14 +297,17 @@ public sealed partial class MainWindow : Window
             return;
         }
 
+        // A full-screen presenter keeps the last overlapped state; a minimized window keeps both.
+        if (sender.Presenter is OverlappedPresenter { State: var state and not OverlappedPresenterState.Minimized })
+        {
+            maximized = state == OverlappedPresenterState.Maximized;
+            if (!maximized)
+                lastNormalBounds = new RectInt32(sender.Position.X, sender.Position.Y, sender.Size.Width, sender.Size.Height);
+        }
+
         if (!SettingsService.Instance.Appearance.RememberWindowPlacement)
         {
             return;
-        }
-
-        if (sender.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored })
-        {
-            lastNormalBounds = new RectInt32(sender.Position.X, sender.Position.Y, sender.Size.Width, sender.Size.Height);
         }
 
         placementTimer.Stop();
@@ -302,13 +316,12 @@ public sealed partial class MainWindow : Window
 
     private Task? SaveWindowPlacement()
     {
-        if (!SettingsService.Instance.Appearance.RememberWindowPlacement)
+        if (!SettingsService.Instance.Appearance.RememberWindowPlacement || lastNormalBounds is not { } bounds)
         {
             return null;
         }
 
-        var isMaximized = AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Maximized };
-        var bounds = lastNormalBounds ?? new RectInt32(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
+        var isMaximized = maximized;
         return SettingsService.Instance.UpdateStateAsync(s => s.Appearance.Window = new WindowPlacement
         {
             X = bounds.X,
