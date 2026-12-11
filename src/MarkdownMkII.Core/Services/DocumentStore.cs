@@ -1,4 +1,5 @@
-﻿using System.Security.Cryptography;
+﻿using System.Collections.Frozen;
+using System.Security.Cryptography;
 using System.Text;
 using MarkdownMkII.Core.Text;
 
@@ -37,10 +38,8 @@ public sealed class DocumentStore
 
     private readonly SemaphoreSlim gate = new(1, 1);
 
-    public static readonly HashSet<string> MarkdownExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".md", ".markdown", ".mdown", ".mkd", ".txt"
-    };
+    public static IReadOnlySet<string> MarkdownExtensions { get; } =
+        new[] { ".md", ".markdown", ".mdown", ".mkd", ".txt" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     public async Task<DocumentSnapshot> LoadAsync(string path, CancellationToken cancellationToken = default)
     {
@@ -75,14 +74,13 @@ public sealed class DocumentStore
     }
 
     /// <summary>
-    /// Writes the file atomically and returns what was stored: text Windows-1252 cannot represent is saved as
-    /// UTF-8 with a BOM.
+    /// Writes the file atomically. Without a profile an existing file keeps its encoding and line endings (UTF-8 LF
+    /// for a new one). Returns what was stored: text Windows-1252 cannot represent is saved as UTF-8 with a BOM.
     /// </summary>
     public async Task<DocumentSnapshot> SaveAsync(string path, string text, TextFileProfile? profile = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         text ??= string.Empty;
-        profile ??= TextFileProfile.Utf8Lf;
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -170,8 +168,7 @@ public sealed class DocumentStore
         }
     }
 
-    public static string NormalizeNewlines(string text)
-        => text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+    public static string NormalizeNewlines(string text) => TextFileCodec.NormalizeNewlines(text);
 
     /// <summary>Reads a whole file, refusing one larger than <see cref="MaxFileBytes"/>.</summary>
     internal static byte[] ReadAllShared(string path)

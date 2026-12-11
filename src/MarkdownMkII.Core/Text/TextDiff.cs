@@ -103,5 +103,5 @@ public static class TextDiff
     private static string[] Split(string? text)
         => string.IsNullOrEmpty(text)
             ? []
-            : text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
+            : TextFileCodec.NormalizeNewlines(text).Split('\n');
 }

@@ -126,6 +126,20 @@ public class DocumentStoreTests
     }
 
     [Fact]
+    public async Task LongFileNamesCanBeSaved()
+    {
+        await WithDirectory(async dir =>
+        {
+            var path = Path.Combine(dir, new string('a', 226) + ".md");
+            var store = new DocumentStore();
+            await store.SaveAsync(path, "one");
+            await store.SaveAsync(path, "two");
+            Assert.Equal("two", (await store.LoadAsync(path)).Text);
+            Assert.Single(Directory.GetFiles(dir));
+        });
+    }
+
+    [Fact]
     public async Task OversizedFilesAreRefusedBeforeReading()
     {
         await WithDirectory(async dir =>
@@ -138,20 +152,6 @@ public class DocumentStoreTests
 
             var error = await Assert.ThrowsAsync<DocumentTooLargeException>(() => new DocumentStore().LoadAsync(path));
             Assert.Equal(DocumentStore.MaxFileBytes + 1, error.Length);
-        });
-    }
-
-    [Fact]
-    public async Task LongFileNamesCanBeSaved()
-    {
-        await WithDirectory(async dir =>
-        {
-            var path = Path.Combine(dir, new string('a', 226) + ".md");
-            var store = new DocumentStore();
-            await store.SaveAsync(path, "one");
-            await store.SaveAsync(path, "two");
-            Assert.Equal("two", (await store.LoadAsync(path)).Text);
-            Assert.Single(Directory.GetFiles(dir));
         });
     }
 
@@ -226,6 +226,21 @@ public class DocumentStoreTests
     }
 
     [Fact]
+    public async Task SavingWithoutAProfileKeepsTheExistingOne()
+    {
+        await WithDirectory(async dir =>
+        {
+            var path = Path.Combine(dir, "note.md");
+            byte[] original = [0xEF, 0xBB, 0xBF, .. "a\r\nb"u8];
+            await File.WriteAllBytesAsync(path, original);
+
+            await new DocumentStore().SaveAsync(path, "a\nb");
+
+            Assert.Equal(original, await File.ReadAllBytesAsync(path));
+        });
+    }
+
+    [Fact]
     public async Task AFailedReplaceLeavesNoTemporaryFile()
     {
         await WithDirectory(async dir =>
@@ -247,6 +262,10 @@ public class DocumentStoreTests
             Assert.Single(Directory.GetFiles(dir));
         });
     }
+
+    [Fact]
+    public void MarkdownExtensionsCannotBeChanged()
+        => Assert.IsNotType<HashSet<string>>(DocumentStore.MarkdownExtensions);
 
     private static async Task WithDirectory(Func<string, Task> body)
     {
