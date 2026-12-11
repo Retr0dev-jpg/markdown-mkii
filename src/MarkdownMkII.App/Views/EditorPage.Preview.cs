@@ -134,7 +134,7 @@ public sealed partial class EditorPage
 
                     PreviewHost.Content = other is null
                         ? new TextBlock { Text = Strings.T("CompareFailed"), Opacity = 0.7 }
-                        : RenderDiff(TextDiff.Lines(tab.Text, other));
+                        : RenderDiff(DiffPreview.Rows(previous: other, current: tab.Text));
                 }
                 catch (IOException)
                 {
@@ -417,11 +417,22 @@ public sealed partial class EditorPage
 
     private static UIElement RenderDiff(IReadOnlyList<DiffLine> lines)
     {
+        if (lines.Count == 0)
+        {
+            return new TextBlock { Text = Strings.T("DiffNoChanges"), Opacity = 0.7 };
+        }
+
         var stack = new StackPanel { Spacing = 2 };
         var limit = Math.Min(lines.Count, 400);
         for (var i = 0; i < limit; i++)
         {
             var line = lines[i];
+            if (line.Kind == DiffPreview.Gap)
+            {
+                stack.Children.Add(new TextBlock { Text = "…", Opacity = 0.7, Padding = new Thickness(8, 2, 8, 2) });
+                continue;
+            }
+
             var color = line.Kind switch
             {
                 '+' => Windows.UI.Color.FromArgb(40, 16, 124, 16),

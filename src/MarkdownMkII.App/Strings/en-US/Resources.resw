@@ -316,6 +316,7 @@
   <data name="OutlineFilter.PlaceholderText" xml:space="preserve"><value>Filter headings…</value></data>
   <data name="VaultExportDone" xml:space="preserve"><value>HTML files exported: {0}</value></data>
   <data name="CompareFailed" xml:space="preserve"><value>Could not read the file on disk.</value></data>
+  <data name="DiffNoChanges" xml:space="preserve"><value>No changes since the previous version.</value></data>
   <data name="CmdEgoGraph.Label" xml:space="preserve"><value>Insert note graph</value></data>
   <data name="CmdBacklinks.Label" xml:space="preserve"><value>Insert backlinks section</value></data>
   <data name="BacklinksHeading" xml:space="preserve"><value>Backlinks</value></data>
