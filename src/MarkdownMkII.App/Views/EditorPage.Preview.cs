@@ -154,8 +154,10 @@ public sealed partial class EditorPage
             }
             else if (tab.Preview is not null)
             {
+                // One pass over the text for all blocks, instead of fence and list ranges rebuilt for each one.
+                var hiddenLines = tab.FoldedHeadings.Count > 0 ? HeadingFold.HiddenLines(tab.Text, tab.Outline, tab.FoldedHeadings) : [];
                 var blocks = tab.Preview.Blocks
-                    .Where(block => !HeadingFold.IsLineHidden(tab.Outline, tab.FoldedHeadings, block.SourceLine, tab.Text))
+                    .Where(block => block.SourceLine < 0 || block.SourceLine >= hiddenLines.Length || !hiddenLines[block.SourceLine])
                     .ToList();
                 var preview = new PreviewDocument(blocks, tab.Preview.FrontMatter, tab.Preview.FrontMatterRaw);
                 if (tab.SlideIndex >= 0)
