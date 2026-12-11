@@ -21,7 +21,10 @@ public static class ArchiveReset
         var editor = ((MainWindow)App.MainWindow!).Editor;
         try
         {
-            await editor.DiscardForResetAsync();
+            // An open local file is outside the archive: nothing is erased while its edits could be lost silently.
+            if (!await editor.DiscardForResetAsync() &&
+                (!await ConfirmDiscardLocalFileAsync() || !await editor.DiscardForResetAsync(discardLocalFile: true)))
+                return;
             await WindowsHelloProtection.DisableAsync();
             await NoteSecurity.ClearAttachmentCacheAsync();
                 await NoteArchive.Database.ResetAsync();
@@ -67,6 +70,22 @@ public static class ArchiveReset
         };
         confirm.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = string.Equals(confirm.Text.Trim(), word, StringComparison.CurrentCultureIgnoreCase);
         return await dialog.ShowAsync() == ContentDialogResult.Primary ? backup.IsChecked == true : null;
+    }
+
+    private static async Task<bool> ConfirmDiscardLocalFileAsync()
+    {
+        var root = (FrameworkElement)App.MainWindow!.Content;
+        var dialog = new ContentDialog
+        {
+            Title = Strings.T("FactoryResetTitle"),
+            Content = new TextBlock { Text = Strings.T("FactoryResetFileNotSaved"), TextWrapping = TextWrapping.Wrap, MaxWidth = 460 },
+            PrimaryButtonText = Strings.T("FactoryResetDiscardFile"),
+            CloseButtonText = Strings.T("Cancel"),
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = root.XamlRoot,
+            RequestedTheme = root.ActualTheme
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
 
     private static async Task<bool> TryBackupAsync()

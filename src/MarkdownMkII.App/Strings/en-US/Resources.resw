@@ -961,6 +961,8 @@
   <data name="FactoryResetLeftovers" xml:space="preserve"><value>Some files are in use and were not deleted:</value></data>
   <data name="FactoryResetFailed" xml:space="preserve"><value>The reset did not complete.</value></data>
   <data name="FactoryResetNoBackup" xml:space="preserve"><value>The backup was not saved, so the reset was cancelled. No data was deleted.</value></data>
+  <data name="FactoryResetFileNotSaved" xml:space="preserve"><value>The open file could not be saved. If you continue, its unsaved changes are lost; the file itself is outside the archive and is not deleted.</value></data>
+  <data name="FactoryResetDiscardFile" xml:space="preserve"><value>Discard changes and reset</value></data>
   <data name="SettingsOption.System" xml:space="preserve"><value>Follow Windows</value></data>
   <data name="SettingsOption.Light" xml:space="preserve"><value>Light</value></data>
   <data name="SettingsOption.Dark" xml:space="preserve"><value>Dark</value></data>
