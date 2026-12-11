@@ -36,9 +36,12 @@ public sealed class PreviewRenderer
     private PreviewPalette palette = null!;
 
     public UIElement Render(PreviewDocument document, EditorViewModel? editor, double zoomLevel = 1)
+        => Render(document, editor, zoomLevel, PreviewPalette.Current());
+
+    private UIElement Render(PreviewDocument document, EditorViewModel? editor, double zoomLevel, PreviewPalette colors)
     {
         zoom = Math.Clamp(zoomLevel, 0.7, 2);
-        palette = PreviewPalette.Current();
+        palette = colors;
         localDocumentPath = editor?.CurrentNote?.FilePath;
         var panel = new StackPanel { Spacing = 12 * zoom };
         foreach (var block in document.Blocks)
@@ -61,18 +64,24 @@ public sealed class PreviewRenderer
 
     public IReadOnlyList<UIElement> RenderPages(PreviewDocument document, EditorViewModel? editor, double zoomLevel = 1)
     {
+        var print = PreviewPalette.Print();
         var slices = ScrollMapper.Paginate(document.Blocks, 72);
-        if (slices.Count == 0)
+        List<UIElement> pages = slices.Count == 0
+            ? [Render(document, editor, zoomLevel, print)]
+            : slices
+                .Select(blocks => Render(
+                    new PreviewDocument(blocks, document.FrontMatter, document.FrontMatterRaw),
+                    editor,
+                    zoomLevel,
+                    print))
+                .ToList();
+        foreach (var page in pages.OfType<FrameworkElement>())
         {
-            return [Render(document, editor, zoomLevel)];
+            // Text and control templates follow the element theme; the palette covers brushes set in code.
+            page.RequestedTheme = ElementTheme.Light;
         }
 
-        return slices
-            .Select(blocks => Render(
-                new PreviewDocument(blocks, document.FrontMatter, document.FrontMatterRaw),
-                editor,
-                zoomLevel))
-            .ToList();
+        return pages;
     }
 
     private UIElement RenderBlock(PreviewBlock block, EditorViewModel? editor)

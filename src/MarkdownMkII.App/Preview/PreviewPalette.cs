@@ -29,6 +29,9 @@ internal sealed class PreviewPalette
         ? root.ActualTheme == ElementTheme.Dark
         : Application.Current.RequestedTheme == ApplicationTheme.Dark);
 
+    /// <summary>Paper is white whatever the screen theme: dark text, light-theme code colors and diagrams.</summary>
+    public static PreviewPalette Print() => new(dark: false);
+
     public Brush Brush(string key)
     {
         if (!brushes.TryGetValue(key, out var brush))
