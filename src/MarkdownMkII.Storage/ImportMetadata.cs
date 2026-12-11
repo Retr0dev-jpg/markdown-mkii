@@ -1,5 +1,4 @@
-﻿using System.Text.RegularExpressions;
-using MarkdownMkII.Core.Text;
+﻿using MarkdownMkII.Core.Text;
 using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 
@@ -9,7 +8,7 @@ internal sealed record ImportMetadata(Dictionary<string, string> Fields, IReadOn
     public static ImportMetadata Read(string markdown)
     {
         var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var header = Regex.Match(markdown, @"\A(?:\uFEFF)?---\r?\n(.*?)^(?:---|\.\.\.)[ \t]*(?:\r?\n|$)", RegexOptions.Singleline | RegexOptions.Multiline);
+        var header = ExportMetadata.Header().Match(markdown);
         var body = header.Success ? markdown[header.Length..] : markdown;
         var tags = new HashSet<string>(MarkdownTags.Extract(body), StringComparer.OrdinalIgnoreCase);
         if (!header.Success)
