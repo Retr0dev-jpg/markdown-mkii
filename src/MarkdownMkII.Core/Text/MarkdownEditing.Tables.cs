@@ -286,20 +286,15 @@ public static partial class MarkdownEditing
 
     public static EditResult? AddTableColumn(string text, int start, int length)
     {
-        return MutateTable(text, start, (map, first, last, _) =>
+        return MutateTable(text, start, (map, first, last, column) =>
         {
             var lines = Lines(map);
             for (var i = first; i <= last; i++)
             {
-                var line = lines[i];
-                if (!line.TrimEnd().EndsWith('|'))
-                {
-                    line += " |";
-                }
-
-                lines[i] = IsSeparatorRow(line)
-                    ? line.TrimEnd().TrimEnd('|') + " --- |"
-                    : line.TrimEnd().TrimEnd('|') + "  |";
+                var cells = SplitTableRow(lines[i]);
+                var separator = i == first + 1;
+                cells.Insert(Math.Min(column + 1, cells.Count), separator ? "---" : string.Empty);
+                lines[i] = JoinTableRow(cells, separator, TableIndent(lines[i]));
             }
 
             return RebuildLines(lines, text, start, 0);

@@ -96,6 +96,19 @@ public class TableEditingTests
         Assert.Equal(text + "  |  |  |\n", MarkdownEditing.AddTableRow(text, last, 0)!.Value.Text);
         Assert.Equal(text + "  |  |  |\n", MarkdownEditing.AdvanceTableCell(text, last, 0, reverse: false)!.Value.Text);
     }
+
+    [Theory]
+    [InlineData("| A | B |\n| --- | --- |\n| 1 | 2 |\n", 2, "| A |  | B |\n| --- | --- | --- |\n| 1 |  | 2 |\n")]
+    [InlineData("|a|b|\n|-|-|\n|1|2|", 3, "| a | b |  |\n| - | - | --- |\n| 1 | 2 |  |")]
+    [InlineData("| A | B |\r\n| :-- | --: |\r\n| 1 | 2 |\r\n", 6, "| A | B |  |\r\n| :-- | --: | --- |\r\n| 1 | 2 |  |\r\n")]
+    [InlineData("| A | B \\| |\n| --- | --- |\n| 1 | 2 |", 2, "| A |  | B \\| |\n| --- | --- | --- |\n| 1 |  | 2 |")]
+    public void AddTableColumn_Inserts_A_Cell_After_The_Caret_Column(string table, int caret, string expected)
+    {
+        var added = MarkdownEditing.AddTableColumn(table, caret, 0)!.Value.Text;
+
+        Assert.Equal(expected, added);
+        Assert.Equal(3, ParsedTable.Columns(added));
+    }
 }
 
 internal static class ParsedTable
