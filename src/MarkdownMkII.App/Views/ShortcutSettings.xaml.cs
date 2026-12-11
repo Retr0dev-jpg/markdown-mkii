@@ -42,21 +42,24 @@ public sealed partial class ShortcutSettings : UserControl
     {
         if (sender is not FrameworkElement { Tag: PaletteCommand command })
             return;
-        if (CommandGesture.TryParse(command.DefaultShortcut, out var gesture) && ShortcutService.Conflict(command, gesture, Commands)is { } other)
+        await ArchiveDialogs.RunAsync(async () =>
         {
-            await ArchiveDialogs.MessageAsync(command.Label, Strings.Format(Strings.DefaultMap, "ShortcutConflict", other));
-            return;
-        }
+            if (CommandGesture.TryParse(command.DefaultShortcut, out var gesture) && ShortcutService.Conflict(command, gesture, Commands)is { } other)
+            {
+                await ArchiveDialogs.MessageAsync(command.Label, Strings.Format(Strings.DefaultMap, "ShortcutConflict", other));
+                return;
+            }
 
-        await ShortcutService.ResetAsync(command.Id);
-        Refresh();
+            await ShortcutService.ResetAsync(command.Id);
+            Refresh();
+        });
     }
 
-    private async void OnResetAll(object sender, RoutedEventArgs e)
+    private async void OnResetAll(object sender, RoutedEventArgs e) => await ArchiveDialogs.RunAsync(async () =>
     {
         await ShortcutService.ResetAsync();
         Refresh();
-    }
+    });
 
     private async void OnEdit(object sender, RoutedEventArgs e)
     {

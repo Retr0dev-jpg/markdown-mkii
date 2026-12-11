@@ -28,8 +28,8 @@ internal static class BulkNoteActions
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Archive", "Operazione multipla fallita", ex);
-            if (!NoteSecurity.Blocking) await ArchiveDialogs.MessageAsync(Strings.T("BulkActions"), Strings.T("ArchiveActionFailed"));
+            DiagnosticsService.LogError("Archive", "Bulk action failed", ex);
+            if (!NoteSecurity.Blocking) await SafeTask.RunAsync("Archive", () => ArchiveDialogs.MessageAsync(Strings.T("BulkActions"), Strings.T("ArchiveActionFailed")));
         }
         finally { working = false; }
     }
