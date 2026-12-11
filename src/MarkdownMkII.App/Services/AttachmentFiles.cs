@@ -5,15 +5,44 @@ namespace MarkdownMkII.Services;
 /// <summary>Copies of attachments outside the archive: never partial, and reused only while intact.</summary>
 public static class AttachmentFiles
 {
+    private const int SharingViolation = unchecked((int)0x80070020), LockViolation = unchecked((int)0x80070021);
+
     /// <summary>Public attachments are named by the SHA-256 of their content, so a cached copy can be verified.</summary>
     public static bool IsIntactCopy(string path, string id)
     {
         try
         {
-            using var file = File.OpenRead(path);
+            // Word and Excel keep an open document under a write handle, which a read-only share mode would refuse.
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             return string.Equals(Convert.ToHexString(SHA256.HashData(file)), id, StringComparison.OrdinalIgnoreCase);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Makes <paramref name="path"/> the copy of the public attachment <paramref name="id"/> to launch: an intact copy is
+    /// kept and any other rewritten, except one that another program holds open and will not let go (Word, Excel). That
+    /// program shows it already, so it stays as it is.
+    /// </summary>
+    public static async Task EnsureCachedCopyAsync(string path, string id, Func<Stream, Task> copy)
+    {
+        if (!IsIntactCopy(path, id) && TryRemoveCopy(path))
+        {
+            await WriteAsync(path, copy);
+        }
+    }
+
+    private static bool TryRemoveCopy(string path)
+    {
+        try
+        {
+            File.Delete(path);
+            return true;
+        }
+        catch (IOException ex) when (ex.HResult is SharingViolation or LockViolation)
         {
             return false;
         }

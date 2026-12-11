@@ -119,11 +119,7 @@ public static class ArchiveAssets
             Directory.CreateDirectory(folder);
             var path = Path.Combine(folder, id + Path.GetExtension(name));
             // A copy left by a failed write or edited in another app must not be opened again.
-            if (!AttachmentFiles.IsIntactCopy(path, id))
-            {
-                await AttachmentFiles.WriteAsync(path, output => NoteArchive.Database.CopyAttachmentAsync(id, output));
-            }
-
+            await AttachmentFiles.EnsureCachedCopyAsync(path, id, output => NoteArchive.Database.CopyAttachmentAsync(id, output));
             await LocalFileLauncher.OpenAsync(path);
         }
         finally { CacheGate.Release(); }
