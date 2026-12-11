@@ -40,14 +40,16 @@ public sealed partial class OrganizationSettings : UserControl
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Archive", "Modifica etichetta fallita", ex);
-            await ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"), Strings.T("OrganizationNameConflict"));
+            DiagnosticsService.LogError("Archive", "Label change failed", ex);
+            await ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"),
+                ErrorMessages.IsNameConflict(ex) ? Strings.T("OrganizationNameConflict") : ErrorMessages.Text(ex));
         }
     }
 
     private async void OnAdd(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrWhiteSpace(NameBox.Text))
+        // A tag name is stored without its leading '#'.
+        if (string.IsNullOrWhiteSpace(Categories ? NameBox.Text : NameBox.Text.Trim().TrimStart('#')))
             return;
         await ChangeAsync(async () =>
         {

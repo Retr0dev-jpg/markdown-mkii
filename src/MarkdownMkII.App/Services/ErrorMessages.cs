@@ -1,4 +1,5 @@
 ﻿using MarkdownMkII.Services.Localization;
+using Microsoft.Data.Sqlite;
 
 namespace MarkdownMkII.Services;
 
@@ -18,4 +19,7 @@ internal static class ErrorMessages
     };
 
     public static string Text(Exception exception) => Strings.T(Key(exception));
+
+    /// <summary>Whether a label change failed because another label of that kind already has the name.</summary>
+    public static bool IsNameConflict(Exception exception) => exception is SqliteException { SqliteExtendedErrorCode: 2067 };
 }
