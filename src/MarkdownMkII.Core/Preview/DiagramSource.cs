@@ -29,12 +29,20 @@ public static class DiagramSource
 
     private static string? Convert(string? language, string code)
     {
-        if (IsPlantUml(language, code) && PlantUmlParser.TryParse(code, out var uml))
+        // The converters reject the input they know to be bad; a failure they missed keeps the fence as code too.
+        try
         {
-            return uml.ToMermaid();
-        }
+            if (IsPlantUml(language, code) && PlantUmlParser.TryParse(code, out var uml))
+            {
+                return uml.ToMermaid();
+            }
 
-        return IsDot(language) && DotParser.TryParse(code, out var dot) ? dot.ToMermaid() : null;
+            return IsDot(language) && DotParser.TryParse(code, out var dot) ? dot.ToMermaid() : null;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return null;
+        }
     }
 
     private static bool IsPlantUml(string? language, string code)
