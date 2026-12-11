@@ -147,10 +147,11 @@ public static class WikiIndex
             return ExtractBlock(map, heading.TrimStart('^').Trim()) ?? markdown;
         }
 
-        var section = TocExtractor.Extract(markdown).FirstOrDefault(node => MatchesHeading(node, heading));
-        return section is null
+        var outline = TocExtractor.Extract(markdown);
+        var index = FindHeading(outline, heading);
+        return index < 0
             ? markdown
-            : map.Text[map.OffsetOfLine(section.SourceLine)..map.OffsetOfLine(section.SourceEndLine + 1)];
+            : map.Text[map.OffsetOfLine(outline[index].SourceLine)..map.OffsetOfLine(outline[index].SourceEndLine + 1)];
     }
 
     public static bool ContainsHeading(string markdown, string heading)
@@ -167,7 +168,41 @@ public static class WikiIndex
             return ExtractBlock(new LineMap(markdown), heading.TrimStart('^').Trim()) is not null;
         }
 
-        return TocExtractor.Extract(markdown).Any(node => MatchesHeading(node, heading));
+        return FindHeading(TocExtractor.Extract(markdown), heading) >= 0;
+    }
+
+    /// <summary>
+    /// Index of the heading a wikilink heading names, or -1, as the preview and the warnings resolve it: the first
+    /// heading with that title (ignoring case), else the one with that id, else the first with the same anchor. Ids and
+    /// anchors collide ("C", "C#" and "C++" are all "c"), so a title comes first, and an empty anchor (an emoji title)
+    /// names nothing.
+    /// </summary>
+    internal static int FindHeading(IReadOnlyList<OutlineNode> outline, string heading)
+    {
+        heading = (heading ?? string.Empty).Trim();
+        if (heading.Length == 0)
+        {
+            return -1;
+        }
+
+        var anchor = MarkdownEditing.HeadingAnchor(heading);
+        bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        bool Title(int i) => Same(outline[i].Title, heading);
+        bool Id(int i) => Same(outline[i].Id, heading);
+        bool Anchor(int i) => anchor.Length > 0 && Same(MarkdownEditing.HeadingAnchor(outline[i].Title), anchor);
+
+        foreach (var matches in new Func<int, bool>[] { Title, Id, Anchor })
+        {
+            for (var i = 0; i < outline.Count; i++)
+            {
+                if (matches(i))
+                {
+                    return i;
+                }
+            }
+        }
+
+        return -1;
     }
 
     private const long MaxHeadingFileBytes = 2_000_000;
@@ -343,7 +378,7 @@ public static class WikiIndex
             heading = (heading ?? string.Empty).Trim();
             if (!heading.StartsWith('^'))
             {
-                return heading.Length > 0 && outline.Any(node => MatchesHeading(node, heading));
+                return FindHeading(outline, heading) >= 0;
             }
 
             var id = heading.TrimStart('^').Trim();
@@ -371,12 +406,6 @@ public static class WikiIndex
         title = trimmed[i..].Trim();
         return title.Length > 0;
     }
-
-    /// <summary>Whether a wikilink heading names <paramref name="node"/>: its title, id or anchor, ignoring case.</summary>
-    internal static bool MatchesHeading(OutlineNode node, string heading)
-        => string.Equals(node.Title, heading, StringComparison.OrdinalIgnoreCase) ||
-           string.Equals(node.Id, heading, StringComparison.OrdinalIgnoreCase) ||
-           string.Equals(MarkdownEditing.HeadingAnchor(node.Title), MarkdownEditing.HeadingAnchor(heading), StringComparison.OrdinalIgnoreCase);
 
     private static bool TryRead(string path, out string text)
         => WorkspaceScanner.TryReadText(path, out text);

@@ -586,10 +586,14 @@ public static class PreviewBuilder
         }
 
         var (lines, nodes) = state.Outline(document, markdown);
-        var node = nodes.FirstOrDefault(candidate => WikiIndex.MatchesHeading(candidate, heading));
-        return node is null
-            ? null
-            : (lines.Text[lines.OffsetOfLine(node.SourceLine)..lines.OffsetOfLine(node.SourceEndLine + 1)], "L" + node.SourceLine);
+        var index = WikiIndex.FindHeading(nodes, heading);
+        if (index < 0)
+        {
+            return null;
+        }
+
+        var node = nodes[index];
+        return (lines.Text[lines.OffsetOfLine(node.SourceLine)..lines.OffsetOfLine(node.SourceEndLine + 1)], "L" + node.SourceLine);
     }
 
     private static bool TryReadSnapshot(Dictionary<string, string> snapshots, string path, out string markdown)
