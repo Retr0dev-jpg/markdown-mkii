@@ -30,6 +30,48 @@ internal static class EditorPageRules
         return (last != first && HeadingFold.Reveal(tab.FoldedHeadings, tab.Outline, tab.Text, last)) || revealed;
     }
 
+    /// <summary>
+    /// The line in the current text of the outline row for the heading on <paramref name="line"/>, with identifier
+    /// <paramref name="id"/>; null when that heading is gone. The list comes from the last parse, which can predate the
+    /// latest keystrokes (always so without Live preview): the row's line then follows the edits made since and must
+    /// start a heading in a fresh parse. Identifiers change with a renamed heading or a duplicate title typed above.
+    /// </summary>
+    public static int? CurrentHeadingLine(NoteEditorViewModel tab, int line, string id)
+    {
+        if (tab.Parsed is not { } parsed || parsed.Text == tab.Text) return line;
+        var moved = LineAfterEdits(parsed.Text, tab.Text, line);
+        tab.Reparse();
+        if (moved is { } current && tab.Outline.Any(node => node.SourceLine == current)) return current;
+        // Rewritten together with the lines around it, or moved elsewhere: the identifier nearest to where it was.
+        return tab.Outline.Where(node => node.Id == id).MinBy(node => Math.Abs(node.SourceLine - line))?.SourceLine;
+    }
+
+    /// <summary>
+    /// Where <paramref name="line"/> of <paramref name="before"/> is in <paramref name="after"/>: an unchanged line moves
+    /// with the lines added or removed around it, and in a block of changed lines the n-th removed one becomes the n-th
+    /// added one (a line edited in place); null when the block added fewer lines.
+    /// </summary>
+    private static int? LineAfterEdits(string before, string after, int line)
+    {
+        var rows = TextDiff.Lines(before, after);
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (rows[i].Kind == '+' || rows[i].LeftLine != line) continue;
+            if (rows[i].Kind == ' ') return rows[i].RightLine;
+            // A block lists its removed lines, then its added ones.
+            var first = i;
+            while (first > 0 && rows[first - 1].Kind == '-') first--;
+            var added = i;
+            while (added < rows.Count && rows[added].Kind == '-') added++;
+            var end = added;
+            while (end < rows.Count && rows[end].Kind == '+') end++;
+            var index = added + (i - first);
+            return index < end ? rows[index].RightLine : null;
+        }
+
+        return null;
+    }
+
     private static bool SameEmbeds(NotePreviewContext? before, NotePreviewContext? after)
         => ReferenceEquals(before, after) || before is not null && after is not null && before.CurrentId == after.CurrentId &&
            before.Embedded.Count == after.Embedded.Count &&
