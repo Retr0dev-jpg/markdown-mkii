@@ -123,7 +123,7 @@ public sealed partial class NoteDatabase
         var key = IntegrityKey(db, master, accept);
         try
         {
-            var generation = Convert.ToInt64(Scalar(db, "SELECT IntegrityGeneration FROM Protection WHERE Id=1"));
+            var generation = StoredGeneration(db);
             var anchor = ReadAnchor(key);
             if (accept)
             {
@@ -168,12 +168,15 @@ public sealed partial class NoteDatabase
         finally { CryptographicOperations.ZeroMemory(key); }
     }
 
+    // Columns edited outside the app may hold any type; a value that is not an integer can match no seal.
+    private static long StoredGeneration(SqliteConnection db) => Scalar(db, "SELECT IntegrityGeneration FROM Protection WHERE Id=1") is long value ? value : -1;
+
     private string VerifierContext(SqliteConnection db)
         => Context("vault", Scalar(db, "SELECT IntegrityKey FROM Protection WHERE Id=1") is byte[] ? "verify:sealed" : "verify");
 
     private bool VerifierMatches(SqliteConnection db, byte[] key, params string[] kinds)
     {
-        var verifier = (byte[])Scalar(db, "SELECT Verifier FROM Protection WHERE Id=1")!;
+        if (Scalar(db, "SELECT Verifier FROM Protection WHERE Id=1") is not byte[] verifier) return false;
         foreach (var kind in kinds)
         {
             if (TryUnwrap(key, verifier, Context("vault", kind)) is not { } value) continue;
@@ -193,7 +196,7 @@ public sealed partial class NoteDatabase
         {
             AppendField(hmac, Encoding.UTF8.GetBytes(r.GetString(0)));
             AppendField(hmac, Encoding.UTF8.GetBytes(r.GetString(1)));
-            AppendField(hmac, (byte[])r[2]);
+            AppendField(hmac, r[2] as byte[]);
         }
         return hmac.GetHashAndReset();
     }
@@ -226,7 +229,7 @@ public sealed partial class NoteDatabase
         if (TryUnwrap(master, wrapped, Context("vault", "integrity")) is not { } key) { IntegrityReport = new(false, true, []); return; }
         try
         {
-            var generation = Convert.ToInt64(Scalar(db, "SELECT IntegrityGeneration FROM Protection WHERE Id=1"));
+            var generation = StoredGeneration(db);
             if (Scalar(db, "SELECT IntegritySeal FROM Protection WHERE Id=1") is not byte[] seal
                 || !CryptographicOperations.FixedTimeEquals(seal, ComputeSeal(db, key, generation)))
             {

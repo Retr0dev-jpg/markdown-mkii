@@ -319,6 +319,53 @@ public sealed class IntegrityTests : IDisposable
         Assert.True(restored.IntegrityReport!.RolledBack);
     }
 
+    [Fact]
+    public async Task MalformedSealKeyIsReportedAndRecoveryStillWorks()
+    {
+        var db = Open();
+        var code = await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Private", "body");
+        await db.LockAsync();
+        Raw(db, "UPDATE Protection SET IntegrityKey=x'00' WHERE Id=1");
+
+        Assert.True(await db.TryUnlockAsync(Password));
+        Assert.True(db.IntegrityReport!.Unverifiable);
+        await db.LockAsync();
+        using (var prepared = await db.PrepareCredentialsAsync(CredentialChange.Recover, code, NewPassword))
+            await db.CommitCredentialsAsync(prepared!);
+        Assert.True(db.IntegrityReport!.Unverifiable);
+        await db.AcceptIntegrityAsync();
+        await db.LockAsync();
+        await db.UnlockAsync(NewPassword);
+        Assert.Null(db.IntegrityReport);
+        Assert.Equal("body", (await db.GetAsync(note.Summary.Id))!.Markdown);
+    }
+
+    [Fact]
+    public async Task VerifierOrDigestOfTheWrongTypeIsReportedInsteadOfFailingTheUnlock()
+    {
+        var db = Open();
+        await db.ConfigureProtectionAsync(Password);
+        await db.CreateProtectedAsync("Private", "body");
+        await db.LockAsync();
+        Raw(db, "UPDATE Integrity SET Digest='text' WHERE Kind='n'");
+        Assert.True(await db.TryUnlockAsync(Password));
+        Assert.True(db.IntegrityReport!.Unverifiable);
+        await db.AcceptIntegrityAsync();
+        await db.LockAsync();
+        Raw(db, "UPDATE Protection SET IntegrityGeneration='text' WHERE Id=1");
+        Assert.True(await db.TryUnlockAsync(Password));
+        Assert.True(db.IntegrityReport!.Unverifiable);
+        await db.AcceptIntegrityAsync();
+
+        await db.LockAsync();
+        Raw(db, "UPDATE Protection SET Verifier=NULL WHERE Id=1");
+        await Assert.ThrowsAsync<ProtectionAuthenticationException>(() => db.UnlockWithDeviceAsync(() => new byte[32]));
+        Raw(db, "UPDATE Protection SET IntegrityKey=NULL,Verifier=x'01'||randomblob(40) WHERE Id=1");
+        Assert.True(await db.TryUnlockAsync(Password));
+        Assert.True(db.IntegrityReport!.Unverifiable);
+    }
+
     private byte[] AnchorValue() => Assert.Single(anchor.Values).Value.ToArray();
 
     // Plain SQL fires the app's triggers, which queue the row as an outside tool would.

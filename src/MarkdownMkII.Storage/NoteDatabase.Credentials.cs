@@ -51,10 +51,11 @@ public sealed partial class NoteDatabase
         try { return TryUnwrap(derived, (byte[])r[2], Context("vault", "password")); }
         finally { CryptographicOperations.ZeroMemory(derived); }
     }
+    // A truncated blob or an unknown format byte is as unreadable as a wrong key, not a reason to fail.
     private static byte[]? TryUnwrap(byte[] key, byte[] value, string context)
     {
         try { return NoteCipher.Decrypt(key, value, context); }
-        catch (AuthenticationTagMismatchException) { return null; }
+        catch (CryptographicException) { return null; }
     }
     public async Task<bool> TryUnlockAsync(string password)
     {
