@@ -118,6 +118,18 @@ public sealed class CredentialsAndBulkTests : IDisposable
         Assert.NotNull(newAccepted);
     }
 
+    [Fact]
+    public async Task RecoveryCodePastedWithLineBreaksOrTypographicDashesIsAccepted()
+    {
+        var db = Database;
+        var code = await db.ConfigureProtectionAsync(Password);
+        var pasted = " " + code.Replace('-', '–').Insert(17, "\r\n").Insert(30, " \t").ToLowerInvariant() + "\n";
+        using (var accepted = await db.PrepareCredentialsAsync(CredentialChange.Recover, pasted, Replacement))
+            Assert.NotNull(accepted);
+        Assert.Null(await db.PrepareCredentialsAsync(CredentialChange.Recover, code[..^1], Replacement));
+        Assert.Null(await db.PrepareCredentialsAsync(CredentialChange.Recover, code + "0", Replacement));
+    }
+
     private sealed class InlineProgress(Action<BulkProgress> report) : IProgress<BulkProgress>
     {
         public void Report(BulkProgress value) => report(value);
