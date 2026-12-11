@@ -370,7 +370,7 @@
   <data name="SettingsLogFile.Description" xml:space="preserve"><value>Apri il registro per consultare gli eventi dell’app.</value></data>
   <data name="SettingsReset.Description" xml:space="preserve"><value>Ripristina le preferenze iniziali; conserva note e lingua.</value></data>
   <data name="SecurityHelloRetired" xml:space="preserve"><value>La chiave dell’archivio è stata rinnovata, quindi lo sblocco con Windows Hello è stato disattivato. Puoi riattivarlo nelle impostazioni di sicurezza.</value></data>
-  <data name="SecurityDamagedNotes" xml:space="preserve"><value>Note protette danneggiate: {0}. Le note danneggiate non possono essere aperte; le altre sono state sbloccate normalmente. Per i contenuti persi usa un backup.</value></data>
+  <data name="SecurityDamagedNotes" xml:space="preserve"><value>Note protette danneggiate: {0}. Il loro contenuto o i loro dettagli potrebbero essere persi; le altre note sono state sbloccate normalmente. Per ciò che è andato perso usa un backup.</value></data>
   <data name="SecurityIntegrityTitle" xml:space="preserve"><value>Controllo di integrità delle note protette</value></data>
   <data name="SecurityIntegrityUnverifiable" xml:space="preserve"><value>Il sigillo che protegge l’archivio delle note protette manca o è stato alterato, quindi non è possibile stabilire quali note siano state modificate fuori dall’app.</value></data>
   <data name="SecurityIntegrityRolledBack" xml:space="preserve"><value>L’archivio è più vecchio dell’ultimo stato salvato su questo dispositivo: è stato sostituito con una copia precedente.</value></data>
