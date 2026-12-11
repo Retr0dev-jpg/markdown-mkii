@@ -1,4 +1,5 @@
-﻿using MarkdownMkII.Core.Text;
+﻿using System.Text;
+using MarkdownMkII.Core.Text;
 
 namespace MarkdownMkII.Core.Tests;
 
@@ -78,5 +79,30 @@ public class TextFileCodecTests
         byte[] original = [.. Enumerable.Range(0, 256).Where(b => b is not ('\r' or '\n')).Select(b => (byte)b)];
         var (text, profile) = TextFileCodec.Decode(original);
         Assert.Equal(original, TextFileCodec.Encode(text, profile));
+    }
+
+    [Fact]
+    public void Utf32_Byte_Order_Marks_Are_Not_Read_As_Utf16()
+    {
+        byte[] little = [.. Encoding.UTF32.GetPreamble(), .. Encoding.UTF32.GetBytes("città\r\n")];
+        var (text, profile) = TextFileCodec.Decode(little);
+        Assert.Equal("città\n", text);
+        Assert.Equal(TextEncodingKind.Utf32Le, profile.Encoding);
+        Assert.Equal(little, TextFileCodec.Encode(text, profile));
+
+        var bigEndian = new UTF32Encoding(bigEndian: true, byteOrderMark: true);
+        byte[] big = [.. bigEndian.GetPreamble(), .. bigEndian.GetBytes("città")];
+        (text, profile) = TextFileCodec.Decode(big);
+        Assert.Equal("città", text);
+        Assert.Equal(TextEncodingKind.Utf32Be, profile.Encoding);
+        Assert.Equal(big, TextFileCodec.Encode(text, profile));
+    }
+
+    [Fact]
+    public void Utf16_Big_Endian_Without_Bom_Is_Detected()
+    {
+        var (text, profile) = TextFileCodec.Decode(Encoding.BigEndianUnicode.GetBytes("# Titolo\nTesto"));
+        Assert.Equal("# Titolo\nTesto", text);
+        Assert.Equal(TextEncodingKind.Utf16Be, profile.Encoding);
     }
 }

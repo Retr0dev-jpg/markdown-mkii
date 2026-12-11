@@ -9,7 +9,9 @@ public enum TextEncodingKind
     Utf16Le,
     Utf16Be,
     /// <summary>Legacy "ANSI" text: a file that is not valid UTF-8 is read and written as Windows-1252.</summary>
-    Windows1252
+    Windows1252,
+    Utf32Le,
+    Utf32Be
 }
 
 public enum NewlineKind
@@ -32,6 +34,8 @@ public static class TextFileCodec
     private static readonly Encoding Windows1252 = CodePagesEncodingProvider.Instance.GetEncoding(
         1252, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback)!;
 
+    private static readonly UTF32Encoding Utf32BigEndian = new(bigEndian: true, byteOrderMark: true);
+
     public static (string Text, TextFileProfile Profile) Decode(ReadOnlySpan<byte> bytes)
     {
         var encoding = DetectEncoding(bytes, out var preamble);
@@ -44,6 +48,12 @@ public static class TextFileCodec
                 break;
             case TextEncodingKind.Utf16Be:
                 text = Encoding.BigEndianUnicode.GetString(payload);
+                break;
+            case TextEncodingKind.Utf32Le:
+                text = Encoding.UTF32.GetString(payload);
+                break;
+            case TextEncodingKind.Utf32Be:
+                text = Utf32BigEndian.GetString(payload);
                 break;
             default:
                 try
@@ -96,6 +106,8 @@ public static class TextFileCodec
         {
             TextEncodingKind.Utf16Le => Encoding.Unicode.GetBytes(text),
             TextEncodingKind.Utf16Be => Encoding.BigEndianUnicode.GetBytes(text),
+            TextEncodingKind.Utf32Le => Encoding.UTF32.GetBytes(text),
+            TextEncodingKind.Utf32Be => Utf32BigEndian.GetBytes(text),
             _ => Encoding.UTF8.GetBytes(text)
         };
 
@@ -104,6 +116,8 @@ public static class TextFileCodec
             TextEncodingKind.Utf8Bom => Encoding.UTF8.GetPreamble(),
             TextEncodingKind.Utf16Le => Encoding.Unicode.GetPreamble(),
             TextEncodingKind.Utf16Be => Encoding.BigEndianUnicode.GetPreamble(),
+            TextEncodingKind.Utf32Le => Encoding.UTF32.GetPreamble(),
+            TextEncodingKind.Utf32Be => Utf32BigEndian.GetPreamble(),
             _ => []
         };
 
@@ -127,6 +141,19 @@ public static class TextFileCodec
             return TextEncodingKind.Utf8Bom;
         }
 
+        // FF FE 00 00 also starts a UTF-16 LE file, so the UTF-32 marks come first.
+        if (bytes.Length >= 4 && bytes.Length % 4 == 0 && bytes[0] == 0xFF && bytes[1] == 0xFE && bytes[2] == 0 && bytes[3] == 0)
+        {
+            preamble = 4;
+            return TextEncodingKind.Utf32Le;
+        }
+
+        if (bytes.Length >= 4 && bytes[0] == 0 && bytes[1] == 0 && bytes[2] == 0xFE && bytes[3] == 0xFF)
+        {
+            preamble = 4;
+            return TextEncodingKind.Utf32Be;
+        }
+
         if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
         {
             preamble = 2;
@@ -139,15 +166,21 @@ public static class TextFileCodec
             return TextEncodingKind.Utf16Be;
         }
 
-        if (LooksLikeUtf16Le(bytes))
+        if (LooksLikeUtf16(bytes, highByte: 1))
         {
             return TextEncodingKind.Utf16Le;
+        }
+
+        if (LooksLikeUtf16(bytes, highByte: 0))
+        {
+            return TextEncodingKind.Utf16Be;
         }
 
         return TextEncodingKind.Utf8;
     }
 
-    private static bool LooksLikeUtf16Le(ReadOnlySpan<byte> bytes)
+    /// <summary>Text without a BOM whose high bytes (odd offsets in LE, even in BE) are mostly zero, as in Latin text.</summary>
+    private static bool LooksLikeUtf16(ReadOnlySpan<byte> bytes, int highByte)
     {
         if (bytes.Length < 4 || bytes.Length % 2 != 0)
         {
@@ -156,7 +189,7 @@ public static class TextFileCodec
 
         var nuls = 0;
         var limit = Math.Min(bytes.Length, 64);
-        for (var i = 1; i < limit; i += 2)
+        for (var i = highByte; i < limit; i += 2)
         {
             if (bytes[i] == 0)
             {
