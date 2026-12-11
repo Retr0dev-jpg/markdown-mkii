@@ -12,7 +12,7 @@ public static partial class MarkdownEditing
 
         var map = new LineMap(text);
         var line = map.LineOfOffset(Math.Clamp(start, 0, text.Length));
-        if (TableLineRange(map, line) is null)
+        if (TableLineRange(map, line) is not { } block)
         {
             return null;
         }
@@ -63,7 +63,7 @@ public static partial class MarkdownEditing
             var newline = PreferredNewline(text);
             var inserted = EmptyTableRow(TableIndent(lineText), cells.Count) + newline;
             var prefixLength = 0;
-            var insertAt = map.OffsetOfLine(line + 1);
+            var insertAt = map.OffsetOfLine(Math.Max(line, block.First + 1) + 1);
             if (insertAt > text.Length)
             {
                 insertAt = text.Length;
@@ -131,24 +131,15 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         var map = new LineMap(text);
         var line = map.LineOfOffset(Math.Clamp(start, 0, text.Length));
-        if (TableLineRange(map, line) is null)
+        if (TableLineRange(map, line) is not { } block)
         {
             return null;
         }
 
-        while (line < map.LineCount && IsSeparatorRow(map.LineText(line)))
-        {
-            line++;
-        }
-
-        if (line >= map.LineCount || !IsTableRow(map.LineText(line)))
-        {
-            return null;
-        }
-
-        var cells = TableCellRanges(map.LineText(line));
-        var inserted = EmptyTableRow(TableIndent(map.LineText(line)), cells.Count) + "\n";
-        var insertAt = map.OffsetOfLine(line + 1);
+        var header = map.LineText(block.First);
+        var inserted = EmptyTableRow(TableIndent(header), TableCellRanges(header).Count) + "\n";
+        // From the header or the delimiter row, the new row becomes the first body row.
+        var insertAt = map.OffsetOfLine(Math.Max(line, block.First + 1) + 1);
         if (insertAt > text.Length)
         {
             insertAt = text.Length;
@@ -172,13 +163,14 @@ public static partial class MarkdownEditing
         var map = new LineMap(text);
         var line = map.LineOfOffset(Math.Clamp(start, 0, text.Length));
         var raw = map.LineText(line);
-        if (TableLineRange(map, line) is null || IsSeparatorRow(raw))
+        if (TableLineRange(map, line) is not { } block || line == block.First + 1)
         {
             return null;
         }
 
         var copy = raw + "\n";
-        var insertAt = map.OffsetOfLine(line + 1);
+        // A copy of the header goes below the delimiter row, as the first body row.
+        var insertAt = map.OffsetOfLine((line == block.First ? line + 1 : line) + 1);
         if (insertAt > text.Length)
         {
             insertAt = text.Length;

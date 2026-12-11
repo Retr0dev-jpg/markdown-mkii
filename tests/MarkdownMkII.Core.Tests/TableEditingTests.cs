@@ -146,6 +146,26 @@ public class TableEditingTests
         var aligned = MarkdownEditing.AlignTableColumn(formatted.Text, formatted.Text.IndexOf("Qty", StringComparison.Ordinal) + 1, 0, "right")!.Value;
         Assert.Equal(aligned.Text.IndexOf("Qty", StringComparison.Ordinal) + 1, aligned.SelectionStart);
     }
+
+    [Fact]
+    public void Rows_Added_From_The_Header_Go_Below_The_Delimiter_Row()
+    {
+        const string table = "| A | B |\n| --- | --- |\n| 1 | 2 |\n";
+        var delimiter = table.IndexOf("---", StringComparison.Ordinal);
+
+        var added = MarkdownEditing.AddTableRow(table, 2, 0)!.Value;
+        Assert.Equal("| A | B |\n| --- | --- |\n|  |  |\n| 1 | 2 |\n", added.Text);
+        Assert.Equal(3, ParsedTable.Rows(added.Text));
+        Assert.Equal(added.Text, MarkdownEditing.AddTableRow(table, delimiter, 0)!.Value.Text);
+        Assert.Equal("| A | B |\n| --- | --- |\n| A | B |\n| 1 | 2 |\n", MarkdownEditing.DuplicateTableRow(table, 2, 0)!.Value.Text);
+        Assert.Null(MarkdownEditing.DuplicateTableRow(table, delimiter, 0));
+
+        const string headerOnly = "| A | B |\n| --- | --- |";
+        var tab = MarkdownEditing.AdvanceTableCell(headerOnly, headerOnly.IndexOf('B', StringComparison.Ordinal), 0, reverse: false)!.Value;
+        Assert.Equal(headerOnly + "\n|  |  |\n", tab.Text);
+        Assert.Equal(2, ParsedTable.Rows(tab.Text));
+        Assert.Equal(headerOnly + "\n|  |  |\n", MarkdownEditing.AddTableRow(headerOnly, headerOnly.Length, 0)!.Value.Text);
+    }
 }
 
 internal static class ParsedTable
