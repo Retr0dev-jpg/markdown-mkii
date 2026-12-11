@@ -6,8 +6,10 @@ namespace MarkdownMkII.Core.Text;
 
 public static partial class MarkdownTags
 {
+    private const int MaxLength = 64;
+
     // A tag starts a word of prose; code, links, headings and an escaped '#' are not prose.
-    [GeneratedRegex(@"(?<!\S)#([A-Za-z][\w\-]{0,40})")]
+    [GeneratedRegex(@"(?<!\S)#(\p{L}[\p{L}\p{M}\p{Nd}_\-/]*)")]
     private static partial Regex Pattern();
 
     public static IReadOnlyList<string> Extract(
@@ -24,7 +26,11 @@ public static partial class MarkdownTags
         {
             foreach (Match match in Pattern().Matches(text))
             {
-                tags.Add(match.Groups[1].Value);
+                var tag = match.Groups[1].Value.TrimEnd('/');
+                if (tag.Length <= MaxLength)
+                {
+                    tags.Add(tag);
+                }
             }
         }
 
@@ -37,9 +43,13 @@ public static partial class MarkdownTags
                     continue;
                 }
 
-                foreach (var piece in raw.Split([',', ' ', '[', ']', '|'], StringSplitOptions.RemoveEmptyEntries))
+                // A list splits on its items, a plain value on commas and spaces, as the import does.
+                var items = raw.TrimStart().StartsWith('[')
+                    ? FrontMatter.List(frontMatter, key)
+                    : raw.Split([',', ' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+                foreach (var item in items)
                 {
-                    var tag = piece.Trim().Trim('#');
+                    var tag = item.Trim().TrimStart('#');
                     if (tag.Length > 0)
                     {
                         tags.Add(tag);

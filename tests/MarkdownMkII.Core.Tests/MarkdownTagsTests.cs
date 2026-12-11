@@ -36,4 +36,22 @@ public class MarkdownTagsTests
     {
         Assert.Equal(["bold", "next", "task"], MarkdownTags.Extract("**#bold** text\n- [ ] do it #task\n  #next line"));
     }
+
+    [Fact]
+    public void Unicode_And_Nested_Tags_Are_Kept_Whole_And_Long_Ones_Are_Rejected()
+    {
+        var tags = MarkdownTags.Extract("#Übersicht #évènement #日本 #project/alpha #trail/ #" + new string('x', 70));
+        Assert.Equal(["project/alpha", "trail", "évènement", "Übersicht", "日本"], tags);
+    }
+
+    [Fact]
+    public void Front_Matter_Tags_Are_Unquoted_List_Items()
+    {
+        FrontMatter.TryParse("tags: [\"go\", \"web\"]\n", out var flow);
+        Assert.Equal(["go", "web"], MarkdownTags.Extract(string.Empty, flow));
+        FrontMatter.TryParse("tags:\n  - c#\n  - \"#ui\"\n", out var block);
+        Assert.Equal(["c#", "ui"], MarkdownTags.Extract(string.Empty, block));
+        FrontMatter.TryParse("tag: a b, c\n", out var plain);
+        Assert.Equal(["a", "b", "c"], MarkdownTags.Extract(string.Empty, plain));
+    }
 }
