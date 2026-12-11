@@ -449,7 +449,8 @@ public static class PreviewBuilder
         return (emphasis.DelimiterChar, emphasis.DelimiterCount) switch
         {
             ('*', 2) or ('_', 2) => new StrongInline(children),
-            ('*', 1) or ('_', 1) => new EmphasisInline(children),
+            // ""Title"" is a citation, which the export renders as <cite>.
+            ('*', 1) or ('_', 1) or ('"', 2) => new EmphasisInline(children),
             ('~', 2) => new StrikethroughInline(children),
             ('~', 1) => new SubscriptInline(children),
             ('^', _) => new SuperscriptInline(children),

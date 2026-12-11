@@ -19,6 +19,14 @@ public class PreviewMarkupTests
     }
 
     [Fact]
+    public void Citation_Is_Italic_Like_The_Exported_Cite_Element()
+    {
+        var paragraph = Assert.IsType<ParagraphBlockIr>(Assert.Single(PreviewBuilder.Build("\"\"The Art of Computer Programming\"\"").Blocks));
+        var citation = Assert.IsType<EmphasisInline>(Assert.Single(paragraph.Inlines));
+        Assert.Equal("The Art of Computer Programming", Assert.IsType<TextInline>(Assert.Single(citation.Children)).Text);
+    }
+
+    [Fact]
     public void Heading_Ids_Front_Matter_And_List_Starts_Need_No_Fallbacks()
     {
         var preview = PreviewBuilder.Build("---\ntitle: T\n---\n# Hello, World!\n\n#\n");
