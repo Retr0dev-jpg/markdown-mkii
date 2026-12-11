@@ -327,13 +327,9 @@ public sealed partial class MarkdownTransfer(NoteDatabase database)
                     if (!AttachmentId().IsMatch(id))
                         continue;
                     var name = await database.AttachmentNameAsync(id, note.Summary.Id);
-                    if (name is null)
+                    if (name is null || AttachmentPath(Path.Combine(folder, "attachments"), id, name) is not { } destination)
                         continue;
-                    var extension = Path.GetExtension(name);
-                    var relative = "attachments/" + id + (FileExtension().IsMatch(extension) ? extension : "");
-                    var destination = Path.Combine(folder, relative.Replace('/', Path.DirectorySeparatorChar));
-                    if (!IsUnder(Path.GetFullPath(folder), Path.GetFullPath(destination)))
-                        continue;
+                    var relative = "attachments/" + Path.GetFileName(destination);
                     Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                     if (!File.Exists(destination))
                     {
@@ -376,6 +372,21 @@ public sealed partial class MarkdownTransfer(NoteDatabase database)
         }
         // A note deleted meanwhile is skipped, like one already gone: only the notes a stop left out are not executed.
         return new(completed, [], failed, ids.Count - notes.Count + deleted, notes.Count - completed.Count - failed.Count - deleted, false);
+    }
+
+    /// <summary>
+    /// The file in <paramref name="folder"/> that receives attachment <paramref name="id"/> outside the archive, or null
+    /// for an id the app does not create. The id comes from note text and the name from the archive, so neither may shape
+    /// the path: only a plain extension is kept, and the file must stay inside the folder.
+    /// </summary>
+    public static string? AttachmentPath(string folder, string id, string name)
+    {
+        if (!AttachmentId().IsMatch(id))
+            return null;
+        var extension = Path.GetExtension(name);
+        var root = Path.GetFullPath(folder);
+        var path = Path.GetFullPath(Path.Combine(root, id + (FileExtension().IsMatch(extension) ? extension : "")));
+        return IsUnder(root, path) ? path : null;
     }
 
     // App ids are SHA-256 hex or p-<note id>-<hex>; letters, digits, '-' and '_' cannot leave a folder.

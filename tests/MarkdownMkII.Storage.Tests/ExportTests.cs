@@ -62,6 +62,30 @@ public sealed class ExportTests : IDisposable
         Assert.Contains("(attachments/" + hash + ")", exported);
     }
 
+    // The HTML export and the attachment cache used the id from the note text as a file name: a restored backup
+    // could make them write outside their folder.
+    [Theory]
+    [InlineData("C:/Users/Public/evil", "x.bat")]
+    [InlineData("../../evil", "x.png")]
+    [InlineData("..\\evil", "x.png")]
+    [InlineData("\\\\host\\share\\evil", "x.png")]
+    [InlineData("evil:stream", "x.png")]
+    [InlineData("", "x.png")]
+    public void AnAttachmentIdThatCouldNameAnotherFileHasNoPath(string id, string name)
+        => Assert.Null(MarkdownTransfer.AttachmentPath(Output, id, name));
+
+    [Fact]
+    public void AnAttachmentPathStaysInItsFolderWithAPlainExtension()
+    {
+        var hash = new string('a', 64);
+        var protectedId = "p-" + new string('b', 32) + "-" + new string('c', 64);
+
+        Assert.Equal(Path.Combine(Output, hash + ".png"), MarkdownTransfer.AttachmentPath(Output, hash, "photo.png"));
+        Assert.Equal(Path.Combine(Output, protectedId + ".pdf"), MarkdownTransfer.AttachmentPath(Output, protectedId, "Report.pdf"));
+        Assert.Equal(Path.Combine(Output, hash), MarkdownTransfer.AttachmentPath(Output, hash, "x.p:ng"));
+        Assert.Equal(Path.Combine(Output, hash), MarkdownTransfer.AttachmentPath(Output, hash, "no extension"));
+    }
+
     [Fact]
     public async Task AnExportStoppedByASessionChangeIsAnError()
     {
