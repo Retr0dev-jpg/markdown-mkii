@@ -43,36 +43,30 @@ public static partial class MarkdownEditing
         }
 
         OutlineNode? sibling = null;
-        if (direction < 0)
+        var step = direction < 0 ? -1 : 1;
+        for (var i = index + step; i >= 0 && i < outline.Count; i += step)
         {
-            for (var i = index - 1; i >= 0; i--)
+            // A heading in a quote or list item has its section inside that block: it is a sibling only of nested
+            // headings before the next top-level one, and top-level sections step over it.
+            if (outline[i].Nested != current.Nested)
             {
-                if (outline[i].Level < current.Level)
+                if (current.Nested)
                 {
                     break;
                 }
 
-                if (outline[i].Level == current.Level)
-                {
-                    sibling = outline[i];
-                    break;
-                }
+                continue;
             }
-        }
-        else
-        {
-            for (var i = index + 1; i < outline.Count; i++)
-            {
-                if (outline[i].Level < current.Level)
-                {
-                    break;
-                }
 
-                if (outline[i].Level == current.Level)
-                {
-                    sibling = outline[i];
-                    break;
-                }
+            if (outline[i].Level < current.Level)
+            {
+                break;
+            }
+
+            if (outline[i].Level == current.Level)
+            {
+                sibling = outline[i];
+                break;
             }
         }
 
