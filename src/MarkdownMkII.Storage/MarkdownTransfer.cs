@@ -267,6 +267,7 @@ public sealed partial class MarkdownTransfer(NoteDatabase database)
     private async Task<BulkResult> ExportCoreAsync(IReadOnlyList<string> ids, string folder, IProgress<BulkProgress>? progress, CancellationToken token)
     {
         var completed = new List<string>(); var failed = new List<string>();
+        var deleted = 0;
         // A lock changes the session: text already decrypted must not be written after it.
         var session = database.SessionVersion;
         bool Locked() => database.SessionVersion != session || token.IsCancellationRequested;
@@ -300,7 +301,10 @@ public sealed partial class MarkdownTransfer(NoteDatabase database)
             var note = await database.GetAsync(summary.Id, token);
             if (Locked()) break;
             if (note is null)
+            {
+                deleted++;
                 continue;
+            }
             var text = note.Markdown;
             foreach (var link in MarkdownReference.Parse(text).OrderByDescending(r => r.Start))
             {
@@ -361,7 +365,8 @@ public sealed partial class MarkdownTransfer(NoteDatabase database)
             { failed.Add(summary.Id); }
             progress?.Report(new(completed.Count, 0, failed.Count, ids.Count));
         }
-        return new(completed, [], failed, ids.Count - notes.Count, notes.Count - completed.Count - failed.Count, false);
+        // A note deleted meanwhile is skipped, like one already gone: only the notes a stop left out are not executed.
+        return new(completed, [], failed, ids.Count - notes.Count + deleted, notes.Count - completed.Count - failed.Count - deleted, false);
     }
 
     // App ids are SHA-256 hex or p-<note id>-<hex>; letters, digits, '-' and '_' cannot leave a folder.

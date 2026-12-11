@@ -79,6 +79,25 @@ public sealed class ExportTests : IDisposable
     }
 
     [Fact]
+    public async Task ANoteDeletedDuringTheExportIsSkippedRatherThanReportedAsAStop()
+    {
+        var db = Database;
+        var first = await db.CreateAsync("First", "one");
+        var second = await db.CreateAsync("Second", "two");
+        var deleted = false;
+
+        await new MarkdownTransfer(db).ExportAsync([first.Summary.Id, second.Summary.Id], Output, new InlineProgress(_ =>
+        {
+            if (deleted) return;
+            deleted = true;
+            db.SetStateAsync(second.Summary.Id, false, true).GetAwaiter().GetResult();
+            db.DeletePermanentlyAsync(second.Summary.Id).GetAwaiter().GetResult();
+        }));
+
+        Assert.Equal(["First.md"], Directory.GetFiles(Output, "*.md").Select(Path.GetFileName));
+    }
+
+    [Fact]
     public async Task ADamagedNoteFailsAloneAndTheOthersAreExported()
     {
         var db = Database;
