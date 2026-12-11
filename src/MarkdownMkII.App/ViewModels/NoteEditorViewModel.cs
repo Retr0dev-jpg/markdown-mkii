@@ -89,7 +89,8 @@ public partial class NoteEditorViewModel : ObservableObject
         NoteResources = new(NoteId, new Dictionary<string, EmbeddedNote>());
         Version = note.Version;
         UpdateArchiveMetadata(note.Summary);
-        Text = note.Markdown;
+        // Older Windows builds stored templated notes with CRLF; the editor works with LF, like files and paste.
+        Text = DocumentStore.NormalizeNewlines(note.Markdown);
         IsDirty = false;
         ResetUndoHistory();
         Reparse();
