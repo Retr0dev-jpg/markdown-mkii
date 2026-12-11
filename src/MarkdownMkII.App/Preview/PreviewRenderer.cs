@@ -757,6 +757,9 @@ public sealed class PreviewRenderer
         return hyper;
     }
 
+    private static async Task ShowAttachmentAsync(Image preview, string uri) =>
+        preview.Source = await ArchiveAssets.AttachmentImageAsync(uri);
+
     private static bool HoldsElements(Microsoft.UI.Xaml.Documents.Inline inline) => inline switch
     {
         InlineUIContainer or Hyperlink => true,
@@ -833,14 +836,19 @@ public sealed class PreviewRenderer
 
         try
         {
-            var bitmap = new BitmapImage();
+            var preview = new Image
+            {
+                MaxHeight = 360,
+                Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Left
+            };
             if (target == ImageTarget.Attachment)
             {
-                _ = ArchiveAssets.LoadImageAsync(bitmap, image.Url);
+                _ = ShowAttachmentAsync(preview, image.Url);
             }
             else if (target == ImageTarget.Remote)
             {
-                bitmap.UriSource = new Uri(image.Url);
+                preview.Source = new BitmapImage(new Uri(image.Url));
             }
             else
             {
@@ -851,44 +859,39 @@ public sealed class PreviewRenderer
                     return container;
                 }
 
-                bitmap.UriSource = new Uri(Path.GetFullPath(local));
+                preview.Source = new BitmapImage(new Uri(Path.GetFullPath(local)));
             }
 
-            var preview = new Image
-            {
-                Source = bitmap,
-                MaxHeight = 360,
-                Stretch = Stretch.Uniform,
-                HorizontalAlignment = HorizontalAlignment.Left
-            };
             container.Child = preview;
             if (inLink)
             {
                 return container;
             }
 
-            var flyout = new Flyout
-            {
-                Content = new ScrollViewer
-                {
-                    ZoomMode = ZoomMode.Enabled,
-                    MinZoomFactor = 0.5f,
-                    MaxZoomFactor = 4,
-                    HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                    Width = 720,
-                    Height = 520,
-                    Content = new Image
-                    {
-                        Source = bitmap,
-                        Stretch = Stretch.Uniform
-                    }
-                },
-                Placement = FlyoutPlacementMode.Bottom
-            };
+            Flyout? flyout = null;
             preview.Tapped += (_, args) =>
             {
                 args.Handled = true;
+                if (preview.Source is not { } source)
+                {
+                    return;
+                }
+
+                flyout ??= new Flyout
+                {
+                    Content = new ScrollViewer
+                    {
+                        ZoomMode = ZoomMode.Enabled,
+                        MinZoomFactor = 0.5f,
+                        MaxZoomFactor = 4,
+                        HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                        Width = 720,
+                        Height = 520,
+                        Content = new Image { Source = source, Stretch = Stretch.Uniform }
+                    },
+                    Placement = FlyoutPlacementMode.Bottom
+                };
                 flyout.ShowAt(preview);
             };
         }

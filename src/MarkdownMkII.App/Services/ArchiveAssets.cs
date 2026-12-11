@@ -3,6 +3,7 @@ using MarkdownMkII.Services.Localization;
 using MarkdownMkII.Storage;
 using System.Security.Cryptography;
 using MarkdownMkII.Core.Preview;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using System.Runtime.InteropServices.WindowsRuntime;
 
@@ -22,22 +23,50 @@ public static class ArchiveAssets
         return id is null ? null : "attachment://" + id;
     }
 
-    public static async Task LoadImageAsync(BitmapImage bitmap, string uri)
+    private const int MaxImages = 64;
+
+    /// <summary>Decoded attachment images of this session; UI thread only. Protected ones go when notes lock.</summary>
+    private static readonly Dictionary<string, Task<ImageSource?>> Images = new(StringComparer.Ordinal);
+    private static long imagesSession = -1;
+
+    /// <summary>
+    /// The decoded image of an attachment, or null when it is missing or unreadable. Shared by every render, so a refresh
+    /// does not look up, decrypt and decode each image again.
+    /// </summary>
+    public static Task<ImageSource?> AttachmentImageAsync(string uri)
+    {
+        var session = NoteArchive.Database.SessionVersion;
+        if (session != imagesSession || Images.Count >= MaxImages)
+        {
+            Images.Clear();
+            imagesSession = session;
+        }
+
+        // A failed load is tried again: the attachment may be saved by then.
+        if (!Images.TryGetValue(uri, out var image) || image is { IsCompletedSuccessfully: true, Result: null })
+        {
+            image = LoadImageAsync(uri, session);
+            Images[uri] = image;
+        }
+
+        return image;
+    }
+
+    private static async Task<ImageSource?> LoadImageAsync(string uri, long session)
     {
         try
         {
-            if (await ResolveAsync(uri) is not { } resolved) return;
-            uri = resolved;
-            var session = NoteArchive.Database.SessionVersion;
+            if (await ResolveAsync(uri) is not { } resolved) return null;
             using var stream = new MemoryStream();
             try
             {
-                await NoteArchive.Database.CopyAttachmentAsync(Id(uri), stream, NoteSecurity.OperationsToken);
-                if (session != NoteArchive.Database.SessionVersion || NoteSecurity.Blocking) return;
+                await NoteArchive.Database.CopyAttachmentAsync(Id(resolved), stream, NoteSecurity.OperationsToken);
+                if (session != NoteArchive.Database.SessionVersion || NoteSecurity.Blocking) return null;
                 stream.Position = 0;
                 using var random = stream.AsRandomAccessStream();
+                var bitmap = new BitmapImage();
                 await bitmap.SetSourceAsync(random);
-                if (session != NoteArchive.Database.SessionVersion || NoteSecurity.Blocking) bitmap.UriSource = null;
+                return session != NoteArchive.Database.SessionVersion || NoteSecurity.Blocking ? null : bitmap;
             }
             finally { if (stream.TryGetBuffer(out var bytes)) CryptographicOperations.ZeroMemory(bytes.AsSpan()); }
         }
@@ -46,6 +75,8 @@ public static class ArchiveAssets
         {
             DiagnosticsService.LogError("Archive", "Attachment image not available", ex);
         }
+
+        return null;
     }
 
     public static async Task OpenAsync(string uri)
@@ -91,8 +122,12 @@ public static class ArchiveAssets
     static ArchiveAssets()
     {
         NoteArchive.Changed += (_, change) => Contexts.OnArchiveChanged(change.Kind == ArchiveChangeKind.Content, change.Ids);
-        // Embedded protected notes must not stay in memory after a lock.
-        NoteSecurity.Clearing += (_, _) => Contexts.Clear();
+        // Embedded protected notes and their images must not stay in memory after a lock.
+        NoteSecurity.Clearing += (_, _) =>
+        {
+            Contexts.Clear();
+            Images.Clear();
+        };
     }
 
     public static async Task<NotePreviewContext> PreviewContextAsync(string id, string markdown)
