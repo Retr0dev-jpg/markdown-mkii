@@ -757,8 +757,30 @@ public sealed class PreviewRenderer
         return hyper;
     }
 
-    private static async Task ShowAttachmentAsync(Image preview, string uri) =>
-        preview.Source = await ArchiveAssets.AttachmentImageAsync(uri);
+    private static async Task ShowAttachmentAsync(Image preview, string uri, Action failed)
+    {
+        if (await ArchiveAssets.AttachmentImageAsync(uri) is { } source)
+        {
+            preview.Source = source;
+        }
+        else
+        {
+            failed();
+        }
+    }
+
+    /// <summary>BitmapImage cannot decode SVG.</summary>
+    private static ImageSource Source(Uri uri, bool svg, Action failed)
+    {
+        if (!svg)
+        {
+            return new BitmapImage(uri);
+        }
+
+        var source = new SvgImageSource(uri);
+        source.OpenFailed += (_, _) => failed();
+        return source;
+    }
 
     private static bool HoldsElements(Microsoft.UI.Xaml.Documents.Inline inline) => inline switch
     {
@@ -842,13 +864,18 @@ public sealed class PreviewRenderer
                 Stretch = Stretch.Uniform,
                 HorizontalAlignment = HorizontalAlignment.Left
             };
+            // A failed image shows its alt text (or URL) instead of an empty box.
+            var alt = PreviewLinks.PlainText(image.Children);
+            void Fail() => container.Child = new TextBlock { Text = alt.Length > 0 ? alt : image.Url, TextWrapping = TextWrapping.Wrap };
+            preview.ImageFailed += (_, _) => Fail();
             if (target == ImageTarget.Attachment)
             {
-                _ = ShowAttachmentAsync(preview, image.Url);
+                _ = ShowAttachmentAsync(preview, image.Url, Fail);
             }
             else if (target == ImageTarget.Remote)
             {
-                preview.Source = new BitmapImage(new Uri(image.Url));
+                var uri = new Uri(image.Url);
+                preview.Source = Source(uri, uri.AbsolutePath.EndsWith(".svg", StringComparison.OrdinalIgnoreCase), Fail);
             }
             else
             {
@@ -859,7 +886,8 @@ public sealed class PreviewRenderer
                     return container;
                 }
 
-                preview.Source = new BitmapImage(new Uri(Path.GetFullPath(local)));
+                preview.Source = Source(new Uri(Path.GetFullPath(local)),
+                    Path.GetExtension(local).Equals(".svg", StringComparison.OrdinalIgnoreCase), Fail);
             }
 
             container.Child = preview;

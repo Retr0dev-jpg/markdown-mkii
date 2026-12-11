@@ -75,4 +75,23 @@ public sealed class PreviewLinksTests
     [InlineData("a.png", ImageTarget.Local)]
     public void ImagesAreClassifiedWithoutTheFileSystem(string url, ImageTarget expected)
         => Assert.Equal(expected, PreviewLinks.ClassifyImage(url, @"C:\notes\readme.md"));
+
+    [Theory]
+    [InlineData("<svg xmlns=\"http://www.w3.org/2000/svg\"/>", true)]
+    [InlineData("\uFEFF<?xml version=\"1.0\"?><svg/>", true)]
+    [InlineData(" \r\n\t<svg/>", true)]
+    [InlineData("GIF89a", false)]
+    [InlineData("BM6", false)]
+    [InlineData("RIFF....WEBP", false)]
+    [InlineData("", false)]
+    public void SvgIsRecognizedByContent(string text, bool expected)
+        => Assert.Equal(expected, PreviewLinks.LooksLikeSvg(System.Text.Encoding.UTF8.GetBytes(text)));
+
+    [Fact]
+    public void RasterSignaturesAreNotSvg()
+    {
+        Assert.False(PreviewLinks.LooksLikeSvg([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]));
+        Assert.False(PreviewLinks.LooksLikeSvg([0xFF, 0xD8, 0xFF, 0xE0]));
+        Assert.True(PreviewLinks.LooksLikeSvg([0xFF, 0xFE, (byte)'<', 0]));
+    }
 }

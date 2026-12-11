@@ -46,6 +46,23 @@ public static class PreviewLinks
         return ImageTarget.Local;
     }
 
+    /// <summary>SVG is XML text; the raster formats BitmapImage decodes start with binary signatures.</summary>
+    public static bool LooksLikeSvg(ReadOnlySpan<byte> data)
+    {
+        if (data.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xFE]) || data.StartsWith((ReadOnlySpan<byte>)[0xFE, 0xFF]))
+        {
+            return true;
+        }
+
+        if (data.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]))
+        {
+            data = data[3..];
+        }
+
+        var start = data.IndexOfAnyExcept((ReadOnlySpan<byte>)[(byte)' ', (byte)'\t', (byte)'\r', (byte)'\n']);
+        return start >= 0 && data[start] == (byte)'<';
+    }
+
     /// <summary>Readable text of inlines for accessible names: link and alt text, code and formula sources.</summary>
     public static string PlainText(IEnumerable<PreviewInline> inlines)
     {

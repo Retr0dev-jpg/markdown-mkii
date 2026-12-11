@@ -64,9 +64,21 @@ public static class ArchiveAssets
                 if (session != NoteArchive.Database.SessionVersion || NoteSecurity.Blocking) return null;
                 stream.Position = 0;
                 using var random = stream.AsRandomAccessStream();
-                var bitmap = new BitmapImage();
-                await bitmap.SetSourceAsync(random);
-                return session != NoteArchive.Database.SessionVersion || NoteSecurity.Blocking ? null : bitmap;
+                ImageSource source;
+                if (stream.TryGetBuffer(out var head) && PreviewLinks.LooksLikeSvg(head.AsSpan(0, Math.Min(head.Count, 512))))
+                {
+                    var svg = new SvgImageSource();
+                    if (await svg.SetSourceAsync(random) != SvgImageSourceLoadStatus.Success) return null;
+                    source = svg;
+                }
+                else
+                {
+                    var bitmap = new BitmapImage();
+                    await bitmap.SetSourceAsync(random);
+                    source = bitmap;
+                }
+
+                return session != NoteArchive.Database.SessionVersion || NoteSecurity.Blocking ? null : source;
             }
             finally { if (stream.TryGetBuffer(out var bytes)) CryptographicOperations.ZeroMemory(bytes.AsSpan()); }
         }
