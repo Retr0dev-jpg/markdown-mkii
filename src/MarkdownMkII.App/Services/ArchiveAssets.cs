@@ -105,8 +105,7 @@ public static class ArchiveAssets
         {
             var file = await FilePickerService.SaveAttachmentAsync(name);
             if (file is null) return;
-            token.ThrowIfCancellationRequested();
-            await AttachmentFiles.WriteAsync(file.Path, output => NoteArchive.Database.CopyAttachmentAsync(id, output, token));
+            await AttachmentFiles.WriteAsync(file.Path, output => NoteArchive.Database.CopyAttachmentAsync(id, output, token), token);
             token.ThrowIfCancellationRequested();
             await LocalFileLauncher.OpenAsync(file.Path);
             return;

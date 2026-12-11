@@ -43,6 +43,42 @@ public sealed class AttachmentFilesTests : IDisposable
     }
 
     [Fact]
+    public async Task ALockWhileTheSavePickerWasOpenLeavesNoFile()
+    {
+        // The picker creates the empty file as the user confirms; notes were locked while it was open.
+        var picked = Path.Combine(folder, "contract.pdf");
+        await File.WriteAllBytesAsync(picked, []);
+        using var locked = new CancellationTokenSource();
+        await locked.CancelAsync();
+        var copied = false;
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => AttachmentFiles.WriteAsync(picked, output =>
+        {
+            copied = true;
+            return output.WriteAsync(new byte[] { 1, 2, 3 }).AsTask();
+        }, locked.Token));
+
+        Assert.False(copied);
+        Assert.Empty(Directory.EnumerateFiles(folder));
+    }
+
+    [Fact]
+    public async Task ALockAfterTheCopyStillLeavesNoFile()
+    {
+        var picked = Path.Combine(folder, "contract.pdf");
+        await File.WriteAllBytesAsync(picked, []);
+        using var locked = new CancellationTokenSource();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => AttachmentFiles.WriteAsync(picked, async output =>
+        {
+            await output.WriteAsync(new byte[] { 1, 2, 3 });
+            await locked.CancelAsync();
+        }, locked.Token));
+
+        Assert.Empty(Directory.EnumerateFiles(folder));
+    }
+
+    [Fact]
     public async Task ACompletedCopyReplacesTheDestination()
     {
         var destination = Path.Combine(folder, "photo.png");

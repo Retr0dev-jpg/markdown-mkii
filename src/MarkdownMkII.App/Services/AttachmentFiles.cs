@@ -51,18 +51,21 @@ public static class AttachmentFiles
 
     /// <summary>
     /// Writes through a temporary file next to <paramref name="destination"/> and moves it into place only when the copy
-    /// succeeds. On failure the temporary file goes, and so does an empty destination, as a save picker leaves.
+    /// succeeds. On failure or cancellation the temporary file goes, and so does an empty destination, as a save picker
+    /// leaves: also when <paramref name="token"/> was cancelled while the picker was open.
     /// </summary>
-    public static async Task WriteAsync(string destination, Func<Stream, Task> copy)
+    public static async Task WriteAsync(string destination, Func<Stream, Task> copy, CancellationToken token = default)
     {
         var temporary = destination + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
         try
         {
+            token.ThrowIfCancellationRequested();
             await using (var output = File.Create(temporary))
             {
                 await copy(output);
             }
 
+            token.ThrowIfCancellationRequested();
             File.Move(temporary, destination, overwrite: true);
         }
         catch
