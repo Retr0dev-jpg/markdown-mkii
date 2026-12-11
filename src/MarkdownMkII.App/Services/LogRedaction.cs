@@ -27,10 +27,14 @@ internal static partial class LogRedaction
     public static string Describe(Exception exception, bool privateArchive) =>
         exception.GetType().Name + ": " + (privateArchive ? exception.HResult.ToString("X8") : RedactPaths(exception.Message));
 
-    /// <summary>Paths inside the profile reveal the Windows user name; they stay recognizable but anonymous.</summary>
+    /// <summary>
+    /// Paths inside the profile reveal the Windows user name; they stay recognizable but anonymous. The name itself is
+    /// replaced however short it is, but only as a whole word or path segment, so "al" goes from D:\al\ but not from "also".
+    /// </summary>
     public static string Anonymize(string value, string profile, string user)
     {
         if (profile.Length > 0) value = value.Replace(profile, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
-        return user.Length > 2 ? value.Replace(user, "<user>", StringComparison.OrdinalIgnoreCase) : value;
+        return user.Length == 0 ? value : Regex.Replace(value, @"(?<![\p{L}\p{N}_])" + Regex.Escape(user) + @"(?![\p{L}\p{N}_])", "<user>",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 }

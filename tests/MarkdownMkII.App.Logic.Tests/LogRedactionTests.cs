@@ -34,7 +34,17 @@ public sealed class LogRedactionTests
     {
         var line = @"Data in C:\Users\Mario Rossi\AppData, owner Mario Rossi";
         Assert.Equal(@"Data in %USERPROFILE%\AppData, owner <user>", LogRedaction.Anonymize(line, @"C:\Users\Mario Rossi", "Mario Rossi"));
-        Assert.Equal(@"%USERPROFILE%\x by ab", LogRedaction.Anonymize(@"C:\Users\ab\x by ab", @"C:\Users\ab", "ab"));
+        Assert.Equal(@"%USERPROFILE%\Notes", LogRedaction.Anonymize(@"c:\USERS\mario rossi\Notes", @"C:\Users\Mario Rossi", "Mario Rossi"));
         Assert.Equal("unchanged", LogRedaction.Anonymize("unchanged", "", ""));
     }
+
+    /// <summary>The report promises to hide the user name, so short names count too, but only as whole words or path segments.</summary>
+    [Theory]
+    [InlineData("al", @"D:\al\Notes\x.md also final", @"D:\<user>\Notes\x.md also final")]
+    [InlineData("al", "owner AL, folder al_old", "owner <user>, folder al_old")]
+    [InlineData("ab", @"%USERPROFILE%\x by ab", @"%USERPROFILE%\x by <user>")]
+    [InlineData("Mario", "Mariolina and mario", "Mariolina and <user>")]
+    [InlineData("j.doe", @"D:\j.doe\x and jXdoe", @"D:\<user>\x and jXdoe")]
+    public void TheUserNameIsReplacedAsAWholeWordOfAnyLength(string user, string text, string expected)
+        => Assert.Equal(expected, LogRedaction.Anonymize(text, @"C:\Users\" + user, user));
 }
