@@ -256,6 +256,69 @@ public sealed class IntegrityTests : IDisposable
         Assert.Equal(anchored, AnchorValue());
     }
 
+    [Fact]
+    public async Task StrippedKeyWithAGarbledVerifierIsNotTrustedOnFirstUse()
+    {
+        var db = Open();
+        await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Private", "first");
+        var old = Columns(db, note.Summary.Id);
+        await db.SaveAsync(note.Summary.Id, "second", note.Version);
+        await db.LockAsync();
+        PutBack(db, note.Summary.Id, old);
+        Raw(db, "UPDATE Protection SET IntegrityKey=NULL,IntegritySeal=NULL,IntegrityGeneration=0,Verifier=unhex('01'||hex(randomblob(40))) WHERE Id=1");
+
+        // Without an anchor too: only the master key can produce the verifier of a never-sealed archive.
+        db = Open(new MemoryAnchor());
+        await db.UnlockAsync(Password);
+        Assert.True(db.IntegrityReport!.Unverifiable);
+    }
+
+    [Fact]
+    public async Task APreSealCopyIsTrustedOnFirstUseOnlyWhereItWasNeverSealed()
+    {
+        var db = Open();
+        await db.InitializeAsync();
+        // Interrupting the first seal leaves a configured archive never sealed, like one from before schema 3.
+        Raw(db, "CREATE TRIGGER BlockSeal BEFORE UPDATE OF IntegrityKey ON Protection BEGIN SELECT RAISE(FAIL,'blocked'); END");
+        await Assert.ThrowsAsync<SqliteException>(() => db.ConfigureProtectionAsync(Password));
+        Raw(db, "DROP TRIGGER BlockSeal");
+        await db.BackupAsync(PathFor("unsealed.db"));
+        await db.UnlockAsync(Password);
+        Assert.Null(db.IntegrityReport);
+        await db.LockAsync();
+
+        ReplaceArchive("unsealed.db");
+        var copy = Open();
+        await copy.UnlockAsync(Password);
+        Assert.True(copy.IntegrityReport!.Unverifiable);
+        await copy.LockAsync();
+        var elsewhere = Open(new MemoryAnchor());
+        await elsewhere.UnlockAsync(Password);
+        Assert.Null(elsewhere.IntegrityReport);
+    }
+
+    [Fact]
+    public async Task AnOlderCopyUnderAReplacedSealKeyIsReported()
+    {
+        var db = Open();
+        await db.ConfigureProtectionAsync(Password);
+        await db.CreateProtectedAsync("Private", "old");
+        await db.BackupAsync(PathFor("older.db"));
+        await db.LockAsync();
+        Raw(db, "UPDATE Protection SET IntegrityKey=NULL WHERE Id=1");
+        await db.UnlockAsync(Password);
+        Assert.True(db.IntegrityReport!.Unverifiable);
+        // Accepting creates a new seal key; the older copy still carries the previous one.
+        await db.AcceptIntegrityAsync();
+        await db.LockAsync();
+
+        ReplaceArchive("older.db");
+        var restored = Open();
+        await restored.UnlockAsync(Password);
+        Assert.True(restored.IntegrityReport!.RolledBack);
+    }
+
     private byte[] AnchorValue() => Assert.Single(anchor.Values).Value.ToArray();
 
     // Plain SQL fires the app's triggers, which queue the row as an outside tool would.

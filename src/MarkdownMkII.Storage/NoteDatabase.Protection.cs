@@ -426,7 +426,7 @@ public sealed partial class NoteDatabase : INoteProtection
             try
             {
                 if (key.Length != 32) throw new ProtectionAuthenticationException();
-                if (!VerifierMatches(db, key)) throw new ProtectionAuthenticationException();
+                if (!VerifierMatches(db, key, "verify:sealed", "verify")) throw new ProtectionAuthenticationException();
                 InstallSession(db, key);
                 return true;
             }

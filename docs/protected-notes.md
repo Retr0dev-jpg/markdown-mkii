@@ -66,15 +66,15 @@ AES-GCM authenticates every record, but an older, intact record is still valid. 
 - After the commit, the generation and the seal are copied to an **external anchor** (`IIntegrityAnchor`, implemented by `IntegrityAnchorStore`). It lives in the user registry (`HKCU\Software\Markdown MkII\Integrity`), outside the archive folder, protected with DPAPI and authenticated with the seal key.
 - At unlock (password, Hello, or recovery) the seal, every fingerprint against the real records, and the anchor are checked. The result is `NoteDatabase.IntegrityReport`:
   - **Modified notes:** rows rolled back, replaced, added, or removed, with titles in the dialog.
-  - **Seal cannot be verified:** the seal or the fingerprints were altered, or the seal key was removed. The "sealed" verifier records that a seal used to exist.
-  - **Archive rolled back:** the file's generation is lower than the anchor's, or equal with a different seal.
+  - **Seal cannot be verified:** the seal or the fingerprints were altered, or the seal key was removed. Sealing replaces the pre-seal verifier, which only the master key can produce, and leaves an anchor, so an archive missing either proof is not treated as never sealed.
+  - **Archive rolled back:** the file's generation is lower than the anchor's, or equal with a different seal, or the anchor was made with a different seal key (for example after accepting a report that replaced the key).
 - The **Protected notes integrity check** dialog offers accepting the current state (`AcceptIntegrityAsync` rebuilds fingerprints and the seal and advances past the anchor's generation) or locking the notes, for example to restore a backup. Until a choice is made, writes to protected notes are rejected with `ArchiveIntegrityException`. Reads and plaintext notes stay available.
 - Legitimate cases:
   - A file newer than the anchor (the anchor write was missed after a crash) is accepted and the anchor is updated.
   - A missing anchor is recreated.
   - Restoring a backup from the app forgets the anchor: the restored copy becomes the new reference.
   - A full reset deletes every anchor.
-  - Older archives migrate to schema 3 with the fingerprints computed. On the first unlock they are sealed as they are (trust on first use).
+  - Older archives migrate to schema 3 with the fingerprints computed. On the first unlock they are sealed as they are (trust on first use), but only with the pre-seal verifier and on a device that holds no anchor for them.
 
 Stated limit: someone who controls the Windows account can roll the archive and the registry back together. The anchor protects against someone who has access only to the archive file, for example a synced folder, a copy on another PC, or an external disk. Tampering done while the app is unlocked and in use is also outside the model: anyone who can do that can read the process memory directly. A counter that truly cannot be rolled back would require the TPM or a server.
 

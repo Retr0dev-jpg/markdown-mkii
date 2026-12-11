@@ -171,10 +171,10 @@ public sealed partial class NoteDatabase
     private string VerifierContext(SqliteConnection db)
         => Context("vault", Scalar(db, "SELECT IntegrityKey FROM Protection WHERE Id=1") is byte[] ? "verify:sealed" : "verify");
 
-    private bool VerifierMatches(SqliteConnection db, byte[] key, bool sealedOnly = false)
+    private bool VerifierMatches(SqliteConnection db, byte[] key, params string[] kinds)
     {
         var verifier = (byte[])Scalar(db, "SELECT Verifier FROM Protection WHERE Id=1")!;
-        foreach (var kind in sealedOnly ? new[] { "verify:sealed" } : ["verify:sealed", "verify"])
+        foreach (var kind in kinds)
         {
             if (TryUnwrap(key, verifier, Context("vault", kind)) is not { } value) continue;
             try { return Encoding.UTF8.GetString(value) == archiveId; }
@@ -211,7 +211,9 @@ public sealed partial class NoteDatabase
         Execute(db, "DELETE FROM IntegrityPending");
         if (Scalar(db, "SELECT IntegrityKey FROM Protection WHERE Id=1") is not byte[] wrapped)
         {
-            if (VerifierMatches(db, master, sealedOnly: true)) { IntegrityReport = new(false, true, []); return; }
+            // Sealing replaces the pre-seal verifier, which only the master key can produce, and leaves an
+            // anchor: without both proofs of a never-sealed archive the seal was stripped.
+            if (!VerifierMatches(db, master, "verify") || AnchorStored()) { IntegrityReport = new(false, true, []); return; }
             using (var tx = db.BeginTransaction())
             {
                 Reseal(db, master, accept: true);
@@ -234,7 +236,8 @@ public sealed partial class NoteDatabase
 
             var changed = ChangedNotes(db);
             var anchor = ReadAnchor(key);
-            var rolledBack = AnchorAhead(anchor, generation, seal);
+            // An anchor this key cannot authenticate was sealed under a newer key than the file's.
+            var rolledBack = AnchorAhead(anchor, generation, seal) || anchor is null && AnchorStored();
             if (rolledBack || changed.Count > 0) { IntegrityReport = new(rolledBack, false, changed); return; }
             // A newer file than the anchor means the anchor write was missed after a commit.
             if (anchor is null || anchor.Value.Generation < generation)
@@ -310,7 +313,14 @@ public sealed partial class NoteDatabase
         => anchor is { } stored && (stored.Generation > generation
             || stored.Generation == generation && (seal is null || !CryptographicOperations.FixedTimeEquals(stored.Seal, seal)));
 
-    // An unreadable or forged anchor counts as missing: it can only be removed, never faked forward.
+    // Any stored value, even one that does not authenticate, proves that this device sealed the archive.
+    private bool AnchorStored()
+    {
+        try { return Anchor?.Load(archiveId) is not null; }
+        catch (Exception) { return false; }
+    }
+
+    // An unreadable or forged anchor reads as missing: it can only be removed, never faked forward.
     private (long Generation, byte[] Seal)? ReadAnchor(byte[] key)
     {
         byte[]? value;
