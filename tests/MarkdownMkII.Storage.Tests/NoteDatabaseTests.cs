@@ -49,6 +49,19 @@ public sealed class NoteDatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task PreviewsDoNotEndInHalfACharacter()
+    {
+        var db = Database;
+        var emoji = char.ConvertFromUtf32(0x1F600);
+        var note = await db.CreateAsync("Emoji", new string('a', 179) + emoji + " tail");
+        var saved = await db.SaveAsync(note.Summary.Id, new string('b', 179) + emoji + " tail", note.Version);
+
+        Assert.Equal(new string('a', 179), note.Summary.Preview);
+        Assert.Equal(new string('b', 179), saved.Summary.Preview);
+        Assert.Equal(new string('b', 179), (await db.SummaryAsync(note.Summary.Id))!.Preview);
+    }
+
+    [Fact]
     public async Task InitializationCanRetryAfterAnIoFailure()
     {
         Directory.CreateDirectory(root);

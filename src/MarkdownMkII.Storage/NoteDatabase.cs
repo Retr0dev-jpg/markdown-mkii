@@ -180,7 +180,11 @@ public sealed partial class NoteDatabase : INoteRepository, INoteResources
         FrontMatter.TrySplit(markdown, out _, out var body);
         var lines = body.Split('\n').Select(s => s.Trim()).Where(s => s.Length > 0 && !s.StartsWith('#') && !s.StartsWith("```"));
         var preview = string.Join(" ", lines.Take(12)).Replace('\r', ' ').Trim();
-        return preview[..Math.Min(180, preview.Length)];
+        var length = Math.Min(180, preview.Length);
+        // Half a surrogate pair would be stored as U+FFFD.
+        if (length < preview.Length && char.IsHighSurrogate(preview[length - 1]))
+            length--;
+        return preview[..length];
     }
 
     private const string SummaryColumns = "n.Id,n.Title,n.Preview,n.Modified,n.Favorite,n.Color,n.CategoryId,c.Name,n.Archived,n.Trashed,n.Protected";
