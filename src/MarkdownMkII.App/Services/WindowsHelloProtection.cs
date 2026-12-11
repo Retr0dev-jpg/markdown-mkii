@@ -72,7 +72,7 @@ internal static class WindowsHelloProtection
                 using var rsa = new RSACng(key);
                 var cipher = rsa.Encrypt(bytes, RSAEncryptionPadding.OaepSHA256);
                 // Enrollment must establish that this exact provider supports OAEP and user verification.
-                var unwrapped = rsa.Decrypt(cipher, RSAEncryptionPadding.OaepSHA256);
+                var unwrapped = DecryptPinned(rsa, cipher);
                 try
                 {
                     if (!CryptographicOperations.FixedTimeEquals(bytes, unwrapped)) throw new CryptographicException();
@@ -104,8 +104,22 @@ internal static class WindowsHelloProtection
             using var key = CngKey.Open(credential.KeyName, Provider);
             RequireProtectedKey(key, window);
             using var rsa = new RSACng(key);
-            return rsa.Decrypt(credential.WrappedKey, RSAEncryptionPadding.OaepSHA256);
+            return DecryptPinned(rsa, credential.WrappedKey);
         });
+    }
+
+    // The plaintext is written straight into pinned buffers, so the GC never leaves an unwiped copy of the key.
+    private static byte[] DecryptPinned(RSA rsa, byte[] cipher)
+    {
+        var buffer = GC.AllocateArray<byte>(rsa.KeySize / 8, pinned: true);
+        try
+        {
+            if (!rsa.TryDecrypt(cipher, buffer, RSAEncryptionPadding.OaepSHA256, out var written)) throw new CryptographicException();
+            var result = GC.AllocateArray<byte>(written, pinned: true);
+            buffer.AsSpan(0, written).CopyTo(result);
+            return result;
+        }
+        finally { CryptographicOperations.ZeroMemory(buffer); }
     }
 
     private static void RequireProtectedKey(CngKey key, nint window)
