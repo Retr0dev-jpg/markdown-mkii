@@ -1228,7 +1228,7 @@
   <data name="SecurityRenewRecovery" xml:space="preserve"><value>Genera un nuovo codice di recupero</value></data>
   <data name="SecurityRecoveryCode" xml:space="preserve"><value>Codice di recupero</value></data>
   <data name="SecurityRecoveryDescription" xml:space="preserve"><value>Conserva questo codice in un posto sicuro, separato dall’archivio. Ti permette di impostare una nuova password se perdi l’accesso. Non verrà mostrato di nuovo; puoi generarne uno nuovo dalle impostazioni.</value></data>
-  <data name="SecurityCodeSaved" xml:space="preserve"><value>Ho conservato il codice</value></data>
+  <data name="SecurityCodeSaved" xml:space="preserve"><value>Ho salvato il codice</value></data>
   <data name="SecurityPasswordRules" xml:space="preserve"><value>Usa almeno 12 caratteri, di cui almeno 5 diversi, e inserisci la stessa password nei due campi.</value></data>
   <data name="SecurityHello" xml:space="preserve"><value>Windows Hello</value></data>
   <data name="SecurityEnableHello" xml:space="preserve"><value>Attiva Windows Hello</value></data>
