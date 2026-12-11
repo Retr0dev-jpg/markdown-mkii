@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using MarkdownMkII.Core.Text;
 using Microsoft.Data.Sqlite;
@@ -331,11 +332,16 @@ public sealed partial class NoteDatabase : INoteRepository, INoteResources
             parameters.Add(("$tag", Normalize(query.Tag.TrimStart('#'))));
         }
 
-        var terms = Regex.Matches(query.Search, @"[\p{L}\p{N}_]+").Select(m => m.Value).Take(20).ToArray();
-        if (terms.Length > 0)
+        // Composed form, as indexed: a decomposed accent would otherwise split a word into fragments.
+        var search = query.Search;
+        try { search = search.Normalize(NormalizationForm.FormC); }
+        catch (ArgumentException) { }
+        var terms = Regex.Matches(search, @"[\p{L}\p{N}_]+").Select(m => m.Value).Take(20).ToArray();
+        for (var i = 0; i < terms.Length; i++)
         {
-            where += " AND (n.rowid IN(SELECT rowid FROM NoteSearch WHERE NoteSearch MATCH $search) OR n.rowid IN(SELECT rowid FROM PublicMetadataSearch WHERE PublicMetadataSearch MATCH $search) OR n.Id IN(SELECT Id FROM session.Search WHERE Search MATCH $search))";
-            parameters.Add(("$search", string.Join(" AND ", terms.Select(t => "\"" + t + "\"*"))));
+            // Each word may match a different index: the text, the public labels or the private ones.
+            where += $" AND (n.rowid IN(SELECT rowid FROM NoteSearch WHERE NoteSearch MATCH $term{i}) OR n.rowid IN(SELECT rowid FROM PublicMetadataSearch WHERE PublicMetadataSearch MATCH $term{i}) OR n.Id IN(SELECT Id FROM session.Search WHERE Search MATCH $term{i}))";
+            parameters.Add(("$term" + i, "\"" + terms[i] + "\"*"));
         }
 
         return (where, parameters);
