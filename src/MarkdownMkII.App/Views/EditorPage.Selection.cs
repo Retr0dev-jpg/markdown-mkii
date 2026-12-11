@@ -1,7 +1,6 @@
 ﻿using MarkdownMkII.Services;
 using MarkdownMkII.Services.Localization;
 using MarkdownMkII.ViewModels;
-using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -48,9 +47,7 @@ public sealed partial class EditorPage
         currentHeadingLine = heading;
         foreach (var item in HeadingRailCanvas.Children.OfType<Border>())
         {
-            var active = item.Tag is int source && source == heading;
-            item.Background = (Brush)Application.Current.Resources[active ? "AccentFillColorDefaultBrush" : "DividerStrokeColorDefaultBrush"];
-            item.Opacity = active ? 0.95 : 0.4;
+            item.Style = HeadingRailMarkStyle(item.Tag is int source && source == heading);
         }
     }
 

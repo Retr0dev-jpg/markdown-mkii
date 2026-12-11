@@ -10,6 +10,27 @@
     Drop="OnDrop"
     NavigationCacheMode="Disabled">
 
+    <Page.Resources>
+        <!-- For elements built in code: ThemeResource follows the app theme set on the window, Application.Current.Resources does not. -->
+        <Style x:Key="KanbanCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="10" />
+        </Style>
+        <Style x:Key="HeadingRailMarkStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+            <Setter Property="Opacity" Value="0.4" />
+            <Setter Property="CornerRadius" Value="1" />
+        </Style>
+        <Style x:Key="HeadingRailCurrentMarkStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+            <Setter Property="Opacity" Value="0.95" />
+            <Setter Property="CornerRadius" Value="1" />
+        </Style>
+    </Page.Resources>
+
 <Grid x:Name="EditorRoot" PointerMoved="OnRootPointerMoved" SizeChanged="OnToolbarAvailableSizeChanged">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />

@@ -397,15 +397,7 @@ public sealed partial class EditorPage
                 actions.Children.Add(left);
                 actions.Children.Add(right);
                 body.Children.Add(actions);
-                var border = new Border
-                {
-                    Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-                    BorderBrush = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"],
-                    BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(8),
-                    Padding = new Thickness(10),
-                    Child = body
-                };
+                var border = new Border { Style = (Style)Resources["KanbanCardStyle"], Child = body };
                 border.Tapped += (_, _) => ViewModel.CycleKanbanCard(line);
                 stack.Children.Add(border);
             }

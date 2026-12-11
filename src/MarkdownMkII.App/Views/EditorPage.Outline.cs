@@ -135,17 +135,13 @@ public sealed partial class EditorPage
             var map = tab.Metrics.Lines;
             var current = map.LineOfOffset(Math.Clamp(GetSelection().Start, 0, tab.Text.Length));
             var marks = HeadingRail.Plan(tab.Outline, map.LineCount, HeadingRailCanvas.ActualHeight, current);
-            var accent = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
-            var muted = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"];
             foreach (var mark in marks)
             {
                 var bar = new Border
                 {
                     Width = mark.Level <= 1 ? 10 : 6,
                     Height = Math.Max(3, mark.Height),
-                    Background = mark.Current ? accent : muted,
-                    Opacity = mark.Current ? 0.95 : 0.4,
-                    CornerRadius = new CornerRadius(1),
+                    Style = HeadingRailMarkStyle(mark.Current),
                     Tag = mark.Line
                 };
                 ToolTipService.SetToolTip(bar, mark.Title);
@@ -159,6 +155,8 @@ public sealed partial class EditorPage
             isRebuildingChrome = false;
         }
     }
+
+    private Style HeadingRailMarkStyle(bool current) => (Style)Resources[current ? "HeadingRailCurrentMarkStyle" : "HeadingRailMarkStyle"];
 
     private void OnHeadingRailSizeChanged(object sender, SizeChangedEventArgs e) => RebuildHeadingRail();
 
