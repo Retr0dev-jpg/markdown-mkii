@@ -100,7 +100,7 @@ public static class ArchiveBackup
             // Before the safety backup and the lock: a file the restore would refuse changes nothing.
             await NoteArchive.Database.ValidateRestoreAsync(database);
 
-            safety =Path.Combine(AppPaths.Root, SafetyPrefix + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N")[..6] + ".mkii-backup");
+            safety = Path.Combine(AppPaths.Root, SafetyPrefix + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + "-" + Guid.NewGuid().ToString("N")[..6] + ".mkii-backup");
             await CreateAtAsync(safety);
             await Task.Run(PruneSafetyBackups);
             await NoteArchive.Database.BackupAsync(rollback);
