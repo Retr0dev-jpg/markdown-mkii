@@ -72,7 +72,7 @@ public static partial class MarkdownEditing
 
         var line = map.LineOfOffset(Math.Clamp(start, 0, Math.Max(0, text.Length)));
         var lineText = map.LineText(line);
-        if (BlockIdSuffix().IsMatch(lineText))
+        if (BlockIdSuffix().IsMatch(lineText) || ProtectedLines(text, map)[line])
         {
             return new EditResult(text, start, 0);
         }

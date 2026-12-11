@@ -179,7 +179,7 @@ public static partial class MarkdownEditing
 
         var map = new LineMap(text);
         var (firstLine, lastLine) = SelectedLines(map, start, length);
-        return TransformLines(text, firstLine, lastLine, lineText =>
+        return TransformTextLines(text, firstLine, lastLine, lineText =>
         {
             var level = HeadingLevel(lineText);
             if (level is < 1 or > 6)
@@ -211,7 +211,7 @@ public static partial class MarkdownEditing
         var line = map.LineOfOffset(Math.Clamp(start, 0, text.Length));
         var raw = map.LineText(line);
         var level = HeadingLevel(raw);
-        if (level is < 1 or > 6)
+        if (level is < 1 or > 6 || ProtectedLines(text, map)[line])
         {
             return null;
         }
@@ -362,7 +362,7 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         var map = new LineMap(text);
         var (firstLine, lastLine) = SelectedLines(map, start, length);
-        return TransformLines(text, firstLine, lastLine, static line =>
+        return TransformTextLines(text, firstLine, lastLine, static line =>
         {
             var indentEnd = 0;
             while (indentEnd < line.Length && (line[indentEnd] == ' ' || line[indentEnd] == '\t'))
@@ -420,7 +420,7 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         var map = new LineMap(text);
         var (first, last) = SelectedLines(map, start, length);
-        return TransformLines(text, first, last, line => SetTaskMarker(line, isChecked), start, length);
+        return TransformTextLines(text, first, last, line => SetTaskMarker(line, isChecked), start, length);
     }
 
     private static string SetTaskMarker(string line, bool isChecked)
@@ -442,7 +442,7 @@ public static partial class MarkdownEditing
 
         var line = map.LineText(sourceLine);
         var span = map.LineSpan(sourceLine);
-        var updated = SetTaskMarker(line, isChecked);
+        var updated = ProtectedLines(text, map)[sourceLine] ? line : SetTaskMarker(line, isChecked);
 
         if (updated == line)
         {
@@ -464,7 +464,7 @@ public static partial class MarkdownEditing
             @"^\s*(?:>\s?)*\s*(?:[-*+]|\d+[.)])\s+\[( |x|X)\]",
             System.Text.RegularExpressions.RegexOptions.None,
             TimeSpan.FromMilliseconds(50));
-        if (!match.Success)
+        if (!match.Success || ProtectedLines(text, map)[line])
         {
             return null;
         }
@@ -1225,6 +1225,22 @@ public static partial class MarkdownEditing
         Func<string, string> transform,
         int start,
         int length)
+        => TransformLines(text, firstLine, lastLine, (_, line) => transform(line), start, length);
+
+    /// <summary>Rewrites lines that are not code, front matter or HTML; the others stay as they are.</summary>
+    private static EditResult TransformTextLines(string text, int firstLine, int lastLine, Func<string, string> transform, int start, int length)
+    {
+        var protectedLines = ProtectedLines(text, new LineMap(text));
+        return TransformLines(text, firstLine, lastLine, (index, line) => protectedLines[index] ? line : transform(line), start, length);
+    }
+
+    private static EditResult TransformLines(
+        string text,
+        int firstLine,
+        int lastLine,
+        Func<int, string, string> transform,
+        int start,
+        int length)
     {
         (start, length) = Clamp(text, start, length);
         var map = new LineMap(text);
@@ -1239,7 +1255,7 @@ public static partial class MarkdownEditing
         {
             var span = map.LineSpan(line);
             var original = map.LineText(line);
-            var updated = transform(original);
+            var updated = transform(line, original);
             var prefix = 0;
             while (prefix < original.Length && prefix < updated.Length && original[prefix] == updated[prefix])
             {

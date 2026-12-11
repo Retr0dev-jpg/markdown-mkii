@@ -22,4 +22,20 @@ public class ProtectedBlockTests
         Assert.Equal(IndentedCode, MarkdownEditing.ReflowParagraph(IndentedCode, inCode, 0, 80).Text);
         Assert.Equal(IndentedCode, MarkdownEditing.JoinLines(IndentedCode, inCode, 0).Text);
     }
+
+    [Fact]
+    public void LineCommandsLeaveCodeAndFrontMatterAlone()
+    {
+        const string text = "# Title\n```bash\n# install deps\n- [ ] sample\n> Get-Item\n```\n- [ ] real\n> quoted\n";
+        Assert.Equal("## Title" + text[7..], MarkdownEditing.ShiftHeadingLevel(text, 0, text.Length, 1).Text);
+        Assert.Equal(text.Replace("- [ ] real", "- [x] real"), MarkdownEditing.SetTasksChecked(text, 0, text.Length, true).Text);
+        Assert.Equal(text.Replace("> quoted", "quoted"), MarkdownEditing.UnnestQuote(text, 0, text.Length).Text);
+        var inCode = text.IndexOf("# install", StringComparison.Ordinal);
+        Assert.Null(MarkdownEditing.RenameHeading(text, inCode, "New"));
+        Assert.Null(MarkdownEditing.ToggleTaskAtCaret(text, text.IndexOf("- [ ] sample", StringComparison.Ordinal)));
+        Assert.Equal(text, MarkdownEditing.SetTaskChecked(text, 3, true).Text);
+        Assert.Equal(text, MarkdownEditing.InsertBlockId(text, inCode, 0, "x").Text);
+        const string yaml = "---\n# generated\n---\n# H\n";
+        Assert.Equal("---\n# generated\n---\n## H\n", MarkdownEditing.ShiftHeadingLevel(yaml, 0, yaml.Length, 1).Text);
+    }
 }
