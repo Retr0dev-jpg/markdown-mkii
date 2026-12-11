@@ -55,7 +55,7 @@ public static class WorkspaceScanner
     {
         try
         {
-            text = Text.TextFileCodec.Decode(File.ReadAllBytes(path)).Text;
+            text = Text.TextFileCodec.Decode(DocumentStore.ReadAllShared(path)).Text;
             return true;
         }
         catch (IOException) { }

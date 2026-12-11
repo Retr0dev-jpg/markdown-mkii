@@ -113,6 +113,35 @@ public class DocumentStoreTests
     }
 
     [Fact]
+    public async Task FilesHeldOpenByAWriterStillLoad()
+    {
+        await WithDirectory(async dir =>
+        {
+            var path = Path.Combine(dir, "log.txt");
+            await File.WriteAllTextAsync(path, "line");
+            await using var writer = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+            var loaded = await new DocumentStore().LoadAsync(path);
+            Assert.Equal("line", loaded.Text);
+        });
+    }
+
+    [Fact]
+    public async Task OversizedFilesAreRefusedBeforeReading()
+    {
+        await WithDirectory(async dir =>
+        {
+            var path = Path.Combine(dir, "huge.txt");
+            await using (var stream = File.Create(path))
+            {
+                stream.SetLength(DocumentStore.MaxFileBytes + 1);
+            }
+
+            var error = await Assert.ThrowsAsync<DocumentTooLargeException>(() => new DocumentStore().LoadAsync(path));
+            Assert.Equal(DocumentStore.MaxFileBytes + 1, error.Length);
+        });
+    }
+
+    [Fact]
     public async Task LongFileNamesCanBeSaved()
     {
         await WithDirectory(async dir =>

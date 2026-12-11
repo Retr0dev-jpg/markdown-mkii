@@ -13,11 +13,23 @@ public sealed class DocumentSnapshot
     public DateTimeOffset LastWriteTimeUtc { get; init; }
 }
 
+/// <summary>The file is larger than <see cref="DocumentStore.MaxFileBytes"/>.</summary>
+public sealed class DocumentTooLargeException(string filePath, long length) : IOException(FormattableString.Invariant(
+    $"The file is too large to open ({length / (1024 * 1024)} MB; the limit is {DocumentStore.MaxFileBytes / (1024 * 1024)} MB)."))
+{
+    public string FilePath { get; } = filePath;
+
+    public long Length { get; } = length;
+}
+
 /// <summary>
 /// Atomic reads and writes of Markdown files. No WinRT dependency: testable on Linux.
 /// </summary>
 public sealed class DocumentStore
 {
+    /// <summary>Larger files are refused: decoding and editing them would exhaust memory and freeze the editor.</summary>
+    public const long MaxFileBytes = 50L * 1024 * 1024;
+
     private readonly SemaphoreSlim gate = new(1, 1);
 
     public static readonly HashSet<string> MarkdownExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -31,16 +43,25 @@ public sealed class DocumentStore
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
-            var (text, profile) = TextFileCodec.Decode(bytes);
-            var info = new FileInfo(path);
-            return new DocumentSnapshot
+            for (var attempt = 1; ; attempt++)
             {
-                Path = path,
-                Text = text,
-                Profile = profile,
-                LastWriteTimeUtc = info.LastWriteTimeUtc
-            };
+                // The stamp comes first, so a write during or after the read shows up as a change before saving.
+                var stamp = File.GetLastWriteTimeUtc(path);
+                var bytes = await ReadAsync(path, cancellationToken).ConfigureAwait(false);
+                if (attempt < 3 && File.GetLastWriteTimeUtc(path) != stamp)
+                {
+                    continue;
+                }
+
+                var (text, profile) = TextFileCodec.Decode(bytes);
+                return new DocumentSnapshot
+                {
+                    Path = path,
+                    Text = text,
+                    Profile = profile,
+                    LastWriteTimeUtc = stamp
+                };
+            }
         }
         finally
         {
@@ -135,6 +156,40 @@ public sealed class DocumentStore
     public static string NormalizeNewlines(string text)
         => text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
 
+    /// <summary>Reads a whole file, refusing one larger than <see cref="MaxFileBytes"/>.</summary>
+    internal static byte[] ReadAllShared(string path)
+    {
+        using var stream = OpenShared(path, FileOptions.SequentialScan);
+        var bytes = new byte[CheckedLength(path, stream)];
+        var read = 0;
+        while (read < bytes.Length && stream.Read(bytes, read, bytes.Length - read) is var count and > 0)
+        {
+            read += count;
+        }
+
+        return read == bytes.Length ? bytes : bytes[..read];
+    }
+
+    private static async Task<byte[]> ReadAsync(string path, CancellationToken cancellationToken)
+    {
+        await using var stream = OpenShared(path, FileOptions.Asynchronous | FileOptions.SequentialScan);
+        var bytes = new byte[CheckedLength(path, stream)];
+        var read = 0;
+        while (read < bytes.Length && await stream.ReadAsync(bytes.AsMemory(read), cancellationToken).ConfigureAwait(false) is var count and > 0)
+        {
+            read += count;
+        }
+
+        return read == bytes.Length ? bytes : bytes[..read];
+    }
+
+    // Programs that keep the file open for writing (sync clients, logs) must not make the read fail.
+    private static FileStream OpenShared(string path, FileOptions options)
+        => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, options);
+
+    private static int CheckedLength(string path, FileStream stream)
+        => stream.Length > MaxFileBytes ? throw new DocumentTooLargeException(path, stream.Length) : (int)stream.Length;
+
     private static (TextFileProfile Profile, DateTime WriteTimeUtc) Write(string path, string text, TextFileProfile? profile)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
@@ -142,7 +197,7 @@ public sealed class DocumentStore
         var existed = File.Exists(target);
         if (profile is null && existed)
         {
-            profile = TextFileCodec.Decode(File.ReadAllBytes(target)).Profile;
+            profile = TextFileCodec.Decode(ReadAllShared(target)).Profile;
         }
 
         var bytes = TextFileCodec.Encode(text, profile, out var written);
