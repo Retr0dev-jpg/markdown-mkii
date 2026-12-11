@@ -854,7 +854,11 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         path ??= string.Empty;
         (start, length) = Clamp(text, start, length);
-        var label = alt ?? (length > 0 ? text.Substring(start, length) : "image");
+        var selected = text.Substring(start, length);
+        // As in InsertLink: a given alt text (often a file name) is escaped, a selection only when its brackets do not balance.
+        var label = alt is null && length > 0 && HasBalancedBrackets(selected)
+            ? selected
+            : EscapeLinkText(alt ?? (length > 0 ? selected : "image"));
         var inserted = $"![{label}]({path})";
         return Replace(text, start, length, inserted, start, inserted.Length);
     }
