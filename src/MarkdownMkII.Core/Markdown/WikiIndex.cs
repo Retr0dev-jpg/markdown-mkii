@@ -12,6 +12,11 @@ public static class WikiIndex
 
     public static string? Resolve(string target, string? documentPath, IEnumerable<string>? folders = null)
     {
+        if (LocalPaths.IsNetworkPath(target))
+        {
+            return null;
+        }
+
         target = (target ?? string.Empty).Trim().Replace('\\', '/');
         if (target.Length == 0)
         {
@@ -128,7 +133,7 @@ public static class WikiIndex
     public static string? ResolveMedia(string target, string? documentPath, IEnumerable<string>? folders = null)
     {
         target = (target ?? string.Empty).Trim().Replace('\\', '/');
-        if (target.Length == 0)
+        if (target.Length == 0 || LocalPaths.IsNetworkPath(target))
         {
             return null;
         }
@@ -193,7 +198,7 @@ public static class WikiIndex
         }
 
         var file = target.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? target : target + ".md";
-        if (!string.IsNullOrWhiteSpace(documentPath))
+        if (!string.IsNullOrWhiteSpace(documentPath) && !LocalPaths.IsNetworkPath(target))
         {
             try
             {
