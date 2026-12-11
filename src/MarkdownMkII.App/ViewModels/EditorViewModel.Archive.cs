@@ -432,7 +432,7 @@ public partial class EditorViewModel
         // Even checking that such a file exists would send the user's credentials to that machine.
         if (LocalPaths.IsNetworkPath(path))
         {
-            await ArchiveDialogs.MessageAsync(Strings.T("LocalFileOpenFailed"), Strings.T("LocalFileNetworkLink"));
+            await LocalFileLauncher.ExplainNetworkPathAsync(path);
             return;
         }
 

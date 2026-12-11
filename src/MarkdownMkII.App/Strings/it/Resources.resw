@@ -742,7 +742,6 @@ Non eseguite: {3}</value></data>
   <data name="LocalFileLaunchTitle" xml:space="preserve"><value>Aprire questo file?</value></data>
   <data name="LocalFileLaunchBody" xml:space="preserve"><value>«{0}» verrà aperto con l’app associata al suo tipo. Apri solo file di provenienza attendibile.</value></data>
   <data name="LocalFileLaunchOpen" xml:space="preserve"><value>Apri</value></data>
-  <data name="LocalFileNetworkLink" xml:space="preserve"><value>I collegamenti a file su altri computer non vengono aperti.</value></data>
   <data name="LocalFileNetworkBlocked" xml:space="preserve"><value>«{0}» si trova su un altro computer o in una condivisione di rete. L’app non apre né carica percorsi di rete dalle note.</value></data>
   <data name="LocalFileLaunchFailed" xml:space="preserve"><value>Windows non ha aperto «{0}». Il tipo di file potrebbe essere bloccato per sicurezza oppure nessuna app installata può aprirlo.</value></data>
   <data name="LocalFileSaveFailed" xml:space="preserve"><value>Salvataggio del file non riuscito</value></data>
