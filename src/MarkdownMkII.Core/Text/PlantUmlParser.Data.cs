@@ -4,10 +4,6 @@ namespace MarkdownMkII.Core.Text;
 
 public static partial class PlantUmlParser
 {
-    private static bool LooksLikeJson(string code)
-        => code.Contains("@startjson", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startjson", StringComparison.OrdinalIgnoreCase);
-
     private static bool TryParseJson(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
@@ -149,10 +145,6 @@ public static partial class PlantUmlParser
             _ => element.GetRawText()
         };
 
-    private static bool LooksLikeYaml(string code)
-        => code.Contains("@startyaml", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startyaml", StringComparison.OrdinalIgnoreCase);
-
     private static bool TryParseYaml(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
@@ -220,10 +212,6 @@ public static partial class PlantUmlParser
         diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
         return true;
     }
-
-    private static bool LooksLikeMindmap(string code)
-        => code.Contains("@startmindmap", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startmindmap", StringComparison.OrdinalIgnoreCase);
 
     private static bool TryParseMindmap(string code, out GraphDiagram diagram)
     {

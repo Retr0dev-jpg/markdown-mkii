@@ -24,12 +24,63 @@ public static partial class PlantUmlParser
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Sequence);
         code ??= string.Empty;
-        if (LooksLikeClass(code) && TryParseClass(code, out diagram))
+        return Dialect(code) switch
         {
-            return true;
+            null or "uml" => TryParseUml(code, out diagram),
+            "salt" => TryParseSalt(code, out diagram),
+            "wbs" => TryParseWbs(code, out diagram),
+            "gantt" => TryParseGantt(code, out diagram),
+            "json" => TryParseJson(code, out diagram),
+            "yaml" => TryParseYaml(code, out diagram),
+            "mindmap" => TryParseMindmap(code, out diagram),
+            "nwdiag" => TryParseNwdiag(code, out diagram),
+            "ditaa" => TryParseDitaa(code, out diagram),
+            "regex" => TryParseRegex(code, out diagram),
+            "ebnf" => TryParseEbnf(code, out diagram),
+            "chen" => TryParseChen(code, out diagram),
+            "ie" => TryParseIe(code, out diagram),
+            "math" => TryParseMath(code, out diagram),
+            "latex" => TryParseLatex(code, out diagram),
+            "chronology" => TryParseChronology(code, out diagram),
+            "sdl" => TryParseSdl(code, out diagram),
+            "bpmn" => TryParseBpmn(code, out diagram),
+            "board" => TryParseBoard(code, out diagram),
+            "git" => TryParseGitUml(code, out diagram),
+            "files" => TryParseFiles(code, out diagram),
+            "jcckit" => TryParseJcckit(code, out diagram),
+            "wireviz" => TryParseWireviz(code, out diagram),
+            "project" => TryParseProject(code, out diagram),
+            var other => GenericDialects.TryGetValue(other, out var idPrefix) && TryParseGenericFlow(code, idPrefix, out diagram)
+        };
+    }
+
+    /// <summary>Name after the first <c>@start</c> directive line (<c>uml</c>, <c>json</c>, ...), lower case; null without one.</summary>
+    private static string? Dialect(string code)
+    {
+        foreach (var raw in Split(code))
+        {
+            var line = raw.Trim();
+            if (!line.StartsWith("@start", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var end = "@start".Length;
+            while (end < line.Length && (char.IsAsciiLetterOrDigit(line[end]) || line[end] == '_'))
+            {
+                end++;
+            }
+
+            return line["@start".Length..end].ToLowerInvariant();
         }
 
-        if (LooksLikeBpmn(code) && TryParseBpmn(code, out diagram))
+        return null;
+    }
+
+    private static bool TryParseUml(string code, out GraphDiagram diagram)
+    {
+        diagram = new GraphDiagram(false, [], [], GraphKind.Sequence);
+        if (LooksLikeClass(code) && TryParseClass(code, out diagram))
         {
             return true;
         }
@@ -64,123 +115,9 @@ public static partial class PlantUmlParser
             return true;
         }
 
-        if (LooksLikeSalt(code) && TryParseSalt(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeWbs(code) && TryParseWbs(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeGantt(code) && TryParseGantt(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeJson(code) && TryParseJson(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeYaml(code) && TryParseYaml(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeMindmap(code) && TryParseMindmap(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeDitaa(code) && TryParseDitaa(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeRegex(code) && TryParseRegex(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeEbnf(code) && TryParseEbnf(code, out diagram))
-        {
-            return true;
-        }
-
         if (LooksLikeArchimate(code) && TryParseArchimate(code, out diagram))
         {
             return true;
-        }
-
-        if (LooksLikeChen(code) && TryParseChen(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeIe(code) && TryParseIe(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeMath(code) && TryParseMath(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeLatex(code) && TryParseLatex(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeChronology(code) && TryParseChronology(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeSdl(code) && TryParseSdl(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeBoard(code) && TryParseBoard(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeGitUml(code) && TryParseGitUml(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeFiles(code) && TryParseFiles(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeJcckit(code) && TryParseJcckit(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeWireviz(code) && TryParseWireviz(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeProject(code) && TryParseProject(code, out diagram))
-        {
-            return true;
-        }
-
-        foreach (var (marker, idPrefix) in GenericDialects)
-        {
-            if (code.Contains(marker, StringComparison.OrdinalIgnoreCase) &&
-                TryParseGenericFlow(code, idPrefix, out diagram))
-            {
-                return true;
-            }
         }
 
         if (LooksLikeComponent(code) && TryParseComponent(code, out diagram))
@@ -323,10 +260,6 @@ public static partial class PlantUmlParser
         return true;
     }
 
-    private static bool LooksLikeSalt(string code)
-        => code.Contains("@startsalt", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startsalt", StringComparison.OrdinalIgnoreCase);
-
     private static readonly Regex SaltWidget = new(
         @"\[([^\]]+)\]",
         RegexOptions.CultureInvariant);
@@ -369,10 +302,6 @@ public static partial class PlantUmlParser
             GraphKind.Flow);
         return true;
     }
-
-    private static bool LooksLikeWbs(string code)
-        => code.Contains("@startwbs", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startwbs", StringComparison.OrdinalIgnoreCase);
 
     private static bool TryParseWbs(string code, out GraphDiagram diagram)
     {
@@ -437,10 +366,6 @@ public static partial class PlantUmlParser
         return true;
     }
 
-    private static bool LooksLikeGantt(string code)
-        => code.Contains("@startgantt", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startgantt", StringComparison.OrdinalIgnoreCase);
-
     private static readonly Regex GanttTask = new(
         @"\[([^\]]+)\]",
         RegexOptions.CultureInvariant);
@@ -483,22 +408,6 @@ public static partial class PlantUmlParser
             GraphKind.Flow);
         return true;
     }
-
-    private static bool LooksLikeFiles(string code)
-        => code.Contains("@startfiles", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startfiles", StringComparison.OrdinalIgnoreCase);
-
-    private static bool LooksLikeJcckit(string code)
-        => code.Contains("@startjcckit", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startjcckit", StringComparison.OrdinalIgnoreCase);
-
-    private static bool LooksLikeWireviz(string code)
-        => code.Contains("@startwireviz", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startwireviz", StringComparison.OrdinalIgnoreCase);
-
-    private static bool LooksLikeProject(string code)
-        => code.Contains("@startproject", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startproject", StringComparison.OrdinalIgnoreCase);
 
     private static bool TryParseFiles(string code, out GraphDiagram diagram)
     {

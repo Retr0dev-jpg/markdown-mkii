@@ -2,10 +2,6 @@
 
 public static partial class PlantUmlParser
 {
-    private static bool LooksLikeDitaa(string code)
-        => code.Contains("@startditaa", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startditaa", StringComparison.OrdinalIgnoreCase);
-
     private static bool TryParseDitaa(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
@@ -71,10 +67,6 @@ public static partial class PlantUmlParser
         return true;
     }
 
-    private static bool LooksLikeRegex(string code)
-        => code.Contains("@startregex", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startregex", StringComparison.OrdinalIgnoreCase);
-
     private static bool TryParseRegex(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
@@ -133,10 +125,6 @@ public static partial class PlantUmlParser
         diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
         return true;
     }
-
-    private static bool LooksLikeEbnf(string code)
-        => code.Contains("@startebnf", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startebnf", StringComparison.OrdinalIgnoreCase);
 
     private static bool TryParseEbnf(string code, out GraphDiagram diagram)
     {
@@ -258,10 +246,6 @@ public static partial class PlantUmlParser
         return true;
     }
 
-    private static bool LooksLikeChen(string code)
-        => code.Contains("@startchen", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startchen", StringComparison.OrdinalIgnoreCase);
-
     private static bool TryParseChen(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
@@ -323,10 +307,6 @@ public static partial class PlantUmlParser
         diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
         return true;
     }
-
-    private static bool LooksLikeIe(string code)
-        => code.Contains("@startie", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startie", StringComparison.OrdinalIgnoreCase);
 
     private static bool TryParseIe(string code, out GraphDiagram diagram)
     {
@@ -390,10 +370,6 @@ public static partial class PlantUmlParser
         return true;
     }
 
-    private static bool LooksLikeMath(string code)
-        => code.Contains("@startmath", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startmath", StringComparison.OrdinalIgnoreCase);
-
     private static bool TryParseMath(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
@@ -448,10 +424,6 @@ public static partial class PlantUmlParser
         diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
         return true;
     }
-
-    private static bool LooksLikeLatex(string code)
-        => code.Contains("@startlatex", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startlatex", StringComparison.OrdinalIgnoreCase);
 
     private static bool TryParseLatex(string code, out GraphDiagram diagram)
     {
@@ -508,10 +480,6 @@ public static partial class PlantUmlParser
         return true;
     }
 
-    private static bool LooksLikeChronology(string code)
-        => code.Contains("@startchronology", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startchronology", StringComparison.OrdinalIgnoreCase);
-
     private static bool TryParseChronology(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
@@ -566,10 +534,6 @@ public static partial class PlantUmlParser
         diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
         return true;
     }
-
-    private static bool LooksLikeSdl(string code)
-        => code.Contains("@startsdl", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startsdl", StringComparison.OrdinalIgnoreCase);
 
     private static bool TryParseSdl(string code, out GraphDiagram diagram)
     {
@@ -626,10 +590,6 @@ public static partial class PlantUmlParser
         return true;
     }
 
-    private static bool LooksLikeBpmn(string code)
-        => code.Contains("@startbpmn", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startbpmn", StringComparison.OrdinalIgnoreCase);
-
     private static bool TryParseBpmn(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
@@ -685,10 +645,6 @@ public static partial class PlantUmlParser
         return true;
     }
 
-    private static bool LooksLikeBoard(string code)
-        => code.Contains("@startboard", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startboard", StringComparison.OrdinalIgnoreCase);
-
     private static bool TryParseBoard(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
@@ -743,10 +699,6 @@ public static partial class PlantUmlParser
         diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
         return true;
     }
-
-    private static bool LooksLikeGitUml(string code)
-        => code.Contains("@startgit", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startgit", StringComparison.OrdinalIgnoreCase);
 
     private static bool TryParseGitUml(string code, out GraphDiagram diagram)
     {

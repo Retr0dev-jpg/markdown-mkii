@@ -31,4 +31,20 @@ public class PlantUmlConversionTests
         var text = DiagramAssert.Renders(diagram.ToMermaid(), DiagramKind.Flowchart);
         Assert.DoesNotContain(text, t => t.Contains("--", StringComparison.Ordinal));
     }
+
+    [Theory]
+    [InlineData("startListening()")]
+    [InlineData("startBoarding")]
+    [InlineData("startDefault()")]
+    [InlineData("startNode()")]
+    [InlineData("startMapping")]
+    [InlineData("startGitSync")]
+    [InlineData("startJson")]
+    [InlineData("startInformation")]
+    public void Method_Names_Do_Not_Pick_Another_Dialect(string call)
+    {
+        var diagram = Parse($"@startuml\nServer -> Socket: {call}\nSocket --> Server: ok\n@enduml");
+        Assert.Equal(GraphKind.Sequence, diagram.Kind);
+        Assert.Equal([call, "ok"], diagram.Messages!.Select(message => message.Text));
+    }
 }
