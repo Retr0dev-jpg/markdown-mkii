@@ -557,9 +557,34 @@ public sealed partial class NoteDatabase : INoteProtection
             _ = Master;
             this.hideDetails = hideDetails;
             Execute(db, "UPDATE Protection SET HideDetails=$hide,IdleMinutes=$minutes WHERE Id=1", ("$hide", hideDetails), ("$minutes", idleMinutes));
-            foreach (var id in ProtectedIds(db).Except(damagedNoteIds)) PutMetadata(db, id, ReadMetadata(db, id));
-            if (hideDetails) CleanPrivateLabels(db);
+            if (hideDetails) RemovePublicDetails(db, "Protected=1");
+            else foreach (var id in ProtectedIds(db).Except(damagedNoteIds)) PutMetadata(db, id, ReadMetadata(db, id));
         });
+    }
+
+    /// <summary>
+    /// Blanks the public copy of the matching notes without decrypting anything, so damaged notes are
+    /// covered too, then deletes the categories and tags that no other note uses.
+    /// </summary>
+    private static void RemovePublicDetails(SqliteConnection db, string where, params (string, object?)[] parameters)
+    {
+        var categories = Strings(db, $"SELECT DISTINCT CategoryId FROM Notes WHERE CategoryId IS NOT NULL AND {where}", parameters);
+        var tags = Strings(db, $"SELECT DISTINCT TagId FROM NoteTags WHERE NoteId IN(SELECT Id FROM Notes WHERE {where})", parameters);
+        Execute(db, $"UPDATE Notes SET Title='',Favorite=0,Color=0,CategoryId=NULL WHERE {where}", parameters);
+        Execute(db, $"DELETE FROM NoteTags WHERE NoteId IN(SELECT Id FROM Notes WHERE {where})", parameters);
+        foreach (var id in categories)
+            Execute(db, "DELETE FROM Categories WHERE Id=$id AND NOT EXISTS(SELECT 1 FROM Notes WHERE CategoryId=$id)", ("$id", id));
+        foreach (var id in tags)
+            Execute(db, "DELETE FROM Tags WHERE Id=$id AND NOT EXISTS(SELECT 1 FROM NoteTags WHERE TagId=$id)", ("$id", id));
+    }
+
+    private static List<string> Strings(SqliteConnection db, string sql, params (string, object?)[] parameters)
+    {
+        using var cmd = Command(db, sql, parameters);
+        using var r = cmd.ExecuteReader();
+        var values = new List<string>();
+        while (r.Read()) values.Add(r.GetString(0));
+        return values;
     }
 
     private void CleanPrivateLabels(SqliteConnection db)

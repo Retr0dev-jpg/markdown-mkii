@@ -430,6 +430,31 @@ public sealed class NoteProtectionTests : IDisposable
         Assert.False((await db.ProtectionSettingsAsync()).HideDetails);
     }
 
+    [Fact]
+    public async Task HidingDetailsAlsoBlanksDamagedNotes()
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync(Password);
+        var category = await db.AddCategoryAsync("DAMAGED_CATEGORY_MARKER");
+        var note = await db.CreateProtectedAsync("DAMAGED_TITLE_MARKER", "body");
+        await db.UpdateMetadataAsync(note.Summary.Id, "DAMAGED_TITLE_MARKER", true, NoteColor.Red, category, ["DAMAGED_TAG_MARKER"]);
+        await db.LockAsync();
+        Execute(db, $"UPDATE Notes SET WrappedKey=zeroblob(64) WHERE Id='{note.Summary.Id}'");
+        await db.UnlockAsync(Password);
+        Assert.Contains(note.Summary.Id, db.DamagedNoteIds);
+
+        await db.SetProtectionSettingsAsync(true, 5);
+        Assert.Equal("", Scalar(db, $"SELECT Title FROM Notes WHERE Id='{note.Summary.Id}'"));
+        Assert.Equal(0L, Scalar(db, $"SELECT count(*) FROM NoteTags WHERE NoteId='{note.Summary.Id}'"));
+        await db.LockAsync();
+        foreach (var file in Directory.EnumerateFiles(root))
+        {
+            var text = Encoding.UTF8.GetString(await File.ReadAllBytesAsync(file));
+            foreach (var marker in new[] { "DAMAGED_TITLE_MARKER", "DAMAGED_TAG_MARKER", "DAMAGED_CATEGORY_MARKER" })
+                Assert.DoesNotContain(marker, text);
+        }
+    }
+
     private static object? Scalar(NoteDatabase db, string sql)
     {
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = db.FilePath, Pooling = false }.ToString());
