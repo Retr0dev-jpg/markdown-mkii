@@ -227,12 +227,16 @@ public partial class EditorViewModel
     }
 
     [RelayCommand]
-    public async Task NewDocumentAsync()
+    public Task NewDocumentAsync() => CreateAndOpenAsync(Strings.T("Untitled"), string.Empty);
+
+    /// <summary>Creates a note only once the editor can switch to it, so a refused switch leaves no orphan note.</summary>
+    private async Task CreateAndOpenAsync(string title, string markdown)
     {
         if (NoteSecurity.Blocking) return;
-        if (!await FlushAsync(true))
+        if (HasVolatileProtectedDraft && !await NoteSecurity.EnsureUnlockedAsync()) return;
+        if (!await FlushAsync(true) || NoteSecurity.Blocking)
             return;
-        var note = await NoteArchive.Database.CreateAsync(Strings.T("Untitled"));
+        var note = await NoteArchive.Database.CreateAsync(title, markdown);
         NoteArchive.NotifyChanged(ArchiveChangeKind.Inserted, note.Summary);
         await OpenNoteAsync(note.Summary.Id);
     }
@@ -510,23 +514,23 @@ public partial class EditorViewModel
     public Task NewYearlyAsync() => PeriodicAsync(MarkdownTemplates.YearlyId, DateTime.Today);
     private async Task PeriodicAsync(string template, DateTime day)
     {
+        if (NoteSecurity.Blocking) return;
         var title = EditorRules.PeriodicTitle(template, day);
         var matches = await NoteArchive.Database.ResolveAsync(title);
-        var id = matches.FirstOrDefault()?.Id;
-        if (id is null)
+        // With hidden details a protected note has no public title, so it is found only once unlocked.
+        if (matches.Count == 0 && !NoteArchive.Database.IsUnlocked && await NoteArchive.Database.ProtectionSettingsAsync() is { Configured: true, HideDetails: true })
         {
-            id = (await NoteArchive.Database.CreateAsync(title, MarkdownTemplates.Render(template, title))).Summary.Id;
-            NoteArchive.NotifyChanged(ArchiveChangeKind.Inserted, [id]);
+            if (!await NoteSecurity.EnsureUnlockedAsync()) return;
+            matches = await NoteArchive.Database.ResolveAsync(title);
         }
 
-        await OpenNoteAsync(id);
+        if (matches.FirstOrDefault()?.Id is { } id)
+            await OpenNoteAsync(id);
+        else
+            await CreateAndOpenAsync(title, MarkdownTemplates.Render(template, title));
     }
 
     [RelayCommand]
-    public async Task NewFromTemplateAsync()
-    {
-        var note = await NoteArchive.Database.CreateAsync(Strings.T("Untitled"), MarkdownTemplates.Render(SettingsService.Instance.Library.DefaultTemplate, Strings.T("Untitled")));
-        NoteArchive.NotifyChanged(ArchiveChangeKind.Inserted, note.Summary);
-        await OpenNoteAsync(note.Summary.Id);
-    }
+    public Task NewFromTemplateAsync()
+        => CreateAndOpenAsync(Strings.T("Untitled"), MarkdownTemplates.Render(SettingsService.Instance.Library.DefaultTemplate, Strings.T("Untitled")));
 }

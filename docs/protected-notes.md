@@ -8,7 +8,7 @@ From a note's menu, **Protect note** configures protection when needed and conve
 
 **Settings → Security** holds the password, Windows Hello, recovery, visibility, the idle interval, and manual lock. Unlock applies to every protected note. The default interval is 5 minutes, chosen from 1, 5, 15, and 30. Locking or suspending Windows ends the session; merely switching applications does not end it immediately.
 
-The title and organization are public by default. **Hide all details** removes the public copies of title, category, tags, color, and favorite for protected notes. While locked, those notes are labeled "Protected note". The text preview is not stored in plaintext. Unlock makes the data available in memory, without converting the notes on disk.
+The title and organization are public by default. **Hide all details** removes the public copies of title, category, tags, color, and favorite for protected notes. While locked, those notes are labeled "Protected note", so following a link by title or creating a daily or weekly note first asks to unlock when no visible note has that title. The text preview is not stored in plaintext. Unlock makes the data available in memory, without converting the notes on disk.
 
 Windows Hello uses the gesture configured in Windows, including the Windows PIN when the system offers it. The app has no separate PIN. The password and the recovery code are still required to open the archive from another device. Cancelling Hello does not produce repeated prompts.
 
