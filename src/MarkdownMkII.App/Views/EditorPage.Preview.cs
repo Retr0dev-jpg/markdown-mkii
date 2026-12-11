@@ -34,6 +34,12 @@ public sealed partial class EditorPage
                 return;
             }
 
+            // Folded ranges come from the outline: one parsed before the latest keystrokes hides the wrong lines.
+            if (ViewModel.CurrentNote.FoldedHeadings.Count > 0 && ViewModel.CurrentNote.Parsed?.Text != ViewModel.CurrentNote.Text)
+            {
+                ViewModel.CurrentNote.Reparse();
+            }
+
             // This pass also covers any highlight scheduled until now.
             highlightTimer.Stop();
             var hidden = HeadingFold.HiddenRanges(
