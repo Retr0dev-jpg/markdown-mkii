@@ -1032,36 +1032,64 @@ public static partial class MarkdownEditing
             return null;
         }
 
-        if (!TryListPrefix(lineText, out var indent, out var marker, out var rest, out var orderedNumber))
+        // A quote prefix is every '>' marker with its indentation; a list inside the quote continues after it.
+        var quote = QuotePrefixLength(lineText);
+        var prefix = lineText[..quote];
+        if (!TryListPrefix(lineText[quote..], out var indent, out var marker, out var rest, out var orderedNumber))
         {
-            if (lineText.TrimStart().StartsWith("> ", StringComparison.Ordinal) || lineText.Trim() == ">")
+            if (quote == 0)
             {
-                var quoteIndent = lineText.Length - lineText.TrimStart().Length;
-                var quotePrefix = lineText[..quoteIndent] + "> ";
-                var quoteBody = lineText[Math.Min(quotePrefix.Length, lineText.Length)..];
-                if (string.IsNullOrWhiteSpace(quoteBody) || lineText.Trim() == ">")
-                {
-                    return Replace(text, span.Start, lineText.Length, indentSpaces(quoteIndent), span.Start + quoteIndent, 0);
-                }
-
-                var quoteInsert = PreferredNewline(text) + quotePrefix;
-                return Replace(text, caret, 0, quoteInsert, caret + quoteInsert.Length, 0);
+                return null;
             }
 
-            return null;
+            if (string.IsNullOrWhiteSpace(lineText[quote..]))
+            {
+                // An empty innermost level ends only that level.
+                var outer = prefix[..prefix.TrimEnd().LastIndexOf('>')];
+                return Replace(text, span.Start, lineText.Length, outer, span.Start + outer.Length, 0);
+            }
+
+            var quoteInsert = PreferredNewline(text) + prefix;
+            return Replace(text, caret, 0, quoteInsert, caret + quoteInsert.Length, 0);
         }
 
         if (string.IsNullOrWhiteSpace(rest))
         {
-            return Replace(text, span.Start, lineText.Length, indent, span.Start + indent.Length, 0);
+            return Replace(text, span.Start, lineText.Length, prefix + indent, span.Start + prefix.Length + indent.Length, 0);
         }
 
         var nextMarker = orderedNumber is { } number ? $"{number + 1}{marker[^2]} " :
             marker.Contains('[') ? marker[..3] + " ] " : marker;
-        var insertion = PreferredNewline(text) + indent + nextMarker;
+        var insertion = PreferredNewline(text) + prefix + indent + nextMarker;
         return Replace(text, caret, 0, insertion, caret + insertion.Length, 0);
+    }
 
-        static string indentSpaces(int count) => count <= 0 ? string.Empty : new string(' ', count);
+    /// <summary>Length of the leading <c>&gt;</c> markers of a quote line, with their indentation and optional space.</summary>
+    private static int QuotePrefixLength(string line)
+    {
+        var i = 0;
+        while (i < line.Length && line[i] is ' ' or '\t')
+        {
+            i++;
+        }
+
+        var end = 0;
+        while (i < line.Length && line[i] == '>')
+        {
+            i++;
+            if (i < line.Length && line[i] is ' ' or '\t')
+            {
+                i++;
+            }
+
+            end = i;
+            while (i < line.Length && line[i] == ' ')
+            {
+                i++;
+            }
+        }
+
+        return end;
     }
 
     public static EditResult ToggleHtmlComment(string text, int start, int length)
