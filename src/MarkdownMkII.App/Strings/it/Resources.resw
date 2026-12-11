@@ -1334,6 +1334,7 @@ Non riuscite: {2}
 Non eseguite: {3}</value></data>
   <data name="LocalFileBadge" xml:space="preserve"><value>File locale, non nell’archivio</value></data>
   <data name="LocalFileOpenFailed" xml:space="preserve"><value>Impossibile aprire il file</value></data>
+  <data name="LocalFileNetworkBlocked" xml:space="preserve"><value>«{0}» si trova su un altro computer o in una condivisione di rete. L’app non apre né carica percorsi di rete dalle note.</value></data>
   <data name="LocalFileSaveFailed" xml:space="preserve"><value>Salvataggio del file non riuscito</value></data>
   <data name="LocalFileChangedTitle" xml:space="preserve"><value>File modificato da un altro programma</value></data>
   <data name="LocalFileChangedBody" xml:space="preserve"><value>«{0}» è cambiato sul disco dopo l’apertura. Ricaricalo per perdere le modifiche fatte qui, oppure sovrascrivilo con il testo dell’editor.</value></data>

@@ -629,43 +629,15 @@ public sealed class PreviewRenderer
                 yield return CreateImage(image);
                 yield break;
             case LinkInline link:
-                var (path, heading) = LinkResolver.SplitFragment(link.Url ?? string.Empty);
-                if (path.StartsWith("file:", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(path, UriKind.Absolute, out var localUri))
+                var url = link.Url ?? string.Empty;
+                var target = PreviewLinks.Classify(url, localDocumentPath);
+                var (path, _) = LinkResolver.SplitFragment(url);
+                if (target == PreviewTarget.Other && path.StartsWith("file:", StringComparison.OrdinalIgnoreCase) &&
+                    Uri.TryCreate(path, UriKind.Absolute, out var localUri))
                     path = localUri.LocalPath;
                 var sourcePath = embeddedDocumentPath;
                 var hyper = new Hyperlink();
-                hyper.Click += async (_, _) =>
-                {
-                    try
-                    {
-                        if (!string.IsNullOrEmpty(link.Url) && link.Url.StartsWith('#') && editor is not null)
-                        {
-                            var anchor = link.Url.TrimStart('#');
-                            if (sourcePath is not null) await editor.OpenTargetAsync(sourcePath + "#" + anchor);
-                            else editor.GoToHeading(anchor);
-                            return;
-                        }
-
-                        if (Uri.TryCreate(link.Url, UriKind.Absolute, out var uri) &&
-                            (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeMailto))
-                        {
-                            await Launcher.LaunchUriAsync(uri);
-                            return;
-                        }
-
-                        if (ArchiveAssets.IsAttachmentUri(path))
-                        {
-                            await ArchiveAssets.OpenAsync(path);
-                            return;
-                        }
-                        if (editor is not null) await editor.OpenTargetAsync(link.Url ?? string.Empty);
-
-                    }
-                    catch (Exception ex)
-                    {
-                        DiagnosticsService.LogError("Preview", "Apertura link fallita", ex);
-                    }
-                };
+                hyper.Click += async (_, _) => await OpenLinkAsync(target, url, path, sourcePath, editor);
                 foreach (var child in link.Children.SelectMany(child => CreateInlines(child, editor)))
                 {
                     hyper.Inlines.Add(child);
@@ -676,9 +648,8 @@ public sealed class PreviewRenderer
                     hyper.Inlines.Add(new Run { Text = link.Url });
                 }
 
-                if (!string.IsNullOrEmpty(path) &&
-                    !path.StartsWith('#') &&
-                    !LinkResolver.IsRemote(path) &&
+                if (target == PreviewTarget.Other &&
+                    !string.IsNullOrEmpty(path) &&
                     DocumentStore.IsMarkdown(path) &&
                     !File.Exists(path))
                 {
@@ -726,7 +697,7 @@ public sealed class PreviewRenderer
                     }
                     catch (Exception ex)
                     {
-                        DiagnosticsService.LogError("Preview", "Nota a piè di pagina non raggiungibile", ex);
+                        DiagnosticsService.LogError("Preview", "Footnote not reachable", ex);
                     }
                 };
                 footnoteLink.Inlines.Add(new Run { Text = "[" + note.Label + "]", FontSize = 12 });
@@ -771,6 +742,37 @@ public sealed class PreviewRenderer
         }
     }
 
+    private static async Task OpenLinkAsync(PreviewTarget target, string url, string path, string? sourcePath, EditorViewModel? editor)
+    {
+        try
+        {
+            switch (target)
+            {
+                case PreviewTarget.Anchor when editor is not null:
+                    var anchor = url.TrimStart('#');
+                    if (sourcePath is not null) await editor.OpenTargetAsync(sourcePath + "#" + anchor);
+                    else editor.GoToHeading(anchor);
+                    break;
+                case PreviewTarget.Web:
+                    await Launcher.LaunchUriAsync(new Uri(url));
+                    break;
+                case PreviewTarget.Attachment:
+                    await ArchiveAssets.OpenAsync(path);
+                    break;
+                case PreviewTarget.Network:
+                    await LocalFileLauncher.ExplainNetworkPathAsync(url);
+                    break;
+                case PreviewTarget.Other when editor is not null:
+                    await editor.OpenTargetAsync(url);
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            DiagnosticsService.LogError("Preview", "Link not opened", ex);
+        }
+    }
+
     private IEnumerable<Microsoft.UI.Xaml.Documents.Inline> WrapSpan(
         IReadOnlyList<PreviewInline> children,
         Action<Span> configure,
@@ -789,7 +791,17 @@ public sealed class PreviewRenderer
     private InlineUIContainer CreateImage(LinkInline image)
     {
         var container = new InlineUIContainer();
-        if (LinkResolver.IsRemote(image.Url) && !SettingsService.Instance.Preview.LoadRemoteImages)
+        var target = PreviewLinks.ClassifyImage(image.Url, localDocumentPath);
+        if (target == ImageTarget.Network)
+        {
+            // Never loaded, not even with remote images on: Windows would fetch it over SMB or WebDAV.
+            var blocked = new TextBlock { Text = image.Url, Opacity = 0.7 };
+            ToolTipService.SetToolTip(blocked, Strings.Format(Strings.DefaultMap, "LocalFileNetworkBlocked", image.Url));
+            container.Child = blocked;
+            return container;
+        }
+
+        if (target == ImageTarget.Remote && !SettingsService.Instance.Preview.LoadRemoteImages)
         {
             container.Child = new HyperlinkButton { Content = image.Url };
             return container;
@@ -798,11 +810,11 @@ public sealed class PreviewRenderer
         try
         {
             var bitmap = new BitmapImage();
-            if (ArchiveAssets.IsAttachmentUri(image.Url))
+            if (target == ImageTarget.Attachment)
             {
                 _ = ArchiveAssets.LoadImageAsync(bitmap, image.Url);
             }
-            else if (LinkResolver.IsRemote(image.Url))
+            else if (target == ImageTarget.Remote)
             {
                 bitmap.UriSource = new Uri(image.Url);
             }
@@ -853,7 +865,7 @@ public sealed class PreviewRenderer
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Preview", "Immagine non caricata", ex);
+            DiagnosticsService.LogError("Preview", "Image not loaded", ex);
             container.Child = new TextBlock { Text = image.Url };
         }
 

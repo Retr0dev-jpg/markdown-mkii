@@ -1334,6 +1334,7 @@ Failed: {2}
 Not executed: {3}</value></data>
   <data name="LocalFileBadge" xml:space="preserve"><value>Local file, not in the archive</value></data>
   <data name="LocalFileOpenFailed" xml:space="preserve"><value>Could not open the file</value></data>
+  <data name="LocalFileNetworkBlocked" xml:space="preserve"><value>“{0}” is on another computer or network share. The app does not open or load network locations from notes.</value></data>
   <data name="LocalFileSaveFailed" xml:space="preserve"><value>Could not save the file</value></data>
   <data name="LocalFileChangedTitle" xml:space="preserve"><value>File changed by another program</value></data>
   <data name="LocalFileChangedBody" xml:space="preserve"><value>“{0}” changed on disk after it was opened. Reload it to discard the edits made here, or overwrite it with the editor text.</value></data>

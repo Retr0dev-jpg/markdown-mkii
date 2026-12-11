@@ -12,9 +12,6 @@ public static class ArchiveAssets
     internal static readonly SemaphoreSlim CacheGate = new(1, 1);
     private static string Id(string uri) => uri[(uri.IndexOf(':') + 1)..].TrimStart('/').Split('#')[0];
 
-    public static bool IsAttachmentUri(string? uri)
-        => uri is not null && (uri.StartsWith("attachment:", StringComparison.OrdinalIgnoreCase) || uri.StartsWith(PreviewBuilder.AttachmentNameScheme, StringComparison.OrdinalIgnoreCase));
-
     /// <summary>Turns an attachment-name reference into an <c>attachment://id</c> URI, or null when no attachment has that name.</summary>
     private static async Task<string?> ResolveAsync(string uri)
     {
@@ -47,7 +44,7 @@ public static class ArchiveAssets
         catch (Exception ex) when (ex is NoteLockedException or OperationCanceledException) { }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Archive", "Immagine non disponibile", ex);
+            DiagnosticsService.LogError("Archive", "Attachment image not available", ex);
         }
     }
 

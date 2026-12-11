@@ -1,4 +1,5 @@
-﻿using Windows.Storage;
+﻿using MarkdownMkII.Services.Localization;
+using Windows.Storage;
 using Windows.System;
 
 namespace MarkdownMkII.Services;
@@ -26,6 +27,10 @@ public static class LocalFileLauncher
             UseShellExecute = true
         });
     }
+
+    /// <summary>Explains why a link or image on another machine was not opened.</summary>
+    public static Task ExplainNetworkPathAsync(string target) =>
+        ArchiveDialogs.MessageAsync(Strings.T("LocalFileOpenFailed"), Strings.Format(Strings.DefaultMap, "LocalFileNetworkBlocked", target));
 
     public static async Task OpenAsync(string path)
     {
