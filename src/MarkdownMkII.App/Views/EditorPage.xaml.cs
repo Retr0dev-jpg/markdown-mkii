@@ -2,7 +2,6 @@
 using MarkdownMkII.Editor;
 using MarkdownMkII.Preview;
 using MarkdownMkII.Services;
-using MarkdownMkII.Services.Localization;
 using MarkdownMkII.ViewModels;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
@@ -273,19 +272,6 @@ public sealed partial class EditorPage : Page, IEditorHost
         {
             window.NavigateToEditor();
         }
-    }
-
-    public async Task ShowErrorAsync(string title, string message)
-    {
-        var dialog = new ContentDialog
-        {
-            Title = title,
-            Content = message,
-            CloseButtonText = Strings.T("Ok"),
-            RequestedTheme = ActualTheme,
-            XamlRoot = XamlRoot
-        };
-        await dialog.ShowAsync();
     }
 
     public void SetImmersive(bool value)

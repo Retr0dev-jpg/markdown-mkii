@@ -27,27 +27,9 @@ public sealed partial class EditorPage
         return result == ContentDialogResult.Primary ? box.Text : null;
     }
 
-    public void ShowCommandPalette()
-    {
-        _ = SafeTask.RunAsync("Editor", ShowCommandPaletteAsync);
-    }
-
-    public void ShowQuickOpen()
-    {
-        _ = SafeTask.RunAsync("Editor", ShowQuickOpenAsync);
-    }
-
     public void ShowGoToHeading()
     {
         _ = SafeTask.RunAsync("Editor", ShowGoToHeadingAsync);
-    }
-
-    private Task ShowCommandPaletteAsync() => CommandPaletteDialog.ShowForAsync(ViewModel);
-
-    private async Task ShowQuickOpenAsync()
-    {
-        var note = await ArchiveDialogs.PickNoteAsync();
-        if (note is not null) await ViewModel.OpenNoteAsync(note.Id);
     }
 
     private async Task ShowGoToHeadingAsync()
