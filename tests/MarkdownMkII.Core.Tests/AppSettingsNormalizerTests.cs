@@ -35,6 +35,23 @@ public class AppSettingsNormalizerTests
         Assert.Equal("bold", Assert.Single(settings.RecentCommands));
     }
 
+    [Fact]
+    public void MovesTheShortcutOfTheRemovedSplitVerticalCommand()
+    {
+        var settings = JsonSerializer.Deserialize<AppSettings>("""
+            {"Shortcuts":{"splitVertical":"Ctrl+Alt+V","bold":"Ctrl+B"},"RecentCommands":["splitVertical","bold"]}
+            """)!;
+        AppSettingsNormalizer.Normalize(settings);
+        Assert.Equal(new Dictionary<string, string?> { ["viewSplitVertical"] = "Ctrl+Alt+V", ["bold"] = "Ctrl+B" }, settings.Shortcuts);
+        Assert.Equal(["bold"], settings.RecentCommands);
+
+        // A shortcut already saved for the remaining command wins.
+        var both = new AppSettings { Shortcuts = new() { ["splitVertical"] = "Ctrl+1", ["viewSplitVertical"] = "Ctrl+2" } };
+        AppSettingsNormalizer.Normalize(both);
+        Assert.Equal("Ctrl+2", Assert.Single(both.Shortcuts, pair => pair.Key == "viewSplitVertical").Value);
+        Assert.DoesNotContain("splitVertical", both.Shortcuts.Keys);
+    }
+
     [Theory]
     [InlineData(double.NaN)]
     [InlineData(double.PositiveInfinity)]

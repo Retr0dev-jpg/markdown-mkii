@@ -5,6 +5,8 @@ namespace MarkdownMkII.Core.Models;
 /// <summary>Repairs persisted settings before any application component reads them.</summary>
 public static class AppSettingsNormalizer
 {
+    private const string RemovedSplitVertical = "splitVertical";
+
     /// <summary>Interface languages the app ships resources for; the empty tag follows Windows.</summary>
     public static IReadOnlyList<string> SupportedLanguages { get; } = ["", "it", "en-US"];
 
@@ -12,7 +14,14 @@ public static class AppSettingsNormalizer
     {
         ArgumentNullException.ThrowIfNull(settings);
         settings.Shortcuts ??= [];
-        settings.RecentCommands = (settings.RecentCommands ?? []).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().Take(40).ToList();
+        // splitVertical was a removed duplicate of viewSplitVertical: a shortcut saved for it moves over.
+        if (settings.Shortcuts.Remove(RemovedSplitVertical, out var gesture))
+        {
+            settings.Shortcuts.TryAdd("viewSplitVertical", gesture);
+        }
+
+        settings.RecentCommands = (settings.RecentCommands ?? [])
+            .Where(id => !string.IsNullOrWhiteSpace(id) && id != RemovedSplitVertical).Distinct().Take(40).ToList();
         settings.Library ??= new();
         settings.Appearance ??= new();
         settings.Editor ??= new();
