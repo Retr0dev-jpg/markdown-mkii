@@ -84,6 +84,30 @@ public sealed class NoteProtectionTests : IDisposable
     }
 
     [Fact]
+    public async Task EveryCredentialChangeStoresTheKdfParametersAndWeakerOnesAreRefused()
+    {
+        var db = Database;
+        var code = await db.ConfigureProtectionAsync(Password);
+        AssertParameters();
+        await db.ChangePasswordAsync(Password, NewPassword);
+        AssertParameters();
+        await db.RecoverAsync(code, Password);
+        AssertParameters();
+        await db.RenewRecoveryCodeAsync(Password);
+        AssertParameters();
+
+        await db.LockAsync();
+        Execute(db, "UPDATE Protection SET Iterations=1000 WHERE Id=1");
+        await Assert.ThrowsAnyAsync<CryptographicException>(() => db.TryUnlockAsync(Password));
+
+        void AssertParameters()
+        {
+            Assert.Equal(32L, Scalar(db, "SELECT length(Salt) FROM Protection"));
+            Assert.Equal(600_000L, Scalar(db, "SELECT Iterations FROM Protection"));
+        }
+    }
+
+    [Fact]
     public async Task CredentialChangesRotateTheMasterKeySoOldSecretsOpenNothingInTheMainFile()
     {
         var db = Database;
