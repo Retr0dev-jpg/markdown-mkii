@@ -1175,6 +1175,7 @@
   <data name="ShortcutSearchBox.PlaceholderText" xml:space="preserve"><value>Cerca azione o combinazione…</value></data>
   <data name="ShortcutResetAllButton.Content" xml:space="preserve"><value>Ripristina tutte</value></data>
   <data name="ShortcutEditButton.Content" xml:space="preserve"><value>Modifica</value></data>
+  <data name="ShortcutEditFor" xml:space="preserve"><value>Modifica la combinazione di «{0}»</value></data>
   <data name="InfoDatabasePath.Header" xml:space="preserve"><value>Archivio delle note</value></data>
   <data name="ArchiveRetryButton.Content" xml:space="preserve"><value>Riprova</value></data>
   <data name="ArchiveImportAttachments.Content" xml:space="preserve"><value>Copia gli allegati locali nell’archivio</value></data>
@@ -1197,13 +1198,13 @@
   <data name="NoteColorPink" xml:space="preserve"><value>Rosa</value></data>
   <data name="ArchiveNewButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Nuova nota</value></data>
   <data name="ArchiveNewButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Nuova nota</value></data>
-  <data name="ArchiveNoteMenuButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Azioni della nota</value></data>
+  <data name="ArchiveNoteMenuFor" xml:space="preserve"><value>Azioni per «{0}»</value></data>
   <data name="ArchiveNoteMenuButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Azioni della nota</value></data>
-  <data name="ShortcutResetButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Ripristina predefinita</value></data>
+  <data name="ShortcutResetFor" xml:space="preserve"><value>Ripristina la combinazione predefinita di «{0}»</value></data>
   <data name="ShortcutResetButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Ripristina predefinita</value></data>
-  <data name="OrganizationRenameButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Rinomina</value></data>
+  <data name="OrganizationRenameFor" xml:space="preserve"><value>Rinomina «{0}»</value></data>
   <data name="OrganizationRenameButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Rinomina</value></data>
-  <data name="OrganizationDeleteButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Elimina etichetta</value></data>
+  <data name="OrganizationDeleteFor" xml:space="preserve"><value>Elimina «{0}»</value></data>
   <data name="OrganizationDeleteButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Elimina etichetta</value></data>
   <data name="CmdReplace.Label" xml:space="preserve"><value>Trova e sostituisci</value></data>
   <data name="CmdToggleTask.Label" xml:space="preserve"><value>Spunta attività</value></data>
