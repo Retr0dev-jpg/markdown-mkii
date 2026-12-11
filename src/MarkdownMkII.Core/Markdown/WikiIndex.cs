@@ -188,10 +188,11 @@ public static class WikiIndex
 
         var anchor = MarkdownEditing.HeadingAnchor(heading);
         bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
-        bool Titled(int i, Func<string, bool> matches) => matches(outline[i].Title) || (i == alias.Index && alias.Title is not null && matches(alias.Title));
-        bool Title(int i) => Titled(i, title => Same(title, heading));
+        string? Other(int i) => i == alias.Index ? alias.Title : null;
+        bool Title(int i) => Same(outline[i].Title, heading) || (Other(i) is { } other && Same(other, heading));
         bool Id(int i) => Same(outline[i].Id, heading);
-        bool Anchor(int i) => anchor.Length > 0 && Titled(i, title => Same(MarkdownEditing.HeadingAnchor(title), anchor));
+        bool Anchor(int i) => anchor.Length > 0 &&
+            (Same(MarkdownEditing.HeadingAnchor(outline[i].Title), anchor) || (Other(i) is { } other && Same(MarkdownEditing.HeadingAnchor(other), anchor)));
 
         foreach (var matches in idFirst ? new Func<int, bool>[] { Id, Title, Anchor } : [Title, Id, Anchor])
         {
