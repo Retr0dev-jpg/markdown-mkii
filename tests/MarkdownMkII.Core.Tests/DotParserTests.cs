@@ -113,6 +113,48 @@ public class DotParserTests
         Assert.False(PlantUmlParser.TryParse("@startdot\n" + source + "\n@enddot", out _));
     }
 
+    [Theory]
+    [InlineData(3_000, false)] // 6,000 nodes
+    [InlineData(2_000, true)] // 2,000 nodes and 4,000,000 edges
+    public void Subgraph_Endpoints_Fail_Before_Expanding_Past_MkMermaid_Limits(int count, bool sameIds)
+    {
+        var left = string.Join(' ', Enumerable.Range(0, count).Select(i => "n" + i));
+        var right = sameIds ? left : string.Join(' ', Enumerable.Range(0, count).Select(i => "m" + i));
+        var source = "digraph { {" + left + "} -> {" + right + "} }";
+        Assert.True(source.Length < MermaidEngine.MaxSourceLength);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.False(DotParser.TryParse(source, out _));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(allocated < 16 * 1024 * 1024, $"{allocated / 1024} KB");
+    }
+
+    [Fact]
+    public void A_Subgraph_Endpoint_Stands_For_The_Nodes_Of_Its_Nested_Subgraphs_In_Order()
+    {
+        var graph = Parse("digraph {\n  X -> { A { B -> C } D B }\n  { E { F } } -> Y\n}");
+        Assert.Equal("B>C X>A X>B X>C X>D E>Y F>Y", Edges(graph));
+    }
+
+    [Fact]
+    public void Nesting_Does_Not_Multiply_The_Cost_Of_Node_Mentions()
+    {
+        var mentions = string.Join(' ', Enumerable.Repeat("a", 24_000));
+        long Allocated(int depth)
+        {
+            var source = "digraph {" + new string('{', depth) + mentions + new string('}', depth) + "}";
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.True(DotParser.TryParse(source, out _));
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        var shallow = Allocated(1);
+        var deep = Allocated(32);
+
+        Assert.True(deep < 2 * shallow, $"{deep / 1024} KB at depth 32, {shallow / 1024} KB at depth 1");
+    }
+
     [Fact]
     public void Graphs_Too_Large_For_MkMermaid_Stay_Code()
     {

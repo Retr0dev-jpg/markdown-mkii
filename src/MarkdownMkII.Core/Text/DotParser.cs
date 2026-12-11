@@ -296,6 +296,12 @@ public static class DotParser
 
             for (var i = 0; i < undirected.Count; i++)
             {
+                // Subgraph endpoints multiply: check before expanding, since FitsMermaid would refuse the result anyway.
+                if (Edges.Count + (long)groups[i].Count * groups[i + 1].Count > MermaidEngine.MaxConnections)
+                {
+                    return false;
+                }
+
                 foreach (var from in groups[i])
                 {
                     foreach (var to in groups[i + 1])
@@ -332,6 +338,12 @@ public static class DotParser
                 var ok = Take("{") && Statements() && Take("}");
                 ids = subgraphs[^1].Distinct(StringComparer.Ordinal).ToList();
                 subgraphs.RemoveAt(subgraphs.Count - 1);
+                // The enclosing subgraph gets the nodes once here instead of every mention at every level.
+                if (subgraphs.Count > 0)
+                {
+                    subgraphs[^1].AddRange(ids);
+                }
+
                 return ok;
             }
 
@@ -349,10 +361,14 @@ public static class DotParser
                 }
             }
 
-            Labels.TryAdd(id, id);
-            foreach (var members in subgraphs)
+            if (Labels.TryAdd(id, id) && Labels.Count > MermaidEngine.MaxElements)
             {
-                members.Add(id);
+                return false;
+            }
+
+            if (subgraphs.Count > 0)
+            {
+                subgraphs[^1].Add(id);
             }
 
             ids.Add(id);
