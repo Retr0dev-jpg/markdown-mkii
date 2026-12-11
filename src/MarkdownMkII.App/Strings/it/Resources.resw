@@ -328,7 +328,7 @@
   <data name="Template.weekly" xml:space="preserve"><value>Nota settimanale</value></data>
   <data name="CmdRestoreGit.Label" xml:space="preserve"><value>Ripristina revisione git</value></data>
   <data name="GitShowFailed" xml:space="preserve"><value>Impossibile leggere quella revisione git.</value></data>
-  <data name="CmdUnarchive.Label" xml:space="preserve"><value>Ripristina dall’archivio</value></data>
+  <data name="CmdUnarchive.Label" xml:space="preserve"><value>Annulla archiviazione</value></data>
   <data name="CmdConvertWikilinks.Label" xml:space="preserve"><value>Converti wikilink in Markdown</value></data>
   <data name="CmdConvertMarkdownLinks.Label" xml:space="preserve"><value>Converti link Markdown in wikilink</value></data>
   <data name="CmdInsertCalendar.Label" xml:space="preserve"><value>Inserisci calendario del mese</value></data>
@@ -1128,6 +1128,7 @@
   <data name="ArchiveImportWarnings" xml:space="preserve"><value>Risultato dell’importazione</value></data>
   <data name="ArchiveNewCategory" xml:space="preserve"><value>Oppure crea una categoria…</value></data>
   <data name="ArchiveOpenFailed" xml:space="preserve"><value>Impossibile aprire l’archivio.</value></data>
+  <data name="ArchiveLoadFailed" xml:space="preserve"><value>Impossibile caricare le note.</value></data>
   <data name="ArchiveRemoveTag" xml:space="preserve"><value>Rimuovi tag</value></data>
   <data name="ArchiveRestoreBackup" xml:space="preserve"><value>Ripristina backup</value></data>
   <data name="ArchiveRestoreDescription" xml:space="preserve"><value>Il backup sostituirà l’archivio e le preferenze. Prima verrà conservata una copia dei dati attuali.</value></data>
@@ -1139,7 +1140,7 @@
   <data name="ArchiveUncategorized" xml:space="preserve"><value>Senza categoria</value></data>
   <data name="ArchiveAll" xml:space="preserve"><value>Tutte le note</value></data>
   <data name="ArchiveFavorites" xml:space="preserve"><value>Preferiti</value></data>
-  <data name="ArchiveArchived" xml:space="preserve"><value>Archivio</value></data>
+  <data name="ArchiveArchived" xml:space="preserve"><value>Archiviate</value></data>
   <data name="ArchiveDeleted" xml:space="preserve"><value>Cestino</value></data>
   <data name="ArchiveTrash" xml:space="preserve"><value>Sposta nel cestino</value></data>
   <data name="ArchiveRestoreNote" xml:space="preserve"><value>Ripristina nota</value></data>
@@ -1305,7 +1306,7 @@ CONSERVAZIONE: conserva questo file separatamente dall’archivio. Chi lo possie
   <data name="ArchiveNoResults" xml:space="preserve"><value>Nessuna nota corrisponde alla ricerca e ai filtri.</value></data>
   <data name="ArchiveClearQuery" xml:space="preserve"><value>Azzera ricerca e filtri</value></data>
   <data name="ArchiveFavoritesEmpty" xml:space="preserve"><value>Nessuna nota preferita. Aggiungi la stella dal menu di una nota.</value></data>
-  <data name="ArchiveArchiveEmpty" xml:space="preserve"><value>L’archivio è vuoto. Le note archiviate escono dall’elenco principale senza essere eliminate.</value></data>
+  <data name="ArchiveArchiveEmpty" xml:space="preserve"><value>Nessuna nota archiviata. Le note archiviate escono dall’elenco principale senza essere eliminate.</value></data>
   <data name="ArchiveTrashEmpty" xml:space="preserve"><value>Il cestino è vuoto.</value></data>
   <data name="NoteModifiedNow" xml:space="preserve"><value>Adesso</value></data>
   <data name="NoteModifiedMinutes" xml:space="preserve"><value>{0} min</value></data>
@@ -1321,7 +1322,7 @@ CONSERVAZIONE: conserva questo file separatamente dall’archivio. Chi lo possie
   <data name="BulkRemoveTags" xml:space="preserve"><value>Rimuovi tag</value></data>
   <data name="BulkColor" xml:space="preserve"><value>Assegna colore</value></data>
   <data name="BulkArchive" xml:space="preserve"><value>Archivia</value></data>
-  <data name="BulkUnarchive" xml:space="preserve"><value>Rimuovi dall’archivio</value></data>
+  <data name="BulkUnarchive" xml:space="preserve"><value>Annulla archiviazione</value></data>
   <data name="BulkTrash" xml:space="preserve"><value>Sposta nel cestino</value></data>
   <data name="BulkRestore" xml:space="preserve"><value>Ripristina</value></data>
   <data name="BulkDelete" xml:space="preserve"><value>Elimina definitivamente</value></data>

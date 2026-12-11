@@ -330,7 +330,7 @@ public sealed partial class NoteBrowser : UserControl
 
     private void ShowLoadError()
     {
-        EmptyText.Text = Strings.T("ArchiveOpenFailed");
+        EmptyText.Text = Strings.T("ArchiveLoadFailed");
         EmptyText.Visibility = RetryButton.Visibility = Visibility.Visible;
         ClearQueryButton.Visibility = Visibility.Collapsed;
     }

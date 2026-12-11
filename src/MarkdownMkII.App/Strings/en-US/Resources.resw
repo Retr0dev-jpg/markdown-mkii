@@ -1128,6 +1128,7 @@
   <data name="ArchiveImportWarnings" xml:space="preserve"><value>Import results</value></data>
   <data name="ArchiveNewCategory" xml:space="preserve"><value>Or create a category…</value></data>
   <data name="ArchiveOpenFailed" xml:space="preserve"><value>Could not open the archive.</value></data>
+  <data name="ArchiveLoadFailed" xml:space="preserve"><value>Could not load the notes.</value></data>
   <data name="ArchiveRemoveTag" xml:space="preserve"><value>Remove tag</value></data>
   <data name="ArchiveRestoreBackup" xml:space="preserve"><value>Restore backup</value></data>
   <data name="ArchiveRestoreDescription" xml:space="preserve"><value>The backup will replace your archive and preferences. A copy of the current data will be saved first.</value></data>
@@ -1179,7 +1180,7 @@
   <data name="ShortcutSearchBox.PlaceholderText" xml:space="preserve"><value>Search action or shortcut…</value></data>
   <data name="ShortcutResetAllButton.Content" xml:space="preserve"><value>Reset all</value></data>
   <data name="ShortcutEditButton.Content" xml:space="preserve"><value>Edit</value></data>
-  <data name="InfoDatabasePath.Header" xml:space="preserve"><value>Notes database</value></data>
+  <data name="InfoDatabasePath.Header" xml:space="preserve"><value>Notes archive</value></data>
   <data name="ArchiveRetryButton.Content" xml:space="preserve"><value>Retry</value></data>
   <data name="ArchiveImportAttachments.Content" xml:space="preserve"><value>Copy local attachments into the archive</value></data>
   <data name="InfoCopyPath.Content" xml:space="preserve"><value>Copy</value></data>
@@ -1305,7 +1306,7 @@ STORAGE: keep this file separately from the archive. Anyone with the code can re
   <data name="ArchiveNoResults" xml:space="preserve"><value>No notes match the search and filters.</value></data>
   <data name="ArchiveClearQuery" xml:space="preserve"><value>Clear search and filters</value></data>
   <data name="ArchiveFavoritesEmpty" xml:space="preserve"><value>No favorite notes. Star a note from its menu.</value></data>
-  <data name="ArchiveArchiveEmpty" xml:space="preserve"><value>The archive is empty. Archived notes leave the main list without being deleted.</value></data>
+  <data name="ArchiveArchiveEmpty" xml:space="preserve"><value>No archived notes. Archived notes leave the main list without being deleted.</value></data>
   <data name="ArchiveTrashEmpty" xml:space="preserve"><value>The trash is empty.</value></data>
   <data name="NoteModifiedNow" xml:space="preserve"><value>Now</value></data>
   <data name="NoteModifiedMinutes" xml:space="preserve"><value>{0} min</value></data>
