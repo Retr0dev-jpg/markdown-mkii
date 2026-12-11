@@ -3,6 +3,8 @@ name: Build and Latest Release
 on:
   push:
     branches: [main]
+    # Documentation alone does not change the app: no new version, update download, or Store submission.
+    paths-ignore: ["**/*.md", "docs/**", "LICENSE"]
   workflow_dispatch:
 
 permissions:
