@@ -14,6 +14,7 @@ public sealed partial class EditorPage
     private (string Text, int Start, int Length)? statisticsSelection;
     private int currentHeadingLine = -1;
     private (int Line, int Column) shownCaret = (-1, -1);
+    private NoteEditorViewModel? statisticsShownFor;
 
     private void QueueSelectionChrome() => QueueFrame(FrameWork.Selection);
 
@@ -77,8 +78,7 @@ public sealed partial class EditorPage
         {
             var stats = await tab.Metrics.SelectionAsync(selected.Start, selected.Length, request.Token);
             if (request.IsCancellationRequested || !IsLoaded || NoteSecurity.Blocking || !ReferenceEquals(tab, ViewModel.CurrentNote) || !ReferenceEquals(tab.Text, selected.Text) || GetSelection() != (selected.Start, selected.Length)) return;
-            StatusWords.Text = (selected.Length > 0 ? stats.SelectedWords + "/" : "") + stats.Words + " " + Strings.T("Words");
-            StatusRead.Text = "~" + Math.Max(1, (int)Math.Ceiling(stats.ReadingTime.TotalMinutes)) + " min" + (tab.IsLargeFile ? " · " + Strings.T("LargeFile") : "");
+            ShowStatistics(tab, stats, selected.Length > 0);
         }
         catch (OperationCanceledException) { }
     }
@@ -88,6 +88,6 @@ public sealed partial class EditorPage
         ClearFrameWork();
         selectionStatsTimer?.Stop(); selectionStatsRequest?.Cancel();
         statisticsSelection = null; currentHeadingLine = -1;
-        shownCaret = (-1, -1);
+        shownCaret = (-1, -1); statisticsShownFor = null;
     }
 }

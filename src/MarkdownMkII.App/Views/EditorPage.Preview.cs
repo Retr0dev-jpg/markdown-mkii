@@ -3,6 +3,7 @@ using MarkdownMkII.Core.Preview;
 using MarkdownMkII.Core.Text;
 using MarkdownMkII.Services;
 using MarkdownMkII.Services.Localization;
+using MarkdownMkII.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -321,19 +322,13 @@ public sealed partial class EditorPage
         }
 
         var selection = GetSelection();
-        var length = selection.Length;
-        var stats = tab.Metrics.Statistics.IsCompletedSuccessfully ? tab.Metrics.Statistics.Result : tab.Stats;
         QueueSelectionStatistics(tab, selection);
         StatusPath.Text = tab.FilePath is { } filePath ? filePath + " · " + Strings.T("LocalFileBadge") : tab.Title;
         ToolTipService.SetToolTip(StatusPath, tab.FilePath);
         UpdateCaretStatus(tab, selection.Start);
-        // Selection statistics own these fields. Save-state notifications must not
-        // overwrite a completed selection count with the cached document totals.
-        if (length == 0)
-        {
-            StatusWords.Text = stats.Words + " " + Strings.T("Words");
-        }
-        StatusRead.Text = "~" + Math.Max(1, (int)Math.Ceiling(stats.ReadingTime.TotalMinutes)) + " min";
+        // The debounced selection statistics own the counts once a note shows them; reading Metrics.Statistics
+        // here would start a full count on every keystroke.
+        if (!ReferenceEquals(statisticsShownFor, tab)) ShowStatistics(tab, tab.Stats, selected: false);
         StatusEncoding.Text = ViewModel.SaveStatus;
         RetrySaveButton.Visibility = ViewModel.SaveError is null ? Visibility.Collapsed : Visibility.Visible;
         var issues = tab.Parsed?.Diagnostics.Count ?? 0;
@@ -341,10 +336,13 @@ public sealed partial class EditorPage
         {
             StatusEncoding.Text += " · " + Strings.Format(Strings.DefaultMap, "IssueCount", issues);
         }
-        if (tab.IsLargeFile)
-        {
-            StatusRead.Text += " · " + Strings.T("LargeFile");
-        }
+    }
+
+    private void ShowStatistics(NoteEditorViewModel tab, DocumentStats stats, bool selected)
+    {
+        statisticsShownFor = tab;
+        StatusWords.Text = (selected ? stats.SelectedWords + "/" : "") + stats.Words + " " + Strings.T("Words");
+        StatusRead.Text = "~" + Math.Max(1, (int)Math.Ceiling(stats.ReadingTime.TotalMinutes)) + " min" + (tab.IsLargeFile ? " · " + Strings.T("LargeFile") : "");
     }
 
     private void ClearStatus()
@@ -355,7 +353,7 @@ public sealed partial class EditorPage
         StatusRead.Text = string.Empty;
         StatusLine.Text = string.Empty;
         StatusEncoding.Text = string.Empty;
-        shownCaret = (-1, -1);
+        shownCaret = (-1, -1); statisticsShownFor = null;
     }
 
     private UIElement RenderKanban(IReadOnlyList<KanbanColumn> columns)
