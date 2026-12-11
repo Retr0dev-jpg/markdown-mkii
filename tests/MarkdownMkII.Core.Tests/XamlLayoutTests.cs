@@ -25,7 +25,7 @@ public class XamlLayoutTests
             var sizes = document.Descendants().Where(e => e.Name.LocalName == "TextBlock").Select(e => (string?)e.Attribute("FontSize"))
                 .Concat(document.Descendants().Where(e => e.Name.LocalName == "Style" && (string?)e.Attribute("TargetType") == "TextBlock")
                     .SelectMany(style => style.Elements().Where(s => (string?)s.Attribute("Property") == "FontSize").Select(s => (string?)s.Attribute("Value"))));
-            violations.AddRange(sizes.Where(size => size is not null && double.Parse(size, System.Globalization.CultureInfo.InvariantCulture) < 12)
+            violations.AddRange(sizes.Where(size => double.TryParse(size, System.Globalization.CultureInfo.InvariantCulture, out var points) && points < 12)
                 .Select(size => $"{relative}: FontSize {size}"));
         }
 
