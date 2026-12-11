@@ -14,6 +14,7 @@ public sealed class PreparedCredentials : IDisposable
     public string RecoveryCode { get; private set; }
     public string ArchiveId { get; }
     public DateTimeOffset Created { get; } = DateTimeOffset.UtcNow;
+    internal CredentialChange Change { get; }
     internal byte[] MasterKey { get; }
     internal byte[] Salt { get; }
     internal byte[] DerivedPasswordKey { get; }
@@ -22,10 +23,10 @@ public sealed class PreparedCredentials : IDisposable
     internal byte[]? PreviousRecoveryKey { get; }
     internal long Session { get; }
     internal bool Disposed { get; private set; }
-    internal PreparedCredentials(string code, string archive, long session, byte[] key, byte[] salt,
+    internal PreparedCredentials(CredentialChange change, string code, string archive, long session, byte[] key, byte[] salt,
         byte[] derivedPasswordKey, byte[] recoverySecret, byte[]? previousPassword, byte[]? previousRecovery)
     {
-        RecoveryCode = code; ArchiveId = archive; Session = session; MasterKey = key;
+        Change = change; RecoveryCode = code; ArchiveId = archive; Session = session; MasterKey = key;
         Salt = salt; DerivedPasswordKey = derivedPasswordKey; RecoverySecret = recoverySecret;
         PreviousPasswordKey = previousPassword; PreviousRecoveryKey = previousRecovery;
     }
@@ -106,7 +107,7 @@ public sealed partial class NoteDatabase
                 var salt = RandomNumberGenerator.GetBytes(32);
                 var derived = NoteCipher.PasswordKey(change == CredentialChange.RenewRecovery ? credential : newPassword!, salt, NoteCipher.Iterations);
                 var recovery = SecretMemory.Random(32);
-                var prepared = new PreparedCredentials(NoteCipher.RecoveryCode(recovery), archiveId, SessionVersion,
+                var prepared = new PreparedCredentials(change, NoteCipher.RecoveryCode(recovery), archiveId, SessionVersion,
                     key, salt, derived, recovery, previousPassword, previousRecovery);
                 pendingCredentials.RemoveAll(p => p.Disposed);
                 pendingCredentials.Add(prepared);
@@ -141,7 +142,7 @@ public sealed partial class NoteDatabase
                         Execute(db, "UPDATE Protection SET Salt=$salt,Iterations=$iterations,PasswordKey=$password,Verifier=$verifier,Maintenance=1 WHERE Id=1",
                             ("$salt", prepared.Salt), ("$iterations", NoteCipher.Iterations),
                             ("$password", NoteCipher.Encrypt(prepared.DerivedPasswordKey, master, Context("vault", "password"))),
-                            ("$verifier", NoteCipher.EncryptText(master, archiveId, VerifierContext(db))));
+                            ("$verifier", NoteCipher.EncryptText(master, archiveId, VerifierContext(db, prepared.Change == CredentialChange.Configure ? null : prepared.MasterKey))));
                         StoreRecoveryWrappers(db, master, prepared.RecoverySecret);
                         Commit(db, tx, seal: false);
                     }

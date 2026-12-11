@@ -298,6 +298,60 @@ public sealed class IntegrityTests : IDisposable
         Assert.True(db.IntegrityReport!.Unverifiable);
     }
 
+    [Theory]
+    [InlineData("recover")]
+    [InlineData("renew")]
+    [InlineData("password")]
+    public async Task ACredentialChangeDoesNotRecreateThePreSealVerifierOfAStrippedSeal(string change)
+    {
+        var db = Open();
+        var code = await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Private", "first");
+        var old = Columns(db, note.Summary.Id);
+        await db.SaveAsync(note.Summary.Id, "second", note.Version);
+        await db.LockAsync();
+        PutBack(db, note.Summary.Id, old);
+        Raw(db, "UPDATE Protection SET IntegrityKey=NULL,IntegritySeal=NULL,IntegrityGeneration=0 WHERE Id=1");
+
+        // A device that never sealed this archive has only the verifier to tell a stripped seal from none.
+        db = Open(new MemoryAnchor());
+        await ChangeCredentialsAsync(db, change, code);
+        Assert.True(db.IntegrityReport!.Unverifiable);
+    }
+
+    [Theory]
+    [InlineData("recover")]
+    [InlineData("renew")]
+    [InlineData("password")]
+    public async Task ACredentialChangeKeepsANeverSealedArchiveTrustedOnFirstUse(string change)
+    {
+        var db = Open();
+        await db.InitializeAsync();
+        // Interrupting the first seal leaves a configured archive never sealed, like one from before schema 3.
+        Raw(db, "CREATE TRIGGER BlockSeal BEFORE UPDATE OF IntegrityKey ON Protection BEGIN SELECT RAISE(FAIL,'blocked'); END");
+        string code;
+        using (var setup = await db.PrepareCredentialsAsync(CredentialChange.Configure, "", Password))
+        {
+            code = setup!.RecoveryCode;
+            await Assert.ThrowsAsync<SqliteException>(() => db.CommitCredentialsAsync(setup));
+        }
+        Raw(db, "DROP TRIGGER BlockSeal");
+
+        await ChangeCredentialsAsync(db, change, code);
+        Assert.Null(db.IntegrityReport);
+    }
+
+    // Every change ends in an unlock, whose integrity check then has run.
+    private static async Task ChangeCredentialsAsync(NoteDatabase db, string change, string code)
+    {
+        switch (change)
+        {
+            case "recover": await db.RecoverAsync(code, NewPassword); break;
+            case "renew": await db.RenewRecoveryCodeAsync(Password); break;
+            default: await db.ChangePasswordAsync(Password, NewPassword); await db.UnlockAsync(NewPassword); break;
+        }
+    }
+
     [Fact]
     public async Task APreSealCopyIsTrustedOnFirstUseOnlyWhereItWasNeverSealed()
     {

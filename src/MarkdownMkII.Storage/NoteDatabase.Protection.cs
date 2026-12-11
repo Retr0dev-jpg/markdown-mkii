@@ -157,14 +157,14 @@ public sealed partial class NoteDatabase
         Execute(db, "UPDATE Protection SET HideDetails=1 WHERE Id=1");
     }
 
-    private void StorePassword(SqliteConnection db, string password, byte[] key)
+    private void StorePassword(SqliteConnection db, string password, byte[] key, byte[] previous)
     {
         var salt = RandomNumberGenerator.GetBytes(32);
         var derived = NoteCipher.PasswordKey(password, salt, NoteCipher.Iterations);
         try
         {
             Execute(db, "UPDATE Protection SET Salt=$salt,Iterations=$iterations,PasswordKey=$key,Verifier=$verifier WHERE Id=1",
-                ("$verifier", NoteCipher.EncryptText(key, archiveId, VerifierContext(db))), ("$salt", salt), ("$iterations", NoteCipher.Iterations), ("$key", NoteCipher.Encrypt(derived, key, Context("vault", "password"))));
+                ("$verifier", NoteCipher.EncryptText(key, archiveId, VerifierContext(db, previous))), ("$salt", salt), ("$iterations", NoteCipher.Iterations), ("$key", NoteCipher.Encrypt(derived, key, Context("vault", "password"))));
         }
         finally { CryptographicOperations.ZeroMemory(derived); }
     }
@@ -348,7 +348,7 @@ public sealed partial class NoteDatabase
                 if (recovery is null)
                 {
                     // Archives created before recovery escrow cannot rewrap recovery; keep the master key.
-                    StorePassword(db, replacement, key);
+                    StorePassword(db, replacement, key, key);
                     return (true, SecretMemory.Copy(key));
                 }
 
@@ -357,7 +357,7 @@ public sealed partial class NoteDatabase
                     var master = RekeyNotes(db, key);
                     try
                     {
-                        StorePassword(db, replacement, master);
+                        StorePassword(db, replacement, master, key);
                         StoreRecoveryWrappers(db, master, recovery);
                         return (true, master);
                     }

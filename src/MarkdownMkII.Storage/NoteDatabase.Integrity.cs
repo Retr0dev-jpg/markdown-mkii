@@ -174,8 +174,11 @@ public sealed partial class NoteDatabase
     // Columns edited outside the app may hold any type; a value that is not an integer can match no seal.
     private static long StoredGeneration(SqliteConnection db) => Scalar(db, "SELECT IntegrityGeneration FROM Protection WHERE Id=1") is long value ? value : -1;
 
-    private string VerifierContext(SqliteConnection db)
-        => Context("vault", Scalar(db, "SELECT IntegrityKey FROM Protection WHERE Id=1") is byte[] ? "verify:sealed" : "verify");
+    // A credential change keeps the pre-seal verifier only while it still opens under the previous master
+    // key, so it cannot recreate that proof on an archive whose seal was stripped. Setup has no previous key.
+    private string VerifierContext(SqliteConnection db, byte[]? previous)
+        => Context("vault", Scalar(db, "SELECT IntegrityKey FROM Protection WHERE Id=1") is not byte[]
+            && (previous is null || VerifierMatches(db, previous, "verify")) ? "verify" : "verify:sealed");
 
     private bool VerifierMatches(SqliteConnection db, byte[] key, params string[] kinds)
     {
