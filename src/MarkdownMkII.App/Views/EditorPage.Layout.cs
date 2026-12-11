@@ -158,7 +158,8 @@ public sealed partial class EditorPage
         var tab = ViewModel.CurrentNote;
         var height = MinimapCanvas.ActualHeight;
         var width = MinimapCanvas.ActualWidth;
-        if (tab is null || height <= 1 || width <= 1 || !SettingsService.Instance.Editor.ShowMinimap)
+        // A rebuild queued before a lock or Unloaded must not draw the text again.
+        if (tab is null || !IsLoaded || NoteSecurity.Blocking || height <= 1 || width <= 1 || !SettingsService.Instance.Editor.ShowMinimap)
         {
             MinimapCanvas.Children.Clear();
             MinimapViewport.Visibility = Visibility.Collapsed;

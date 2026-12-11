@@ -298,14 +298,7 @@ public sealed partial class EditorPage
         var tab = ViewModel.CurrentNote;
         if (tab is null)
         {
-            StatusPath.Text = string.Empty;
-            StatusWords.Text = string.Empty;
-            StatusChars.Text = string.Empty;
-            StatusRead.Text = string.Empty;
-            StatusLine.Text = string.Empty;
-            StatusHeading.Text = string.Empty;
-            StatusEncoding.Text = string.Empty;
-            shownCaret = (-1, -1); shownCrumb = (-1, null);
+            ClearStatus();
             return;
         }
 
@@ -335,6 +328,19 @@ public sealed partial class EditorPage
         {
             StatusRead.Text += " · " + Strings.T("LargeFile");
         }
+    }
+
+    private void ClearStatus()
+    {
+        StatusPath.Text = string.Empty;
+        ToolTipService.SetToolTip(StatusPath, null);
+        StatusWords.Text = string.Empty;
+        StatusChars.Text = string.Empty;
+        StatusRead.Text = string.Empty;
+        StatusLine.Text = string.Empty;
+        StatusHeading.Text = string.Empty;
+        StatusEncoding.Text = string.Empty;
+        shownCaret = (-1, -1); shownCrumb = (-1, null);
     }
 
     private UIElement RenderKanban(IReadOnlyList<KanbanColumn> columns)

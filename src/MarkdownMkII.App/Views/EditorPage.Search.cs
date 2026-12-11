@@ -40,7 +40,8 @@ public sealed partial class EditorPage
 
     private void UpdateFindCount()
     {
-        if (isApplyingText) return;
+        // Clearing an unloaded page empties the find box: that must not erase the note's query.
+        if (isApplyingText || !IsLoaded) return;
         if (ViewModel.CurrentNote is { } tab) tab.FindQuery = FindBox.Text;
         if (ViewModel.CurrentNote is null || string.IsNullOrEmpty(FindBox.Text))
         {

@@ -13,7 +13,8 @@ public sealed partial class EditorPage
 {
     public void ApplyText(string text, int selectionStart, int selectionLength)
     {
-        if (NoteSecurity.Blocking || App.MainWindow is not MainWindow { IsClosed: false }) return;
+        // An unloaded page was cleared; Loaded reloads the model, which already holds the edit.
+        if (!IsLoaded || NoteSecurity.Blocking || App.MainWindow is not MainWindow { IsClosed: false }) return;
         isApplyingText = true;
         try
         {

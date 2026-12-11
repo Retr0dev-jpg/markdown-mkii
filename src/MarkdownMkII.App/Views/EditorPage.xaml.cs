@@ -134,6 +134,7 @@ public sealed partial class EditorPage : Page, IEditorHost
     }
     private void OnSubscriptionsUnloaded(object sender, RoutedEventArgs e)
     {
+        SyncPendingEditorText();
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
         SettingsService.Instance.Changed -= OnSettingsChanged;
         NoteArchive.Changed -= OnLibraryChanged;
@@ -146,6 +147,46 @@ public sealed partial class EditorPage : Page, IEditorHost
         graphRefreshVersion++; outgoingRefreshVersion++; backlinksRefreshVersion++;
         UnwireInterop();
         composing = false;
+        // The view model keeps this page until another one attaches, and a lock no longer reaches it.
+        ClearEditorSurface();
+    }
+
+    /// <summary>Text still only in the control (an IME composition) reaches the model before the story is erased.</summary>
+    private void SyncPendingEditorText()
+    {
+        if (boundTab is null || !ReferenceEquals(boundTab, ViewModel.CurrentNote) || NoteSecurity.Blocking) return;
+        try
+        {
+            EditorBox.Document.GetText(TextGetOptions.None, out var raw);
+            var text = ReadEditorText(raw);
+            if (text == boundTab.Text) return;
+            var (start, length) = GetSelection();
+            boundTab.SetTextFromEditor(text, start, length);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticsService.LogError("Editor", "Editor text could not be read before unloading", ex);
+        }
+    }
+
+    private void ClearEditorSurface()
+    {
+        isApplyingText = true;
+        try
+        {
+            // RichEdit rejects programmatic writes while IsReadOnly is true.
+            EditorBox.IsReadOnly = false;
+            EditorBox.Document.SetText(TextSetOptions.None, string.Empty);
+        }
+        finally { isApplyingText = false; }
+        PreviewHost.Content = null;
+        GraphHost.Content = null;
+        OutlineList.ItemsSource = null; BacklinksList.ItemsSource = null;
+        OutgoingList.ItemsSource = null; GraphList.ItemsSource = null;
+        TagsLine.Text = string.Empty; FindBox.Text = string.Empty; ReplaceBox.Text = string.Empty; FindCount.Text = string.Empty;
+        MinimapCanvas.Children.Clear(); HeadingRailCanvas.Children.Clear(); LineNumbers.Children.Clear();
+        minimapText = null; printPages = []; shareNoteId = null; printNoteId = null;
+        ClearStatus();
     }
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {

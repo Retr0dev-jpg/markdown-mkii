@@ -40,7 +40,7 @@ The `WindowsHelloProtection` adapter requires a non-exportable RSA key from the 
 
 SQLite operations and key derivation run off the UI thread. Reads, writes, conversions, and backups share the archive's serialization, so there are no intermediate reads during a conversion. Data changes use transactions and WAL.
 
-Autosave keeps the existing deadlines. For a protected note, the text is encrypted before the write. On lock, the editor surface is hidden and made read-only before the save finishes. The text, undo/redo, preview, panels, and session indexes are cleared; keys and mutable temporary buffers are wiped. Session tokens and versions stop earlier operations from repopulating the UI.
+Autosave keeps the existing deadlines. For a protected note, the text is encrypted before the write. On lock, the editor surface is hidden and made read-only before the save finishes. The text, undo/redo, preview, panels, and session indexes are cleared; keys and mutable temporary buffers are wiped. The editor page also clears its text, preview, and panels whenever it is left for another page, so a lock while away finds nothing there. Session tokens and versions stop earlier operations from repopulating the UI.
 
 Memory protection (`SecretMemory`, `ProcessHardening`):
 
