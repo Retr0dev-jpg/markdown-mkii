@@ -25,6 +25,7 @@
     <Compile Include="../../src/MarkdownMkII.App/Services/ExportPaths.cs" Link="Services/ExportPaths.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/ShortcutGestures.cs" Link="Services/ShortcutGestures.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/ErrorMessages.cs" Link="Services/ErrorMessages.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Services/AppLinks.cs" Link="Services/AppLinks.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/Localization/LocalizationService.Languages.cs" Link="Services/Localization/LocalizationService.Languages.cs" />
   </ItemGroup>
 </Project>
