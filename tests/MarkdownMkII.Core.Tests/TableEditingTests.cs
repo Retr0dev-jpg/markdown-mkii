@@ -79,6 +79,23 @@ public class TableEditingTests
         Assert.Equal(qty, MarkdownEditing.MoveTableColumn(qty, afterPipe, 0, 1)!.Value.Text);
         Assert.Equal("| Qty | Name |\n| --- | --- |\n| 1 | a |\n", MarkdownEditing.MoveTableColumn(qty, afterPipe - 1, 0, 1)!.Value.Text);
     }
+
+    [Fact]
+    public void Rewritten_And_New_Rows_Keep_The_Table_Indentation()
+    {
+        const string text = "- item\n\n  | a | b |\n  | --- | --- |\n  | 1 | 2 |\n";
+        var header = text.IndexOf("| a", StringComparison.Ordinal) + 2;
+        var last = text.IndexOf('2', StringComparison.Ordinal);
+        Assert.True(ParsedTable.InListItem(text));
+
+        var formatted = MarkdownEditing.FormatTable(text, header, 0)!.Value.Text;
+        Assert.Equal("- item\n\n  | a   | b   |\n  | --- | --- |\n  | 1   | 2   |\n", formatted);
+        Assert.True(ParsedTable.InListItem(formatted));
+        Assert.Equal("- item\n\n  | b | a |\n  | --- | --- |\n  | 2 | 1 |\n", MarkdownEditing.MoveTableColumn(text, header, 0, 1)!.Value.Text);
+        Assert.Equal("- item\n\n  | a | 1 |\n  | --- | --- |\n  | b | 2 |\n", MarkdownEditing.TransposeTable(text, header, 0)!.Value.Text);
+        Assert.Equal(text + "  |  |  |\n", MarkdownEditing.AddTableRow(text, last, 0)!.Value.Text);
+        Assert.Equal(text + "  |  |  |\n", MarkdownEditing.AdvanceTableCell(text, last, 0, reverse: false)!.Value.Text);
+    }
 }
 
 internal static class ParsedTable
@@ -88,6 +105,8 @@ internal static class ParsedTable
 
     /// <summary>Cells in the header row of the first table, or -1 when the text has no table.</summary>
     public static int Columns(string markdown) => Find(markdown) is { Count: > 0 } table ? ((TableRow)table[0]).Count : -1;
+
+    public static bool InListItem(string markdown) => Find(markdown)?.Parent is ListItemBlock;
 
     private static Table? Find(string markdown)
         => Markdig.Markdown.Parse(markdown, PipelineFactory.Preview).Descendants<Table>().FirstOrDefault();

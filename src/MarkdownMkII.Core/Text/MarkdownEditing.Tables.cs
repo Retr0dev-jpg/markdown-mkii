@@ -60,9 +60,8 @@ public static partial class MarkdownEditing
                 return new EditResult(text, map.OffsetOfLine(nextLine) + nextCells[0].Start, nextCells[0].Length);
             }
 
-            var row = string.Join(" | ", Enumerable.Repeat(" ", cells.Count));
             var newline = PreferredNewline(text);
-            var inserted = $"|{row}|" + newline;
+            var inserted = EmptyTableRow(TableIndent(lineText), cells.Count) + newline;
             var prefixLength = 0;
             var insertAt = map.OffsetOfLine(line + 1);
             if (insertAt > text.Length)
@@ -148,8 +147,7 @@ public static partial class MarkdownEditing
         }
 
         var cells = TableCellRanges(map.LineText(line));
-        var count = Math.Max(1, cells.Count);
-        var inserted = "|" + string.Join(" | ", Enumerable.Repeat(" ", count)) + "|\n";
+        var inserted = EmptyTableRow(TableIndent(map.LineText(line)), cells.Count) + "\n";
         var insertAt = map.OffsetOfLine(line + 1);
         if (insertAt > text.Length)
         {
@@ -327,7 +325,7 @@ public static partial class MarkdownEditing
                 }
 
                 cells.Insert(column + 1, cells[column]);
-                lines[i] = JoinTableRow(cells, IsSeparatorRow(lines[i]));
+                lines[i] = JoinTableRow(cells, IsSeparatorRow(lines[i]), TableIndent(lines[i]));
             }
 
             return RebuildLines(lines, text, start, 0);
@@ -348,7 +346,7 @@ public static partial class MarkdownEditing
                 }
 
                 cells.RemoveAt(column);
-                lines[i] = JoinTableRow(cells, IsSeparatorRow(lines[i]));
+                lines[i] = JoinTableRow(cells, IsSeparatorRow(lines[i]), TableIndent(lines[i]));
             }
 
             return RebuildLines(lines, text, start, 0);
@@ -380,7 +378,7 @@ public static partial class MarkdownEditing
                 }
 
                 (cells[column], cells[target]) = (cells[target], cells[column]);
-                lines[i] = JoinTableRow(cells, IsSeparatorRow(lines[i]));
+                lines[i] = JoinTableRow(cells, IsSeparatorRow(lines[i]), TableIndent(lines[i]));
             }
 
             return RebuildLines(lines, text, start, 0);
@@ -467,7 +465,7 @@ public static partial class MarkdownEditing
                 }
 
                 cells[column] = spec;
-                lines[i] = JoinTableRow(cells, separator: true);
+                lines[i] = JoinTableRow(cells, separator: true, TableIndent(lines[i]));
             }
 
             return RebuildLines(lines, text, start, 0);
@@ -574,21 +572,22 @@ public static partial class MarkdownEditing
                 }
             }
 
+            var indent = TableIndent(lines[first]);
             var transposed = new List<string>();
             for (var column = 0; column < width; column++)
             {
                 var cells = rows.Select(row => row[column]).ToList();
                 if (column == 1 && sepAt >= 0)
                 {
-                    transposed.Add(JoinTableRow(Enumerable.Repeat("---", rows.Count).ToList(), separator: true));
+                    transposed.Add(JoinTableRow(Enumerable.Repeat("---", rows.Count).ToList(), separator: true, indent));
                 }
 
-                transposed.Add(JoinTableRow(cells, separator: false));
+                transposed.Add(JoinTableRow(cells, separator: false, indent));
             }
 
             if (sepAt < 0)
             {
-                transposed.Insert(1, JoinTableRow(Enumerable.Repeat("---", rows.Count).ToList(), separator: true));
+                transposed.Insert(1, JoinTableRow(Enumerable.Repeat("---", rows.Count).ToList(), separator: true, indent));
             }
 
             var rebuilt = lines.Take(first).Concat(transposed).Concat(lines.Skip(last + 1)).ToList();
@@ -748,7 +747,7 @@ public static partial class MarkdownEditing
                         : row.Cells[c].PadRight(colWidths[c]);
                 }
 
-                lines[row.Index] = JoinTableRow(row.Cells, row.Separator);
+                lines[row.Index] = JoinTableRow(row.Cells, row.Separator, TableIndent(lines[row.Index]));
             }
 
             return RebuildLines(lines, text, start, 0);
@@ -939,15 +938,21 @@ public static partial class MarkdownEditing
     private static List<string> SplitTableRow(string line)
         => TableCellRanges(line).Select(cell => line.Substring(cell.Start, cell.Length)).ToList();
 
-    private static string JoinTableRow(IReadOnlyList<string> cells, bool separator)
+    /// <param name="indent">Leading whitespace of the row, which keeps a table nested in a list item.</param>
+    private static string JoinTableRow(IReadOnlyList<string> cells, bool separator, string indent)
     {
         if (separator)
         {
-            return "| " + string.Join(" | ", cells.Select(cell => cell.Length == 0 ? "---" : cell)) + " |";
+            return indent + "| " + string.Join(" | ", cells.Select(cell => cell.Length == 0 ? "---" : cell)) + " |";
         }
 
-        return "| " + string.Join(" | ", cells) + " |";
+        return indent + "| " + string.Join(" | ", cells) + " |";
     }
+
+    private static string TableIndent(string line) => line[..(line.Length - line.TrimStart().Length)];
+
+    private static string EmptyTableRow(string indent, int cells)
+        => indent + "|" + string.Join(" | ", Enumerable.Repeat(" ", Math.Max(1, cells))) + "|";
 
     private static string QuoteDelimited(string cell, char separator)
     {
