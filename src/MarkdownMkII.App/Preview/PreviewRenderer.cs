@@ -13,6 +13,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
+using System.Runtime.InteropServices;
 using Windows.System;
 using Path = System.IO.Path;
 
@@ -811,7 +812,7 @@ public sealed class PreviewRenderer
         var children = link.Children.SelectMany(child => CreateInlines(child, editor, inLink: true)).ToList();
         if (children.Count == 0)
         {
-            children.Add(new Run { Text = url });
+            children.Add(new Run { Text = PreviewLinks.DisplayUrl(url) });
         }
 
         var local = target == PreviewTarget.Other && !string.IsNullOrEmpty(path) && DocumentStore.IsMarkdown(path);
@@ -833,7 +834,7 @@ public sealed class PreviewRenderer
             }
 
             button.Click += async (_, _) => await OpenLinkAsync(target, url, path, sourcePath, editor);
-            ToolTipService.SetToolTip(button, url);
+            ToolTipService.SetToolTip(button, PreviewLinks.DisplayUrl(url));
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, PreviewLinks.PlainText(link.Children));
             return new InlineUIContainer { Child = button };
         }
@@ -880,6 +881,37 @@ public sealed class PreviewRenderer
         }
         else
         {
+            failed();
+        }
+    }
+
+    private static async Task ShowDataImageAsync(Image preview, byte[] data, Action failed)
+    {
+        try
+        {
+            using var stream = new MemoryStream(data, writable: false);
+            using var random = stream.AsRandomAccessStream();
+            if (PreviewLinks.LooksLikeSvg(data))
+            {
+                var svg = new SvgImageSource();
+                if (await svg.SetSourceAsync(random) != SvgImageSourceLoadStatus.Success)
+                {
+                    failed();
+                    return;
+                }
+
+                preview.Source = svg;
+            }
+            else
+            {
+                var bitmap = new BitmapImage();
+                await bitmap.SetSourceAsync(random);
+                preview.Source = bitmap;
+            }
+        }
+        catch (Exception ex) when (ex is COMException or ArgumentException)
+        {
+            // Bytes that no image codec reads fall back like an image that failed to load.
             failed();
         }
     }
@@ -981,6 +1013,18 @@ public sealed class PreviewRenderer
             return container;
         }
 
+        // A failed image shows its alt text (or URL) instead of an empty box.
+        var alt = PreviewLinks.PlainText(image.Children);
+        var fallback = alt.Length > 0 ? alt : PreviewLinks.DisplayUrl(image.Url);
+        var data = target == ImageTarget.Data ? PreviewLinks.DataImageBytes(image.Url) : null;
+        if (target == ImageTarget.Data && data is null)
+        {
+            var unshown = new TextBlock { Text = fallback, TextWrapping = TextWrapping.Wrap, FontSize = inlineFontSize };
+            ToolTipService.SetToolTip(unshown, Strings.Format(Strings.DefaultMap, "PreviewDataImageNotShown", PreviewLinks.MaxDataImageBytes / (1024 * 1024)));
+            container.Child = unshown;
+            return container;
+        }
+
         try
         {
             var preview = new Image
@@ -989,19 +1033,21 @@ public sealed class PreviewRenderer
                 Stretch = Stretch.Uniform,
                 HorizontalAlignment = HorizontalAlignment.Left
             };
-            // A failed image shows its alt text (or URL) instead of an empty box.
-            var alt = PreviewLinks.PlainText(image.Children);
             if (alt.Length > 0)
             {
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(preview, alt);
             }
 
             var fontSize = inlineFontSize;
-            void Fail() => container.Child = new TextBlock { Text = alt.Length > 0 ? alt : image.Url, TextWrapping = TextWrapping.Wrap, FontSize = fontSize };
+            void Fail() => container.Child = new TextBlock { Text = fallback, TextWrapping = TextWrapping.Wrap, FontSize = fontSize };
             preview.ImageFailed += (_, _) => Fail();
             if (target == ImageTarget.Attachment)
             {
                 _ = ShowAttachmentAsync(preview, image.Url, Fail);
+            }
+            else if (data is not null)
+            {
+                _ = SafeTask.RunAsync("Preview", () => ShowDataImageAsync(preview, data, Fail));
             }
             else if (target == ImageTarget.Remote)
             {
@@ -1060,7 +1106,7 @@ public sealed class PreviewRenderer
         catch (Exception ex)
         {
             DiagnosticsService.LogError("Preview", "Image not loaded", ex);
-            container.Child = new TextBlock { Text = image.Url, FontSize = inlineFontSize };
+            container.Child = new TextBlock { Text = PreviewLinks.DisplayUrl(image.Url), FontSize = inlineFontSize };
         }
 
         return container;

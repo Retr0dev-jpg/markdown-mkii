@@ -105,6 +105,7 @@
   <data name="TableTruncated" xml:space="preserve"><value>Tabella troncata ({0}×{1}).</value></data>
   <data name="PreviewStub" xml:space="preserve"><value>{0} non reso in anteprima</value></data>
   <data name="PreviewRemoteImageBlocked" xml:space="preserve"><value>Le immagini remote sono disattivate (Impostazioni, Carica immagini remote). Fai clic per aprire l’immagine nel browser.</value></data>
+  <data name="PreviewDataImageNotShown" xml:space="preserve"><value>Le immagini incorporate nella nota (URL data:) vengono mostrate solo se sono valide e non superano {0} MB.</value></data>
   <data name="TocHeading" xml:space="preserve"><value>Indice</value></data>
   <data name="RenameTitle" xml:space="preserve"><value>Rinomina nota</value></data>
   <data name="ShareEmpty" xml:space="preserve"><value>Nessun documento da condividere.</value></data>

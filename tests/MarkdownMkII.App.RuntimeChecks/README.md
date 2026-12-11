@@ -54,9 +54,9 @@ above, evaluate:
 
 The result must start with `PASS` and report zero first-chance exceptions. The
 check also draws `Samples/Links and images.md` (badges and formulas inside
-links, network images and links, a missing SVG, superscripts). Both notes are
-drawn with the app theme set to light and then dark on the window content, at
-zoom 100% and 200%, and as print pages; each theme pass ends with
+links, network images and links, a missing SVG, `data:` images, superscripts).
+Both notes are drawn with the app theme set to light and then dark on the window
+content, at zoom 100% and 200%, and as print pages; each theme pass ends with
 `PreviewCaches.Clear()`, which runs when protected notes are locked. Run it once
 with the Windows theme opposite to the app theme. Import the notes too and check
 the preview colors, links and the HTML export by eye.

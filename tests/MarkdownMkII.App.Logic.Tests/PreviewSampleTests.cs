@@ -16,6 +16,9 @@ public sealed class PreviewSampleTests
         Assert.Contains(links, link => Flatten(link.Children).OfType<LinkInline>().Any(child => child.IsImage));
         Assert.Contains(links, link => Flatten(link.Children).OfType<MathInline>().Any(math => math.Layout.Error is null));
         Assert.Equal(2, inlines.OfType<LinkInline>().Count(image => image.IsImage && PreviewLinks.ClassifyImage(image.Url, null) == ImageTarget.Network));
+        var data = inlines.OfType<LinkInline>().Where(image => image.IsImage && PreviewLinks.ClassifyImage(image.Url, null) == ImageTarget.Data).ToList();
+        Assert.Equal(3, data.Count);
+        Assert.Equal(2, data.Count(image => PreviewLinks.DataImageBytes(image.Url) is not null));
         Assert.Contains(links, link => PreviewLinks.Classify(link.Url) == PreviewTarget.Network);
         Assert.Contains(inlines, inline => inline is FootnoteRefInline);
         Assert.Contains(inlines, inline => inline is SuperscriptInline);

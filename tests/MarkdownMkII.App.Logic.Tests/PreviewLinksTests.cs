@@ -77,6 +77,55 @@ public sealed class PreviewLinksTests
         => Assert.Equal(expected, PreviewLinks.ClassifyImage(url, @"C:\notes\readme.md"));
 
     [Theory]
+    [InlineData("data:image/png;base64,iVBORw0KGgo=")]
+    [InlineData("DATA:IMAGE/GIF;BASE64,R0lGODlh")]
+    [InlineData("data:image/svg+xml,%3Csvg%2F%3E")]
+    [InlineData("data:text/plain;base64,aGVsbG8=")]
+    public void DataUrlsAreNeitherFilesNorNetworkTargets(string url)
+    {
+        Assert.Equal(ImageTarget.Data, PreviewLinks.ClassifyImage(url, @"C:\notes\readme.md"));
+        Assert.Equal(ImageTarget.Data, PreviewLinks.ClassifyImage(url, @"\\nas\notes\readme.md"));
+    }
+
+    [Fact]
+    public void DataImagesDecodeFromBase64OrPercentEncoding()
+    {
+        Assert.Equal([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], PreviewLinks.DataImageBytes("data:image/png;base64,iVBORw0KGgo="));
+        Assert.Equal("<svg/>"u8.ToArray(), PreviewLinks.DataImageBytes("data:image/svg+xml,%3Csvg%2F%3E"));
+        Assert.Equal("<svg/>"u8.ToArray(), PreviewLinks.DataImageBytes("DATA:IMAGE/SVG+XML;charset=utf-8;BASE64,PHN2Zy8%2B"));
+    }
+
+    [Theory]
+    [InlineData("data:text/plain;base64,aGVsbG8=")]
+    [InlineData("data:;base64,aGVsbG8=")]
+    [InlineData("data:image/png;base64,not base64!")]
+    [InlineData("data:image/png;base64,iVBORw0KGgo")]
+    [InlineData("data:image/png;base64")]
+    [InlineData("data:image/png;base64,")]
+    [InlineData("image/png;base64,iVBORw0KGgo=")]
+    public void OtherDataUrlsHoldNoImage(string url) => Assert.Null(PreviewLinks.DataImageBytes(url));
+
+    [Fact]
+    public void DataImagesOverTheLimitAreNotDecoded()
+    {
+        Assert.NotNull(PreviewLinks.DataImageBytes("data:image/png;base64,iVBORw0KGgo=", maxBytes: 8));
+        Assert.Null(PreviewLinks.DataImageBytes("data:image/png;base64,iVBORw0KGgo=", maxBytes: 7));
+        Assert.Null(PreviewLinks.DataImageBytes("data:image/svg+xml,%3Csvg%2F%3E", maxBytes: 5));
+        Assert.Null(PreviewLinks.DataImageBytes("data:image/png;base64," + new string('A', 4 * 1024 * 1024)));
+    }
+
+    [Fact]
+    public void ADataUrlIsShownByItsHeaderAlone()
+    {
+        Assert.Equal("data:image/png;base64,…", PreviewLinks.DisplayUrl("data:image/png;base64," + new string('A', 200_000)));
+        Assert.Equal("data:image/png;base64,", PreviewLinks.DisplayUrl("data:image/png;base64,"));
+        Assert.Equal("data:" + new string('x', 59) + "…", PreviewLinks.DisplayUrl("data:" + new string('x', 500)));
+        Assert.Equal("https://example.com/a.png", PreviewLinks.DisplayUrl("https://example.com/a.png"));
+        // The cut never separates a surrogate pair.
+        Assert.False(char.IsHighSurrogate(PreviewLinks.DisplayUrl("data:" + new string('x', 58) + string.Concat(Enumerable.Repeat("😀", 10)))[^2]));
+    }
+
+    [Theory]
     [InlineData("<svg xmlns=\"http://www.w3.org/2000/svg\"/>", true)]
     [InlineData("\uFEFF<?xml version=\"1.0\"?><svg/>", true)]
     [InlineData(" \r\n\t<svg/>", true)]
