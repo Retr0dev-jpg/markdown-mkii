@@ -145,8 +145,9 @@ public sealed partial class EditorPage : Page, IEditorHost
         graphRefreshVersion++; outgoingRefreshVersion++; backlinksRefreshVersion++;
         UnwireInterop();
         composing = false;
-        // The view model keeps this page until another one attaches, and a lock no longer reaches it.
+        // A lock no longer reaches an unloaded page: it keeps none of the note, and the view model lets it go.
         ClearEditorSurface();
+        ViewModel.DetachHost(this);
     }
 
     /// <summary>Text still only in the control (an IME composition) reaches the model before the story is erased.</summary>
