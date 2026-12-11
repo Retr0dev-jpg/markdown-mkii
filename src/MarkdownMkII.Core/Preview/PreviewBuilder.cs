@@ -324,7 +324,7 @@ public static class PreviewBuilder
                     var (path, heading) = LinkResolver.SplitFragment(link.Url ?? string.Empty);
                     if (WikiIndex.IsMediaTarget(path))
                     {
-                        var media = WikiIndex.Resolve(path, ctx.DocumentPath, ctx.Folders) ?? ResolveMediaUrl(link.Url, ctx);
+                        var media = ResolveMediaEmbed(path, link.Url, ctx);
                         yield return new LinkInline(media, null, WikiIndex.IsImageTarget(path), ConvertInlines(link, ctx));
                         yield break;
                     }
@@ -424,7 +424,7 @@ public static class PreviewBuilder
             }
             else if (WikiIndex.IsMediaTarget(hit.Target))
             {
-                var media = WikiIndex.Resolve(hit.Target, ctx.DocumentPath, ctx.Folders) ?? ResolveMediaUrl(hit.Target, ctx);
+                var media = ResolveMediaEmbed(hit.Target, hit.Target, ctx);
                 yield return new LinkInline(media, hit.Label, hit.IsEmbed && WikiIndex.IsImageTarget(hit.Target), [new TextInline(hit.Label)]);
             }
             else if (hit.IsEmbed)
@@ -478,7 +478,7 @@ public static class PreviewBuilder
         target = (target ?? string.Empty).Trim();
         var resolved = target.Length == 0
             ? ctx.DocumentPath
-            : WikiIndex.Resolve(target, ctx.DocumentPath, ctx.Folders);
+            : LocalPaths.IsNetworkPath(target) ? null : WikiIndex.Resolve(target, ctx.DocumentPath, ctx.Folders);
         if (string.IsNullOrEmpty(resolved))
         {
             return new WikiEmbedInline(target, heading, url, [], true);
@@ -557,12 +557,16 @@ public static class PreviewBuilder
         }
     }
 
+    // A media embed resolves against the document and vault folders; a network target is never probed.
+    private static string ResolveMediaEmbed(string target, string? url, BuildContext ctx)
+        => (LocalPaths.IsNetworkPath(target) ? null : WikiIndex.Resolve(target, ctx.DocumentPath, ctx.Folders)) ?? ResolveMediaUrl(url, ctx);
+
     // Archive notes have no folder: a relative image can only name an attachment, never another note.
     private static string ResolveMediaUrl(string? url, BuildContext ctx)
     {
         if (ctx.Notes is null) return ResolveUrl(url, ctx);
         url ??= string.Empty;
-        if (url.Length == 0 || Uri.TryCreate(url, UriKind.Absolute, out _)) return url;
+        if (url.Length == 0 || LocalPaths.IsNetworkPath(url) || Uri.TryCreate(url, UriKind.Absolute, out _)) return url;
         var (path, _) = LinkResolver.SplitFragment(url);
         var name = Path.GetFileName(Uri.UnescapeDataString(path).Replace('\\', '/'));
         return name.Length == 0 ? url : AttachmentNameScheme + Uri.EscapeDataString(ctx.Notes.CurrentId) + "/" + Uri.EscapeDataString(name);
@@ -572,14 +576,15 @@ public static class PreviewBuilder
     {
         if (ctx.Notes is not null)
         {
-            if (string.IsNullOrWhiteSpace(url) || url.StartsWith('#') || Uri.TryCreate(url, UriKind.Absolute, out _)) return url ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(url) || url.StartsWith('#') || LocalPaths.IsNetworkPath(url) || Uri.TryCreate(url, UriKind.Absolute, out _)) return url ?? string.Empty;
             var (target, fragment) = LinkResolver.SplitFragment(url);
             if (target.EndsWith(".md", StringComparison.OrdinalIgnoreCase)) target = target[..^3];
             return "wiki://" + Uri.EscapeDataString(target) + (fragment is null ? "" : "#" + fragment);
         }
 
         url ??= string.Empty;
-        if (url.Length == 0 || url.StartsWith('#') || IsHttpOrMail(url))
+        // A network target stays as written: the renderer treats it like a remote resource.
+        if (url.Length == 0 || url.StartsWith('#') || IsHttpOrMail(url) || LocalPaths.IsNetworkPath(url))
         {
             return url;
         }

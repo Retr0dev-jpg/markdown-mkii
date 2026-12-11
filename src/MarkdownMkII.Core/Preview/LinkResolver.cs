@@ -1,4 +1,5 @@
 ﻿using System.Text;
+using MarkdownMkII.Core.Text;
 
 namespace MarkdownMkII.Core.Preview;
 
@@ -81,7 +82,9 @@ public static class LinkResolver
 
     private static string? TryResolveLocalPath(string url, string? documentPath)
     {
-        if (string.IsNullOrWhiteSpace(url) || IsRemote(url) || url.StartsWith('#') || url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase))
+        // Even File.Exists on a network or device path opens a session with that host.
+        if (string.IsNullOrWhiteSpace(url) || IsRemote(url) || url.StartsWith('#') || url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase) ||
+            LocalPaths.IsNetworkPath(url))
         {
             return null;
         }
