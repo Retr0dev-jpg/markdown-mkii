@@ -121,10 +121,21 @@ public static class ArchiveDialogs
         {
             await action();
         }
+        catch (OperationCanceledException)
+        {
+            // Locking cancels running operations; that is not a failure to report.
+        }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Archive", "Operazione non riuscita", ex);
-            await MessageAsync(Strings.T("ArchiveActionFailed"), ex.Message);
+            DiagnosticsService.LogError("Archive", "Archive action failed", ex);
+            try
+            {
+                await MessageAsync(Strings.T("ArchiveActionFailed"), ex.Message);
+            }
+            catch (Exception dialogError)
+            {
+                DiagnosticsService.LogError("Archive", "Error message could not be shown", dialogError);
+            }
         }
     }
 
@@ -507,7 +518,7 @@ public static class ArchiveDialogs
             }
         }
 
-        input.TextChanged += async (_, _) => await Refresh();
+        input.TextChanged += async (_, _) => await SafeTask.RunAsync("Archive", Refresh);
         list.ItemClick += (_, e) =>
         {
             chosen = (e.ClickedItem as MarkdownMkII.ViewModels.ArchiveNoteCard)?.Note;
