@@ -1,4 +1,5 @@
 ﻿using MarkdownMkII.Core.Editor;
+using MarkdownMkII.Core.Text;
 
 namespace MarkdownMkII.Core.Tests;
 
@@ -121,5 +122,41 @@ public sealed class TextUndoHistoryTests
         history.Record("A😀\r\nB", "A😇\nB", 1, 2, 3, 0);
         Assert.Equal("A😀\r\nB", history.Undo("A😇\nB")!.Value.Text);
         Assert.Equal("A😇\nB", history.Redo("A😀\r\nB")!.Value.Text);
+    }
+
+    [Theory]
+    [InlineData("I am", 2, "ab")]
+    [InlineData("I am", 2, "really ")]
+    [InlineData("aaa", 1, "aa")]
+    public void TypingNextToEqualCharactersStaysOneWord(string text, int caret, string typed)
+    {
+        var history = new TextUndoHistory();
+        var original = text;
+        foreach (var c in typed)
+        {
+            var next = text.Insert(caret, c.ToString());
+            history.Record(text, next, caret, 0, caret + 1, 0, coalesce: true);
+            text = next;
+            caret++;
+        }
+
+        Assert.Equal(original, history.Undo(text)!.Value.Text);
+        Assert.False(history.CanUndo);
+    }
+
+    [Fact]
+    public void BackspaceAndDeleteThroughDoubledLettersStayOneStep()
+    {
+        var history = new TextUndoHistory();
+        history.Record("hello", "helo", 3, 0, 2, 0, coalesce: true);
+        history.Record("helo", "hlo", 2, 0, 1, 0, coalesce: true);
+        var undone = history.Undo("hlo")!.Value;
+        Assert.Equal(new EditResult("hello", 3, 0), undone);
+        Assert.False(history.CanUndo);
+
+        history.Record("hello", "helo", 2, 0, 2, 0, coalesce: true);
+        history.Record("helo", "heo", 2, 0, 2, 0, coalesce: true);
+        Assert.Equal("hello", history.Undo("heo")!.Value.Text);
+        Assert.False(history.CanUndo);
     }
 }

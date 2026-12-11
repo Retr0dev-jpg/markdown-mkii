@@ -36,6 +36,20 @@ public sealed class TextUndoHistory(int maxEntries = 500, long maxBytes = 8 * 10
         while (prefix < commonLength && before[prefix] == after[prefix]) prefix++;
         var suffix = 0;
         while (suffix < commonLength - prefix && before[^(suffix + 1)] == after[^(suffix + 1)]) suffix++;
+        var removedLength = before.Length - prefix - suffix;
+        var insertedLength = after.Length - prefix - suffix;
+        if (coalesce && (removedLength == 0) != (insertedLength == 0))
+        {
+            // Next to equal characters the diff cannot tell where a character was typed or deleted; the caret can,
+            // and contiguous offsets are what lets typing merge into words.
+            var offset = removedLength == 0 ? afterStart - insertedLength : afterStart;
+            if (offset >= 0 && offset < prefix &&
+                before.AsSpan(offset + removedLength).SequenceEqual(after.AsSpan(offset + insertedLength)))
+            {
+                prefix = offset;
+                suffix = before.Length - offset - removedLength;
+            }
+        }
 
         var change = new Change(prefix, before.Substring(prefix, before.Length - prefix - suffix),
             after.Substring(prefix, after.Length - prefix - suffix), before.Length, after.Length,
