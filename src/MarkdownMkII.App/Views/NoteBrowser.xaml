@@ -99,7 +99,7 @@
                 <ListView.ItemTemplate><DataTemplate x:DataType="vm:ArchiveNoteCard">
                     <Grid Padding="8,7,4,7" MinHeight="54" ColumnSpacing="8" Background="Transparent" ContextRequested="OnNoteContextRequested" PointerEntered="OnCardPointerEntered" PointerExited="OnCardPointerExited" Tag="{x:Bind Note, Mode=OneWay}">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="3"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <Border Background="{x:Bind ColorBrush, Mode=OneWay}" CornerRadius="2" AutomationProperties.Name="{x:Bind ColorLabel, Mode=OneWay}"/>
+                        <Border Background="{x:Bind ColorBrush, Mode=OneWay}" CornerRadius="2"/>
                         <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
                             <Grid ColumnSpacing="6"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <TextBlock Text="{x:Bind Title, Mode=OneWay}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
