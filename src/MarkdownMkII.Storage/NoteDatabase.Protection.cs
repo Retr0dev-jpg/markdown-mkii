@@ -605,18 +605,6 @@ public sealed partial class NoteDatabase : INoteProtection
         return values;
     }
 
-    private void CleanPrivateLabels(SqliteConnection db)
-    {
-        foreach (var id in ProtectedIds(db).Except(damagedNoteIds))
-        {
-            var metadata = ReadMetadata(db, id);
-            if (metadata.CategoryId is not null)
-                Execute(db, "DELETE FROM Categories WHERE Id=$id AND NOT EXISTS(SELECT 1 FROM Notes WHERE CategoryId=$id)", ("$id", metadata.CategoryId));
-            foreach (var tag in metadata.Tags)
-                Execute(db, "DELETE FROM Tags WHERE Normalized=$name AND Id NOT IN(SELECT TagId FROM NoteTags)", ("$name", Normalize(tag)));
-        }
-    }
-
     private async Task SecurityMutation(Action<SqliteConnection> action)
     {
         await InitializeAsync();

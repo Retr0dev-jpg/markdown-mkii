@@ -486,6 +486,31 @@ public sealed class NoteProtectionTests : IDisposable
         Assert.Equal(generation, Scalar(db, "SELECT IntegrityGeneration FROM Protection"));
     }
 
+    [Fact]
+    public async Task ProtectingWhileHiddenRemovesOnlyLabelsNoOtherNoteUses()
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync(Password);
+        await db.SetProtectionSettingsAsync(true, 5);
+        var damaged = await db.CreateProtectedAsync("Damaged", "lost");
+        var own = await db.AddCategoryAsync("Own");
+        var other = await db.CreateAsync("Other", "text");
+        await db.UpdateMetadataAsync(other.Summary.Id, "Other", false, NoteColor.None, null, ["kept"]);
+        var note = await db.CreateAsync("Secret", "text");
+        await db.UpdateMetadataAsync(note.Summary.Id, "Secret", true, NoteColor.Red, own, ["kept", "gone"]);
+        // Only the note being protected is read: a protected note damaged during the session does not matter.
+        Execute(db, $"UPDATE Notes SET Metadata=zeroblob(64) WHERE Id='{damaged.Summary.Id}'");
+
+        await db.ProtectAsync(note.Summary.Id);
+        Assert.Equal("", Scalar(db, $"SELECT Title FROM Notes WHERE Id='{note.Summary.Id}'"));
+        Assert.Equal(0L, Scalar(db, "SELECT count(*) FROM Categories WHERE Name='Own'"));
+        Assert.Equal(1L, Scalar(db, "SELECT count(*) FROM Tags WHERE Name='kept'"));
+        Assert.Equal(0L, Scalar(db, "SELECT count(*) FROM Tags WHERE Name='gone'"));
+        var summary = (await db.SummaryAsync(note.Summary.Id))!;
+        Assert.Equal("Own", summary.Category);
+        Assert.Equal(["gone", "kept"], summary.Tags);
+    }
+
     private static object? Scalar(NoteDatabase db, string sql)
     {
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = db.FilePath, Pooling = false }.ToString());

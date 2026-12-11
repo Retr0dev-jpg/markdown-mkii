@@ -80,10 +80,11 @@ public sealed partial class NoteDatabase
             foreach (var revision in revisions)
                 Execute(db, "UPDATE Revisions SET Markdown='',Cipher=$cipher WHERE Id=$revision", ("$revision", revision.Id),
                     ("$cipher", NoteCipher.EncryptText(key, RewriteAttachments(revision.Markdown, map), Context(id, "revision:" + revision.Id))));
+            // Only this note's public labels can lose their last user here.
+            if (hideDetails) RemovePublicDetails(db, "Id=$id", ("$id", id));
             PutMetadata(db, id, new(note.Summary.Title, note.Summary.Favorite, note.Summary.Color, note.Summary.CategoryId, note.Summary.Category, note.Summary.Tags.ToArray(), ExtractLinks(body).ToArray()));
             Execute(db, "DELETE FROM NoteLinks WHERE NoteId=$id; DELETE FROM ImportSources WHERE NoteId=$id", ("$id", id));
             RemoveUnusedPublicAssets(db, map.Keys);
-            if (hideDetails) CleanPrivateLabels(db);
         }
         finally { CryptographicOperations.ZeroMemory(key); }
     }
