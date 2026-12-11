@@ -26,26 +26,26 @@
   <data name="CmdTask.Label" xml:space="preserve"><value>Attività</value></data>
   <data name="CmdQuote.Label" xml:space="preserve"><value>Citazione</value></data>
   <data name="CmdTable.Label" xml:space="preserve"><value>Tabella</value></data>
-  <data name="CmdFence.Label" xml:space="preserve"><value>Blocco codice</value></data>
+  <data name="CmdFence.Label" xml:space="preserve"><value>Blocco di codice</value></data>
   <data name="CmdFind.Label" xml:space="preserve"><value>Trova</value></data>
   <data name="CmdPrint.Label" xml:space="preserve"><value>Stampa</value></data>
   <data name="CmdExport.Label" xml:space="preserve"><value>Esporta HTML</value></data>
   <data name="CmdH1.Label" xml:space="preserve"><value>Titolo 1</value></data>
   <data name="CmdH2.Label" xml:space="preserve"><value>Titolo 2</value></data>
   <data name="CmdH3.Label" xml:space="preserve"><value>Titolo 3</value></data>
-  <data name="CmdHeadingCycle.Label" xml:space="preserve"><value>Cicla titolo</value></data>
-  <data name="CmdRule.Label" xml:space="preserve"><value>Riga</value></data>
+  <data name="CmdHeadingCycle.Label" xml:space="preserve"><value>Cambia livello del titolo</value></data>
+  <data name="CmdRule.Label" xml:space="preserve"><value>Linea orizzontale</value></data>
   <data name="CmdViewEditor.Label" xml:space="preserve"><value>Editor</value></data>
   <data name="CmdViewSplit.Label" xml:space="preserve"><value>Affiancati</value></data>
   <data name="CmdViewPreview.Label" xml:space="preserve"><value>Anteprima</value></data>
   <data name="CmdRefreshPreview.Label" xml:space="preserve"><value>Aggiorna anteprima</value></data>
   <data name="FindPlaceholder.PlaceholderText" xml:space="preserve"><value>Trova</value></data>
   <data name="ReplacePlaceholder.PlaceholderText" xml:space="preserve"><value>Sostituisci</value></data>
-  <data name="FindMatchCase.Content" xml:space="preserve"><value>Maiuscole</value></data>
-  <data name="FindWholeWord.Content" xml:space="preserve"><value>Parola</value></data>
+  <data name="FindMatchCase.Content" xml:space="preserve"><value>Maiuscole/minuscole</value></data>
+  <data name="FindWholeWord.Content" xml:space="preserve"><value>Parola intera</value></data>
   <data name="FindNext.Content" xml:space="preserve"><value>Successivo</value></data>
   <data name="FindReplace.Content" xml:space="preserve"><value>Sostituisci</value></data>
-  <data name="FindReplaceAll.Content" xml:space="preserve"><value>Tutti</value></data>
+  <data name="FindReplaceAll.Content" xml:space="preserve"><value>Sostituisci tutto</value></data>
   <data name="FindClose.Content" xml:space="preserve"><value>Chiudi</value></data>
   <data name="EditorPlaceholder.PlaceholderText" xml:space="preserve"><value>Scrivi in Markdown…</value></data>
   <data name="OutlineTitle.Text" xml:space="preserve"><value>Struttura</value></data>
@@ -107,12 +107,12 @@
   <data name="SettingsRemoteImages.Header" xml:space="preserve"><value>Carica immagini remote</value></data>
   <data name="SettingsZoom.Header" xml:space="preserve"><value>Zoom anteprima</value></data>
   <data name="SettingsDiagnostics.Text" xml:space="preserve"><value>Diagnostica</value></data>
-  <data name="SettingsLogLevel.Header" xml:space="preserve"><value>Livello di log</value></data>
-  <data name="LogOff.Content" xml:space="preserve"><value>Off</value></data>
+  <data name="SettingsLogLevel.Header" xml:space="preserve"><value>Livello del registro</value></data>
+  <data name="LogOff.Content" xml:space="preserve"><value>Disattivato</value></data>
   <data name="LogErrors.Content" xml:space="preserve"><value>Solo errori</value></data>
   <data name="LogVerbose.Content" xml:space="preserve"><value>Dettagliato</value></data>
-  <data name="SettingsLogFile.Header" xml:space="preserve"><value>Registro</value></data>
-  <data name="SettingsOpenLog.Content" xml:space="preserve"><value>Apri log</value></data>
+  <data name="SettingsLogFile.Header" xml:space="preserve"><value>File di registro</value></data>
+  <data name="SettingsOpenLog.Content" xml:space="preserve"><value>Apri registro</value></data>
   <data name="SettingsReset.Header" xml:space="preserve"><value>Ripristina predefiniti</value></data>
   <data name="SettingsResetButton.Content" xml:space="preserve"><value>Ripristina</value></data>
   <data name="AppDescription" xml:space="preserve"><value>Note Markdown locali, con ricerca e note protette.</value></data>
@@ -172,7 +172,7 @@
   <data name="CmdCopyMarkdown.Label" xml:space="preserve"><value>Copia Markdown</value></data>
   <data name="CmdReopen.Label" xml:space="preserve"><value>Riapri scheda</value></data>
   <data name="CmdComment.Label" xml:space="preserve"><value>Commenta</value></data>
-  <data name="CmdFootnote.Label" xml:space="preserve"><value>Nota a piè</value></data>
+  <data name="CmdFootnote.Label" xml:space="preserve"><value>Nota a piè di pagina</value></data>
   <data name="CmdWiki.Label" xml:space="preserve"><value>Wikilink</value></data>
   <data name="CmdCallout.Label" xml:space="preserve"><value>Riquadro</value></data>
   <data name="CmdFrontMatter.Label" xml:space="preserve"><value>Imposta campo front matter…</value></data>
@@ -243,7 +243,7 @@
   <data name="CmdAlignRight.Label" xml:space="preserve"><value>Allinea colonna a destra</value></data>
   <data name="IssueCount" xml:space="preserve"><value>Avvisi: {0}</value></data>
   <data name="CmdNewDaily.Label" xml:space="preserve"><value>Nota del giorno</value></data>
-  <data name="CmdNewFromTemplate.Label" xml:space="preserve"><value>Nuovo da modello</value></data>
+  <data name="CmdNewFromTemplate.Label" xml:space="preserve"><value>Nuova nota da modello</value></data>
   <data name="CmdReplaceVault.Label" xml:space="preserve"><value>Sostituisci nel vault</value></data>
   <data name="WikiEmbedMissing" xml:space="preserve"><value>Nota mancante: {0}</value></data>
   <data name="Template.blank" xml:space="preserve"><value>Vuoto</value></data>
@@ -271,9 +271,9 @@
   <data name="SettingsTypewriter.Header" xml:space="preserve"><value>Modalità macchina da scrivere</value></data>
   <data name="SettingsTypewriter.Description" xml:space="preserve"><value>Mantiene la riga corrente visibile mentre scrivi.</value></data>
   <data name="CmdMermaid.Label" xml:space="preserve"><value>Diagramma mermaid</value></data>
-  <data name="CmdStar.Label" xml:space="preserve"><value>Preferito</value></data>
-  <data name="LibraryStar.Label" xml:space="preserve"><value>Aggiungi ai preferiti</value></data>
-  <data name="LibraryUnstar.Label" xml:space="preserve"><value>Togli dai preferiti</value></data>
+  <data name="CmdStar.Label" xml:space="preserve"><value>Attiva/disattiva preferita</value></data>
+  <data name="LibraryStar.Label" xml:space="preserve"><value>Aggiungi alle preferite</value></data>
+  <data name="LibraryUnstar.Label" xml:space="preserve"><value>Rimuovi dalle preferite</value></data>
   <data name="FrontMatterKey" xml:space="preserve"><value>Campo front matter</value></data>
   <data name="FrontMatterValue" xml:space="preserve"><value>Valore</value></data>
   <data name="MermaidKind" xml:space="preserve"><value>tipo: flowchart, sequence, class, state, er, gantt, pie, mindmap, c4, architecture e altri; quelli PlantUML producono un blocco plantuml</value></data>
@@ -284,7 +284,7 @@
   <data name="CmdExtractNote.Label" xml:space="preserve"><value>Estrai in nota</value></data>
   <data name="CmdLinkify.Label" xml:space="preserve"><value>Collega menzioni</value></data>
   <data name="CmdCopyWikilink.Label" xml:space="preserve"><value>Copia wikilink</value></data>
-  <data name="CmdTypographer.Label" xml:space="preserve"><value>Tipografo</value></data>
+  <data name="CmdTypographer.Label" xml:space="preserve"><value>Punteggiatura tipografica</value></data>
   <data name="CmdSlides.Label" xml:space="preserve"><value>Diapositive</value></data>
   <data name="CmdNextSlide.Label" xml:space="preserve"><value>Diapositiva successiva</value></data>
   <data name="CmdPrevSlide.Label" xml:space="preserve"><value>Diapositiva precedente</value></data>
@@ -417,14 +417,14 @@
   <data name="GitStatusEmpty" xml:space="preserve"><value>Nessuna modifica git nel vault.</value></data>
   <data name="CmdGitNameStatus.Label" xml:space="preserve"><value>Inserisci git name-status</value></data>
   <data name="GitNameStatusEmpty" xml:space="preserve"><value>Nessun name-status git per questo file.</value></data>
-  <data name="CmdIndentList.Label" xml:space="preserve"><value>Indenta elenco</value></data>
-  <data name="CmdOutdentList.Label" xml:space="preserve"><value>Riduci indent elenco</value></data>
-  <data name="CmdQuoteToCallout.Label" xml:space="preserve"><value>Citazione in callout</value></data>
+  <data name="CmdIndentList.Label" xml:space="preserve"><value>Aumenta rientro elenco</value></data>
+  <data name="CmdOutdentList.Label" xml:space="preserve"><value>Riduci rientro elenco</value></data>
+  <data name="CmdQuoteToCallout.Label" xml:space="preserve"><value>Citazione in riquadro</value></data>
   <data name="CmdEnsureAuthor.Label" xml:space="preserve"><value>Assegna autore YAML</value></data>
   <data name="CmdEnsureCssclass.Label" xml:space="preserve"><value>Assegna cssclass YAML</value></data>
   <data name="CmdGitReflog.Label" xml:space="preserve"><value>Inserisci git reflog</value></data>
   <data name="GitReflogEmpty" xml:space="preserve"><value>Nessun reflog git per questo vault.</value></data>
-  <data name="CmdCalloutToQuote.Label" xml:space="preserve"><value>Callout in citazione</value></data>
+  <data name="CmdCalloutToQuote.Label" xml:space="preserve"><value>Riquadro in citazione</value></data>
   <data name="CmdLinesToTaskList.Label" xml:space="preserve"><value>Righe in elenco attività</value></data>
   <data name="CmdSentenceCase.Label" xml:space="preserve"><value>Maiuscola di frase</value></data>
   <data name="CmdEnsureLang.Label" xml:space="preserve"><value>Assegna lingua YAML</value></data>
@@ -437,22 +437,22 @@
   <data name="GitTagsEmpty" xml:space="preserve"><value>Nessun tag git per questo vault.</value></data>
   <data name="CmdGitRemotes.Label" xml:space="preserve"><value>Inserisci git remote</value></data>
   <data name="GitRemotesEmpty" xml:space="preserve"><value>Nessun remote git per questo vault.</value></data>
-  <data name="CmdCycleCalloutKind.Label" xml:space="preserve"><value>Cicla tipo callout</value></data>
+  <data name="CmdCycleCalloutKind.Label" xml:space="preserve"><value>Cambia tipo di riquadro</value></data>
   <data name="CmdAssignMissingBlockIds.Label" xml:space="preserve"><value>Assegna block id ai titoli</value></data>
   <data name="CmdGitBranches.Label" xml:space="preserve"><value>Inserisci git branch</value></data>
   <data name="GitBranchesEmpty" xml:space="preserve"><value>Nessun branch git per questo vault.</value></data>
   <data name="CmdStripBlockIds.Label" xml:space="preserve"><value>Rimuovi block id</value></data>
   <data name="CmdGitWorktrees.Label" xml:space="preserve"><value>Inserisci git worktree</value></data>
   <data name="GitWorktreesEmpty" xml:space="preserve"><value>Nessun worktree git per questo vault.</value></data>
-  <data name="CmdCycleBulletMarker.Label" xml:space="preserve"><value>Cicla marcatore elenco</value></data>
+  <data name="CmdCycleBulletMarker.Label" xml:space="preserve"><value>Cambia marcatore dell’elenco</value></data>
   <data name="CmdGitSubmodules.Label" xml:space="preserve"><value>Inserisci git submodule</value></data>
   <data name="GitSubmodulesEmpty" xml:space="preserve"><value>Nessun submodule git per questo vault.</value></data>
-  <data name="CmdUnwrapFence.Label" xml:space="preserve"><value>Togli fence codice</value></data>
+  <data name="CmdUnwrapFence.Label" xml:space="preserve"><value>Estrai dal blocco di codice</value></data>
   <data name="CmdStripHtmlComments.Label" xml:space="preserve"><value>Rimuovi commenti HTML</value></data>
   <data name="CmdGitConfig.Label" xml:space="preserve"><value>Inserisci git config</value></data>
   <data name="GitConfigEmpty" xml:space="preserve"><value>Nessuna config git locale per questo vault.</value></data>
   <data name="CmdStripEmptyYamlKeys.Label" xml:space="preserve"><value>Rimuovi chiavi YAML vuote</value></data>
-  <data name="CmdSetFenceLanguage.Label" xml:space="preserve"><value>Lingua del fence</value></data>
+  <data name="CmdSetFenceLanguage.Label" xml:space="preserve"><value>Linguaggio del blocco di codice</value></data>
   <data name="CmdGitContributors.Label" xml:space="preserve"><value>Inserisci git shortlog</value></data>
   <data name="GitContributorsEmpty" xml:space="preserve"><value>Nessun contributor git per questo vault.</value></data>
   <data name="CmdGitIgnore.Label" xml:space="preserve"><value>Inserisci gitignore</value></data>
@@ -1130,14 +1130,14 @@
   <data name="ArchiveRemoveTag" xml:space="preserve"><value>Rimuovi tag</value></data>
   <data name="ArchiveRestoreBackup" xml:space="preserve"><value>Ripristina backup</value></data>
   <data name="ArchiveRestoreDescription" xml:space="preserve"><value>Il backup sostituirà l’archivio e le preferenze. Prima verrà conservata una copia dei dati attuali.</value></data>
-  <data name="ArchiveRestoreDone" xml:space="preserve"><value>Archivio ripristinato. La copia precedente è nei dettagli tecnici dell’archivio.</value></data>
+  <data name="ArchiveRestoreDone" xml:space="preserve"><value>Archivio ripristinato. La copia precedente si trova nella cartella dell’archivio indicata in Informazioni → Dettagli tecnici.</value></data>
   <data name="ArchiveSaveFailed" xml:space="preserve"><value>Salvataggio non riuscito</value></data>
   <data name="ArchiveSaving" xml:space="preserve"><value>Salvataggio…</value></data>
   <data name="ArchiveSearchNotes" xml:space="preserve"><value>Cerca note…</value></data>
   <data name="ArchiveTags" xml:space="preserve"><value>Tag</value></data>
   <data name="ArchiveUncategorized" xml:space="preserve"><value>Senza categoria</value></data>
   <data name="ArchiveAll" xml:space="preserve"><value>Tutte le note</value></data>
-  <data name="ArchiveFavorites" xml:space="preserve"><value>Preferiti</value></data>
+  <data name="ArchiveFavorites" xml:space="preserve"><value>Preferite</value></data>
   <data name="ArchiveArchived" xml:space="preserve"><value>Archivio</value></data>
   <data name="ArchiveDeleted" xml:space="preserve"><value>Cestino</value></data>
   <data name="ArchiveTrash" xml:space="preserve"><value>Sposta nel cestino</value></data>
@@ -1255,7 +1255,7 @@
   <data name="SecurityRenewButton.Content" xml:space="preserve"><value>Nuovo codice</value></data>
   <data name="SecurityRecoverButton.Content" xml:space="preserve"><value>Recupera accesso</value></data>
   <data name="SecurityDetailsCard.Header" xml:space="preserve"><value>Nascondi tutti i dettagli</value></data>
-  <data name="SecurityDetailsCard.Description" xml:space="preserve"><value>Nascondi titolo, tag, categoria, colore e preferito quando le note sono bloccate. Le anteprime del testo sono sempre nascoste.</value></data>
+  <data name="SecurityDetailsCard.Description" xml:space="preserve"><value>Nascondi titolo, tag, categoria, colore e stato di preferita quando le note sono bloccate. Le anteprime del testo sono sempre nascoste.</value></data>
   <data name="SecurityDetailsSwitch.OnContent" xml:space="preserve"><value>Dettagli nascosti</value></data>
   <data name="SecurityDetailsSwitch.OffContent" xml:space="preserve"><value>Titolo e organizzazione visibili</value></data>
   <data name="SecurityIdleCard.Header" xml:space="preserve"><value>Blocco automatico</value></data>
@@ -1301,7 +1301,7 @@ CONSERVAZIONE: conserva questo file separatamente dall’archivio. Chi lo possie
   <data name="ArchiveAllTags" xml:space="preserve"><value>Tutti i tag</value></data>
   <data name="ArchiveNoResults" xml:space="preserve"><value>Nessuna nota corrisponde alla ricerca e ai filtri.</value></data>
   <data name="ArchiveClearQuery" xml:space="preserve"><value>Azzera ricerca e filtri</value></data>
-  <data name="ArchiveFavoritesEmpty" xml:space="preserve"><value>Nessuna nota preferita. Aggiungi la stella dal menu di una nota.</value></data>
+  <data name="ArchiveFavoritesEmpty" xml:space="preserve"><value>Nessuna nota preferita. Usa «Aggiungi alle preferite» nel menu di una nota.</value></data>
   <data name="ArchiveArchiveEmpty" xml:space="preserve"><value>L’archivio è vuoto. Le note archiviate escono dall’elenco principale senza essere eliminate.</value></data>
   <data name="ArchiveTrashEmpty" xml:space="preserve"><value>Il cestino è vuoto.</value></data>
   <data name="NoteModifiedNow" xml:space="preserve"><value>Adesso</value></data>
@@ -1311,8 +1311,8 @@ CONSERVAZIONE: conserva questo file separatamente dall’archivio. Chi lo possie
   <data name="NoteStateFavorite" xml:space="preserve"><value>preferita</value></data>
   <data name="NoteStateProtected" xml:space="preserve"><value>protetta</value></data>
   <data name="CmdSearchNotes.Label" xml:space="preserve"><value>Cerca nelle note</value></data>
-  <data name="BulkFavorite" xml:space="preserve"><value>Aggiungi ai preferiti</value></data>
-  <data name="BulkUnfavorite" xml:space="preserve"><value>Rimuovi dai preferiti</value></data>
+  <data name="BulkFavorite" xml:space="preserve"><value>Aggiungi alle preferite</value></data>
+  <data name="BulkUnfavorite" xml:space="preserve"><value>Rimuovi dalle preferite</value></data>
   <data name="BulkCategory" xml:space="preserve"><value>Assegna categoria</value></data>
   <data name="BulkAddTags" xml:space="preserve"><value>Aggiungi tag</value></data>
   <data name="BulkRemoveTags" xml:space="preserve"><value>Rimuovi tag</value></data>
