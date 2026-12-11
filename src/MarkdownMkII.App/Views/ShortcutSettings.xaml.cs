@@ -86,22 +86,46 @@ public sealed partial class ShortcutSettings : UserControl
             args.Handled = true;
             if (args.Key is VirtualKey.Control or VirtualKey.Shift or VirtualKey.Menu or VirtualKey.LeftControl or VirtualKey.RightControl or VirtualKey.LeftShift or VirtualKey.RightShift or VirtualKey.LeftMenu or VirtualKey.RightMenu)
                 return;
-            var gesture = ShortcutService.Current(args.Key);
-            selected = gesture;
-            input.Text = gesture.ToString();
-            var conflict = ShortcutService.Conflict(command, gesture, Commands);
-            dialog.IsPrimaryButtonEnabled = gesture.CanAssign && conflict is null;
-            message.Text = !gesture.CanAssign ? Strings.T("ShortcutReserved") : conflict is not null ? Strings.Format(Strings.DefaultMap, "ShortcutConflict", conflict) : Strings.T("ShortcutReady");
+            var pressed = ShortcutService.Current(args.Key);
+            selected = ShortcutService.Recorded(pressed);
+            input.Text = (selected ?? pressed).ToString();
+            var conflict = selected is { } gesture ? ShortcutService.Conflict(command, gesture, Commands) : null;
+            dialog.IsPrimaryButtonEnabled = selected is { CanAssign: true } && conflict is null;
+            message.Text = pressed.Key == 0 || selected is { CanAssign: false } ? Strings.T("ShortcutReserved")
+                : selected is null ? Strings.T("ShortcutUnsupported")
+                : conflict is not null ? Strings.Format(Strings.DefaultMap, "ShortcutConflict", conflict)
+                : Strings.T("ShortcutReady");
+        };
+        // Saving inside the click keeps the dialog open to explain a rejected shortcut.
+        dialog.PrimaryButtonClick += async (_, args) =>
+        {
+            var deferral = args.GetDeferral();
+            try
+            {
+                if (selected is { } gesture) await ShortcutService.AssignAsync(command.Id, gesture.ToString());
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsService.LogError("Shortcuts", "Shortcut not assigned", ex);
+                args.Cancel = true;
+                dialog.IsPrimaryButtonEnabled = false;
+                message.Text = ex is ArgumentException or InvalidOperationException ? ex.Message : Strings.T("ArchiveActionFailed");
+            }
+            finally
+            {
+                deferral.Complete();
+            }
         };
         dialog.Opened += (_, _) => input.Focus(FocusState.Programmatic);
         try
         {
             ShortcutService.Capturing = true;
-            var result = await ArchiveDialogs.ShowAsync(dialog);
-            if (result == ContentDialogResult.Primary && selected is { } gesture)
-                await ShortcutService.AssignAsync(command.Id, gesture.ToString());
-            else if (result == ContentDialogResult.Secondary)
+            if (await ArchiveDialogs.ShowAsync(dialog) == ContentDialogResult.Secondary)
                 await ShortcutService.AssignAsync(command.Id, null);
+        }
+        catch (Exception ex)
+        {
+            DiagnosticsService.LogError("Shortcuts", "Shortcut dialog failed", ex);
         }
         finally
         {

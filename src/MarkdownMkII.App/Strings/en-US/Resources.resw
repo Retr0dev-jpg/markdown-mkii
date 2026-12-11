@@ -1152,6 +1152,7 @@
   <data name="ShortcutReady" xml:space="preserve"><value>Shortcut available.</value></data>
   <data name="ShortcutRemove" xml:space="preserve"><value>Remove shortcut</value></data>
   <data name="ShortcutReserved" xml:space="preserve"><value>This shortcut is reserved for typing or the system.</value></data>
+  <data name="ShortcutUnsupported" xml:space="preserve"><value>This key cannot be used in a shortcut with the current keyboard layout.</value></data>
   <data name="ShortcutConflict" xml:space="preserve"><value>Shortcut already assigned to “{0}”.</value></data>
   <data name="CommandSearchBox.PlaceholderText" xml:space="preserve"><value>Search for an action…</value></data>
   <data name="ArchiveCloseEditorButton.Label" xml:space="preserve"><value>Close editor</value></data>

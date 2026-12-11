@@ -1152,6 +1152,7 @@
   <data name="ShortcutReady" xml:space="preserve"><value>Combinazione disponibile.</value></data>
   <data name="ShortcutRemove" xml:space="preserve"><value>Rimuovi combinazione</value></data>
   <data name="ShortcutReserved" xml:space="preserve"><value>Questa combinazione è riservata alla digitazione o al sistema.</value></data>
+  <data name="ShortcutUnsupported" xml:space="preserve"><value>Questo tasto non si può usare in una combinazione con il layout di tastiera attuale.</value></data>
   <data name="ShortcutConflict" xml:space="preserve"><value>Combinazione già assegnata a «{0}».</value></data>
   <data name="CommandSearchBox.PlaceholderText" xml:space="preserve"><value>Cerca un’azione…</value></data>
   <data name="ArchiveCloseEditorButton.Label" xml:space="preserve"><value>Chiudi editor</value></data>

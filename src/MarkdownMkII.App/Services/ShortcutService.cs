@@ -22,7 +22,9 @@ public static class ShortcutService
         return new((int)key, modifiers);
     }
 
-    public static string? Conflict(PaletteCommand command, CommandGesture gesture, IEnumerable<PaletteCommand> commands) => commands.FirstOrDefault(c => c.Id != command.Id && CommandGesture.TryParse(c.Shortcut, out var other) && Interop.KeyboardText.ForCurrentLayout(other) == Interop.KeyboardText.ForCurrentLayout(gesture))?.Label;
+    /// <summary>The gesture to save for a key pressed in the shortcut dialog, or null when it cannot be saved.</summary>
+    public static CommandGesture? Recorded(CommandGesture pressed) => ShortcutGestures.ToStored(pressed, Interop.KeyboardText.ForCurrentLayout);
+    public static string? Conflict(PaletteCommand command, CommandGesture gesture, IEnumerable<PaletteCommand> commands) => commands.FirstOrDefault(c => c.Id != command.Id && CommandGesture.TryParse(c.Shortcut, out var other) && ShortcutGestures.SameKey(gesture, other, Interop.KeyboardText.ForCurrentLayout))?.Label;
     public static Task AssignAsync(string id, string? gesture)
     {
         if (gesture is not null)
