@@ -192,7 +192,7 @@ public static partial class MarkdownEditing
         var map = new LineMap(text);
         var line = map.LineOfOffset(Math.Clamp(start, 0, text.Length));
         var raw = map.LineText(line);
-        if (!TryListPrefix(raw, out _, out _, out _, out _))
+        if (!TryListPrefix(raw, out _, out _, out _, out _) || AnyCodeLine(map, line, line))
         {
             return null;
         }
@@ -228,7 +228,7 @@ public static partial class MarkdownEditing
         var target = line + (direction < 0 ? -1 : 1);
         if (target < 0 || target >= lines.Count ||
             !TryListPrefix(lines[target], out var targetIndent, out _, out _, out _) ||
-            indent != targetIndent)
+            indent != targetIndent || AnyCodeLine(map, Math.Min(line, target), Math.Max(line, target)))
         {
             return null;
         }
@@ -242,7 +242,7 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         var map = new LineMap(text);
         var line = map.LineOfOffset(Math.Clamp(start, 0, text.Length));
-        if (!TryListPrefix(map.LineText(line), out _, out _, out _, out _))
+        if (!TryListPrefix(map.LineText(line), out _, out _, out _, out _) || AnyCodeLine(map, line, line))
         {
             return null;
         }

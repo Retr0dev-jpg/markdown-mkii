@@ -409,17 +409,23 @@ public static partial class MarkdownEditing
         var map = new LineMap(text);
         var (first, last) = SelectedLines(map, start, length);
         var lines = Lines(map);
+        var code = MarkdownFence.CodeLines(map);
         if (length == 0)
         {
-            while (first > 0 && lines[first - 1].TrimStart().StartsWith('>'))
+            while (first > 0 && !code[first - 1] && lines[first - 1].TrimStart().StartsWith('>'))
             {
                 first--;
             }
 
-            while (last + 1 < lines.Count && lines[last + 1].TrimStart().StartsWith('>'))
+            while (last + 1 < lines.Count && !code[last + 1] && lines[last + 1].TrimStart().StartsWith('>'))
             {
                 last++;
             }
+        }
+
+        if (AnyCodeLine(map, first, last))
+        {
+            return null;
         }
 
         var body = new List<string>();
@@ -465,28 +471,8 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         var map = new LineMap(text);
         var lines = Lines(map);
-        if (lines.Count == 0)
-        {
-            return null;
-        }
-
-        var caretLine = map.LineOfOffset(Math.Clamp(start, 0, Math.Max(0, text.Length)));
-        var open = -1;
-        for (var i = caretLine; i >= 0; i--)
-        {
-            var trimmed = lines[i].Trim();
-            if (trimmed.StartsWith(":::", StringComparison.Ordinal) && trimmed.Length > 3)
-            {
-                open = i;
-                break;
-            }
-
-            if (i != caretLine && trimmed.Equals(":::", StringComparison.Ordinal))
-            {
-                return null;
-            }
-        }
-
+        var code = MarkdownFence.CodeLines(map);
+        var open = CalloutOpener(lines, code, map.LineOfOffset(Math.Clamp(start, 0, text.Length)));
         if (open < 0)
         {
             return null;
@@ -495,7 +481,7 @@ public static partial class MarkdownEditing
         var close = -1;
         for (var i = open + 1; i < lines.Count; i++)
         {
-            if (lines[i].Trim().Equals(":::", StringComparison.Ordinal))
+            if (!code[i] && IsCalloutCloser(lines[i]))
             {
                 close = i;
                 break;
@@ -527,28 +513,7 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         var map = new LineMap(text);
         var lines = Lines(map);
-        if (lines.Count == 0)
-        {
-            return null;
-        }
-
-        var caretLine = map.LineOfOffset(Math.Clamp(start, 0, Math.Max(0, text.Length)));
-        var open = -1;
-        for (var i = caretLine; i >= 0; i--)
-        {
-            var trimmed = lines[i].Trim();
-            if (trimmed.StartsWith(":::", StringComparison.Ordinal) && trimmed.Length > 3)
-            {
-                open = i;
-                break;
-            }
-
-            if (i != caretLine && trimmed.Equals(":::", StringComparison.Ordinal))
-            {
-                return null;
-            }
-        }
-
+        var open = CalloutOpener(lines, MarkdownFence.CodeLines(map), map.LineOfOffset(Math.Clamp(start, 0, text.Length)));
         if (open < 0)
         {
             return null;
@@ -576,6 +541,42 @@ public static partial class MarkdownEditing
     /// <summary>Callout kinds in picker and cycling order.</summary>
     public static IReadOnlyList<string> CalloutKinds { get; } = ["info", "warning", "danger", "tip", "note", "abstract"];
 
+    /// <summary>The opening fence of the callout holding the caret line, or -1; fences inside code do not count.</summary>
+    private static int CalloutOpener(List<string> lines, bool[] code, int caretLine)
+    {
+        if (code[caretLine])
+        {
+            return -1;
+        }
+
+        for (var i = caretLine; i >= 0; i--)
+        {
+            if (code[i])
+            {
+                continue;
+            }
+
+            var trimmed = lines[i].Trim();
+            if (trimmed.StartsWith(":::", StringComparison.Ordinal) && !IsCalloutCloser(trimmed))
+            {
+                return i;
+            }
+
+            if (i != caretLine && IsCalloutCloser(trimmed))
+            {
+                return -1;
+            }
+        }
+
+        return -1;
+    }
+
+    private static bool IsCalloutCloser(string line)
+    {
+        var trimmed = line.AsSpan().Trim();
+        return trimmed.Length >= 3 && !trimmed.ContainsAnyExcept(':');
+    }
+
     public static EditResult InsertCallout(string text, int start, int length, string kind = "info")
     {
         text ??= string.Empty;
@@ -600,6 +601,11 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         var map = new LineMap(text);
         var (first, last) = SelectedLines(map, start, length);
+        if (AnyCodeLine(map, first, last))
+        {
+            return null;
+        }
+
         var lines = Lines(map);
         var changed = false;
         for (var i = first; i <= last && i < lines.Count; i++)
@@ -659,6 +665,11 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         var map = new LineMap(text);
         var (first, last) = SelectedLines(map, start, length);
+        if (AnyCodeLine(map, first, last))
+        {
+            return null;
+        }
+
         var lines = Lines(map);
         var changed = false;
         for (var i = first; i <= last && i < lines.Count; i++)

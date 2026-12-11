@@ -44,5 +44,19 @@ public class CalloutEditingTests
         Assert.Equal("<details>\n<summary>Tip</summary>\n\none\n</details>\n\ntwo\n", MarkdownEditing.WrapDetails("one\ntwo\n", 0, 4, "Tip").Text);
     }
 
+    [Fact]
+    public void Callout_Commands_Ignore_Fences_Inside_Code()
+    {
+        const string fenced = "```\n:::info\nx\n:::\n> quote\n```\n";
+        Assert.Null(MarkdownEditing.CycleCalloutKind(fenced, fenced.IndexOf('x', StringComparison.Ordinal), 0));
+        Assert.Null(MarkdownEditing.CalloutToQuote(fenced, fenced.IndexOf('x', StringComparison.Ordinal), 0));
+        Assert.Null(MarkdownEditing.QuoteToCallout(fenced, fenced.IndexOf("> quote", StringComparison.Ordinal), 0));
+
+        const string sample = ":::info\n```\n:::warning\n:::\n```\nbody\n:::\n";
+        var body = sample.IndexOf("body", StringComparison.Ordinal);
+        Assert.Equal(":::warning\n```\n:::warning\n:::\n```\nbody\n:::\n", MarkdownEditing.CycleCalloutKind(sample, body, 0)!.Value.Text);
+        Assert.Equal("> ```\n> :::warning\n> :::\n> ```\n> body\n", MarkdownEditing.CalloutToQuote(sample, body, 0)!.Value.Text);
+    }
+
     private static string Cycle(string text) => MarkdownEditing.CycleCalloutKind(text, 0, 0)!.Value.Text;
 }

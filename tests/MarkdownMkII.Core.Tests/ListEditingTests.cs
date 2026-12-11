@@ -107,6 +107,26 @@ public class ListEditingTests
         Assert.Equal("done\nopen\n", MarkdownEditing.TaskListToLines("+ [x] done\n+ [ ] open\n", 0, 20)!.Value.Text);
     }
 
+    [Fact]
+    public void List_And_Task_Commands_Leave_Fenced_Code_Alone()
+    {
+        const string text = "```diff\n- old\n+ new\n- b\n```\n";
+        var caret = text.IndexOf("- old", StringComparison.Ordinal);
+
+        Assert.Null(MarkdownEditing.SortListItems(text, caret, 0));
+        Assert.Null(MarkdownEditing.ConvertList(text, caret, 0, ordered: true));
+        Assert.Null(MarkdownEditing.CycleBulletMarker(text, caret, 0));
+        Assert.Null(MarkdownEditing.IndentList(text, text.IndexOf("- b", StringComparison.Ordinal), 0));
+        Assert.Null(MarkdownEditing.OutdentList(text, caret, 0));
+        Assert.Null(MarkdownEditing.LinesToTaskList(text, caret, 0));
+        Assert.Null(MarkdownEditing.TaskListToLines("```\n- [ ] x\n```\n", 4, 0));
+        Assert.Null(MarkdownEditing.DuplicateListItem(text, caret, 0));
+        Assert.Null(MarkdownEditing.MoveListItem(text, caret, 0, 1));
+        Assert.Null(MarkdownEditing.MoveListItem("- a\n```\n- b\n```\n", 0, 0, 1));
+        Assert.Null(MarkdownEditing.DeleteListItem(text, caret, 0));
+        Assert.Null(MarkdownEditing.ListToTable(text, caret, 0));
+    }
+
     private static string Sorted(string text, int caret) => MarkdownEditing.SortListItems(text, caret, 0)!.Value.Text;
 
     private static int Lists(string markdown)
