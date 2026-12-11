@@ -112,4 +112,20 @@ public class FrontMatterTests
         Assert.Equal("Hello # world", fields["title"]);
         Assert.Equal("x", fields["next"]);
     }
+
+    [Fact]
+    public void A_Quoted_Value_Is_One_List_Item_And_Separators_Are_Quoted_When_Written()
+    {
+        FrontMatter.TrySplit("---\naliases: \"Smith, John\"\n---\n", out var fields, out _);
+        Assert.Equal(["Smith, John"], FrontMatter.Aliases(fields));
+        Assert.Contains("aliases: [\"Smith, John\", New]", FrontMatter.EnsureAlias("---\naliases: \"Smith, John\"\n---\n", "New"));
+
+        var block = FrontMatter.EnsureAlias("---\naliases:\n  - \"Rock; live\"\n  - a|b\n---\n", "New");
+        Assert.Contains("aliases: [\"Rock; live\", \"a|b\", New]", block);
+        FrontMatter.TrySplit(block, out var reread, out _);
+        Assert.Equal(["Rock; live", "a|b", "New"], FrontMatter.Aliases(reread));
+
+        FrontMatter.TrySplit("---\nkanban: Inbox, Doing\n---\n", out var plain, out _);
+        Assert.Equal(["Inbox", "Doing"], FrontMatter.List(plain, "kanban"));
+    }
 }

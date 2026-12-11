@@ -10,7 +10,7 @@ public static class FrontMatter
     /// </summary>
     public static bool TryParse(string? raw, out IReadOnlyDictionary<string, string> fields)
     {
-        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var map = new FieldMap();
         fields = map;
         if (string.IsNullOrWhiteSpace(raw))
         {
@@ -19,13 +19,29 @@ public static class FrontMatter
 
         foreach (var entry in Entries(raw))
         {
-            if (entry.Key is not null)
+            if (entry.Key is null)
             {
-                map[entry.Key] = EntryValue(entry);
+                continue;
+            }
+
+            map[entry.Key] = EntryValue(entry, out var scalar);
+            if (scalar)
+            {
+                map.Scalars.Add(entry.Key);
+            }
+            else
+            {
+                map.Scalars.Remove(entry.Key);
             }
         }
 
         return map.Count > 0;
+    }
+
+    /// <summary>Parsed fields that remember which values were quoted or block scalars, so lists do not split them.</summary>
+    private sealed class FieldMap() : Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        public HashSet<string> Scalars { get; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>Sets one key and leaves every other line of the front matter untouched.</summary>
@@ -76,7 +92,7 @@ public static class FrontMatter
 
         body = markdown[bodyStart..].TrimStart('\r', '\n');
         TryParse(markdown[start..end], out var parsed);
-        fields = new Dictionary<string, string>(parsed, StringComparer.OrdinalIgnoreCase);
+        fields = (FieldMap)parsed;
         return true;
     }
 
@@ -181,11 +197,12 @@ public static class FrontMatter
         return -1;
     }
 
-    private static string EntryValue(Entry entry)
+    private static string EntryValue(Entry entry, out bool scalar)
     {
         var first = entry.Lines[0];
         var value = first[(KeyColon(first) + 1)..].Trim();
         var rest = entry.Lines.Skip(1).ToList();
+        scalar = true;
         if (value.Length > 0 && value[0] is '|' or '>')
         {
             // Every indented line of a block scalar is content, even one starting with '#'.
@@ -203,6 +220,7 @@ public static class FrontMatter
         var items = lines.Where(line => line.StartsWith("- ", StringComparison.Ordinal)).ToList();
         if (value.Length == 0 && items.Count > 0)
         {
+            scalar = false;
             return "[" + string.Join(", ", items.Select(line => FormatListItem(Unquote(line[2..].Trim())))) + "]";
         }
 
@@ -211,6 +229,7 @@ public static class FrontMatter
             value = string.Join(" ", new[] { value }.Concat(lines).Where(p => p.Length > 0));
         }
 
+        scalar = value.Length >= 2 && value[0] is '"' or '\'' && value[^1] == value[0];
         return Unquote(value);
     }
 
@@ -307,7 +326,7 @@ public static class FrontMatter
     }
 
     private static string FormatListItem(string item)
-        => item.IndexOfAny([',', '[', ']', '{', '}', '"', '\'', '#']) >= 0 || item.Contains(": ", StringComparison.Ordinal) || item != item.Trim()
+        => item.IndexOfAny([',', ';', '|', '[', ']', '{', '}', '"', '\'', '#']) >= 0 || item.Contains(": ", StringComparison.Ordinal) || item != item.Trim()
             ? "\"" + item.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""
             : item;
 
@@ -367,6 +386,16 @@ public static class FrontMatter
             }
 
             raw = (raw ?? string.Empty).Trim();
+            if (fields is FieldMap map && map.Scalars.Contains(key))
+            {
+                if (raw.Length > 0)
+                {
+                    return [raw];
+                }
+
+                continue;
+            }
+
             if (raw.Trim('[', ']').Trim().Length == 0)
             {
                 continue;
@@ -582,7 +611,7 @@ public static class FrontMatter
         }
 
         var entries = Entries(markdown[start..end]);
-        var removed = entries.RemoveAll(entry => entry.Key is not null && entry.Lines.Count == 1 && EntryValue(entry).Trim().Length == 0);
+        var removed = entries.RemoveAll(entry => entry.Key is not null && entry.Lines.Count == 1 && EntryValue(entry, out _).Trim().Length == 0);
         if (removed == 0)
         {
             return markdown;
