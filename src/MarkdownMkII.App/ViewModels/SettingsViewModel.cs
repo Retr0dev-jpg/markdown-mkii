@@ -198,9 +198,21 @@ public partial class SettingsViewModel : ObservableObject
         _ = SettingsService.Instance.UpdateAsync(SettingsArea.Editor, s => s.Editor.FontFamily = value);
     }
 
+    // A NumberBox whose text is deleted pushes NaN: keep the setting and show its value again.
+    private bool IgnoreEmptyNumber(double value)
+    {
+        if (double.IsFinite(value))
+        {
+            return false;
+        }
+
+        ReloadFromSettings();
+        return true;
+    }
+
     partial void OnFontSizeChanged(double value)
     {
-        if (syncing)
+        if (syncing || IgnoreEmptyNumber(value))
         {
             return;
         }
@@ -210,7 +222,7 @@ public partial class SettingsViewModel : ObservableObject
 
     partial void OnLineHeightChanged(double value)
     {
-        if (syncing)
+        if (syncing || IgnoreEmptyNumber(value))
         {
             return;
         }
@@ -222,7 +234,7 @@ public partial class SettingsViewModel : ObservableObject
 
     partial void OnTabSizeChanged(double value)
     {
-        if (syncing)
+        if (syncing || IgnoreEmptyNumber(value))
         {
             return;
         }
@@ -382,7 +394,7 @@ public partial class SettingsViewModel : ObservableObject
 
     partial void OnPreviewZoomChanged(double value)
     {
-        if (syncing)
+        if (syncing || IgnoreEmptyNumber(value))
         {
             return;
         }
@@ -412,7 +424,7 @@ public partial class SettingsViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Settings", "Apertura log fallita", ex);
+            DiagnosticsService.LogError("Settings", "Opening the log failed", ex);
         }
     }
 }
