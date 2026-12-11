@@ -140,9 +140,11 @@ public sealed partial class EditorPage
         var original = ViewModel.CurrentNote.Text;
         var (text, count) = FindReplace.ReplaceAll(original, FindBox.Text, ReplaceBox.Text, CurrentFindOptions());
         if (count == 0 || text == original) return;
-        ViewModel.CurrentNote.ApplyEdit(new EditResult(text, 0, 0));
+        // Carry the selection through, as whole-document commands do, instead of jumping to the start.
+        var (start, length) = GetSelection();
+        var edit = ViewModel.CurrentNote.ApplyEdit(MarkdownEditing.MapSelection(original, text, start, length));
         if (FindInSelectionBox.IsChecked == true) findRangeLength += text.Length - original.Length;
-        ApplyText(text, 0, 0);
+        ApplyText(edit.Text, edit.SelectionStart, edit.SelectionLength);
     }
 
     private void OnFindClose(object sender, RoutedEventArgs e)
