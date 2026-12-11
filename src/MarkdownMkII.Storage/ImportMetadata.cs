@@ -23,16 +23,16 @@ internal sealed record ImportMetadata(Dictionary<string, string> Fields, IReadOn
                     if (pair.Key is not YamlScalarNode { Value: { } key })
                         continue;
                     if (pair.Value is YamlScalarNode scalar)
-                        fields[key] = scalar.Value ?? "";
+                        fields[key] = Text(scalar) ?? "";
                     if (!key.Equals("tags", StringComparison.OrdinalIgnoreCase) && !key.Equals("tag", StringComparison.OrdinalIgnoreCase))
                         continue;
                     if (pair.Value is YamlSequenceNode sequence)
-                        foreach (var tag in sequence.Children.OfType<YamlScalarNode>())
+                        foreach (var tag in sequence.Children.OfType<YamlScalarNode>().Select(Text))
                         {
-                            if (!string.IsNullOrWhiteSpace(tag.Value))
-                                tags.Add(tag.Value.TrimStart('#'));
+                            if (!string.IsNullOrWhiteSpace(tag))
+                                tags.Add(tag.TrimStart('#'));
                         }
-                    else if (pair.Value is YamlScalarNode { Value: { } value })
+                    else if (pair.Value is YamlScalarNode single && Text(single) is { } value)
                         foreach (var tag in value.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries))
                             tags.Add(tag.TrimStart('#'));
                 }
@@ -44,4 +44,8 @@ internal sealed record ImportMetadata(Dictionary<string, string> Fields, IReadOn
             return new(fields, tags.ToArray(), ex.Message);
         }
     }
+
+    // The representation model keeps scalars as written: an unquoted ~ or null is YAML's null, not a title.
+    private static string? Text(YamlScalarNode node)
+        => node.Style == ScalarStyle.Plain && node.Value is "~" or "null" or "Null" or "NULL" ? null : node.Value;
 }

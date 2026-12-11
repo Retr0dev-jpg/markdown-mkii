@@ -86,6 +86,29 @@ public sealed class FrontMatterTransferTests : IDisposable
         Assert.Equal(title.Replace((char)0xD800, (char)0xFFFD), Scalar(header, "title"));
     }
 
+    [Theory]
+    [InlineData("title: ~\ncategory: null\ntags: ~")]
+    [InlineData("title: Null\ncategory: NULL\ntags:")]
+    [InlineData("title:\ncategory: ~\ntags: [~, null]")]
+    public void ImportReadsYamlNullsAsMissingValues(string yaml)
+    {
+        var metadata = ImportMetadata.Read("---\n" + yaml + "\n---\n# Heading\n");
+
+        Assert.Null(metadata.Warning);
+        Assert.Equal("", metadata.Fields.GetValueOrDefault("title", ""));
+        Assert.Equal("", metadata.Fields.GetValueOrDefault("category", ""));
+        Assert.Empty(metadata.Tags);
+    }
+
+    [Fact]
+    public void ImportKeepsQuotedNullWordsAndReportsBrokenYaml()
+    {
+        Assert.Equal("null", ImportMetadata.Read("---\ntitle: \"null\"\n---\n").Fields["title"]);
+        var broken = ImportMetadata.Read("---\ntitle: [unclosed\n---\nBody #tag\n");
+        Assert.NotNull(broken.Warning);
+        Assert.Equal(["tag"], broken.Tags);
+    }
+
     [Fact]
     public async Task ImportReadsFrontMatterWhoseDelimitersHaveTrailingSpaces()
     {
