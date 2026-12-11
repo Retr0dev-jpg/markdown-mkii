@@ -1265,6 +1265,8 @@
   <data name="SecurityDiskCard.Header" xml:space="preserve"><value>Crittografia del disco</value></data>
   <data name="SecurityDiskCard.Description" xml:space="preserve"><value>Mentre una nota protetta è aperta, il suo testo è in chiaro nella memoria dell’app e Windows può scriverne parti nel file di paging o di ibernazione. Attiva BitLocker o la crittografia del dispositivo per proteggere anche quei file.</value></data>
   <data name="SecurityDiskButton.Content" xml:space="preserve"><value>Apri la crittografia del dispositivo</value></data>
+  <data name="SecuritySessionCard.Header" xml:space="preserve"><value>Sessione</value></data>
+  <data name="SecuritySessionCard.Description" xml:space="preserve"><value>Sblocca le note protette per questa sessione, oppure bloccale subito.</value></data>
   <data name="SecurityUnlockButton.Content" xml:space="preserve"><value>Sblocca note</value></data>
   <data name="SecurityLockButton.Content" xml:space="preserve"><value>Blocca ora</value></data>
   <data name="SecurityAssetFileType" xml:space="preserve"><value>Allegato</value></data>

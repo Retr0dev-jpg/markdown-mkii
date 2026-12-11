@@ -1265,6 +1265,8 @@
   <data name="SecurityDiskCard.Header" xml:space="preserve"><value>Disk encryption</value></data>
   <data name="SecurityDiskCard.Description" xml:space="preserve"><value>While a protected note is open, its text is in plain form in the app’s memory, and Windows may write parts of it to the page file or the hibernation file. Turn on BitLocker or device encryption to protect those files too.</value></data>
   <data name="SecurityDiskButton.Content" xml:space="preserve"><value>Open device encryption</value></data>
+  <data name="SecuritySessionCard.Header" xml:space="preserve"><value>Session</value></data>
+  <data name="SecuritySessionCard.Description" xml:space="preserve"><value>Unlock the protected notes for this session, or lock them right away.</value></data>
   <data name="SecurityUnlockButton.Content" xml:space="preserve"><value>Unlock notes</value></data>
   <data name="SecurityLockButton.Content" xml:space="preserve"><value>Lock now</value></data>
   <data name="SecurityAssetFileType" xml:space="preserve"><value>Attachment</value></data>
