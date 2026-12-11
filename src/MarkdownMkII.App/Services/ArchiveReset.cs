@@ -74,7 +74,7 @@ public static class ArchiveReset
             RequestedTheme = root.ActualTheme
         };
         confirm.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = string.Equals(confirm.Text.Trim(), word, StringComparison.CurrentCultureIgnoreCase);
-        return await dialog.ShowAsync() == ContentDialogResult.Primary ? backup.IsChecked == true : null;
+        return await ArchiveDialogs.ShowAsync(dialog) == ContentDialogResult.Primary ? backup.IsChecked == true : null;
     }
 
     private static async Task<bool> ConfirmDiscardLocalFileAsync()
@@ -90,7 +90,7 @@ public static class ArchiveReset
             XamlRoot = root.XamlRoot,
             RequestedTheme = root.ActualTheme
         };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        return await ArchiveDialogs.ShowAsync(dialog) == ContentDialogResult.Primary;
     }
 
     private static async Task<bool> TryBackupAsync()
