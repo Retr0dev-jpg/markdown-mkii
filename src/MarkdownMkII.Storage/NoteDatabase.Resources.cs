@@ -9,7 +9,8 @@ using Microsoft.Data.Sqlite;
 namespace MarkdownMkII.Storage;
 public sealed partial class NoteDatabase
 {
-    public static IReadOnlyList<NoteLink> ExtractLinks(string markdown) => MarkdownReference.Parse(markdown).Where(r => !r.Image).Select(r => new NoteLink(NormalizeLinkTarget(r.Target), r.Label, r.Line)).ToArray();
+    // An in-page anchor (#section) normalizes to an empty target: it links no note.
+    public static IReadOnlyList<NoteLink> ExtractLinks(string markdown) => MarkdownReference.Parse(markdown).Where(r => !r.Image).Select(r => new NoteLink(NormalizeLinkTarget(r.Target), r.Label, r.Line)).Where(l => l.Target.Length > 0).ToArray();
     private static string NormalizeLinkTarget(string target)
     {
         target = Uri.UnescapeDataString(target.Split('#')[0]);
@@ -30,6 +31,8 @@ public sealed partial class NoteDatabase
     public Task<IReadOnlyList<NoteSummary>> ResolveAsync(string target, CancellationToken token = default) => Read<IReadOnlyList<NoteSummary>>(db =>
     {
         target = NormalizeLinkTarget(target);
+        if (target.Length == 0)
+            return [];
         var id = target.StartsWith("note:", StringComparison.OrdinalIgnoreCase) ? target[5..].TrimStart('/') : target;
         var sql = $"SELECT {SummaryColumns} FROM Catalog n LEFT JOIN CatalogCategories c ON c.Id=n.CategoryId WHERE n.Trashed=0 AND (n.Id=$id OR n.Title=$title COLLATE NOCASE) ORDER BY n.Modified DESC LIMIT 100";
         using var cmd = Command(db, sql, ("$id", id), ("$title", target));
@@ -41,7 +44,8 @@ public sealed partial class NoteDatabase
     }, token);
     public Task<IReadOnlyList<(string Id, string Title, int Line)>> BacklinksAsync(string id, string title) => Read<IReadOnlyList<(string, string, int)>>(db =>
     {
-        using var cmd = Command(db, "SELECT DISTINCT n.Id,n.Title,l.Line FROM (SELECT NoteId,Target,Label,Line FROM NoteLinks UNION ALL SELECT NoteId,Target,Label,Line FROM session.Links) l JOIN Catalog n ON n.Id=l.NoteId WHERE n.Trashed=0 AND (l.Target=$uri OR l.Target=$short OR l.Target=$title COLLATE NOCASE) LIMIT 200", ("$uri", "note://" + id), ("$short", "note:" + id), ("$title", title));
+        // An empty title would match every link indexed with an empty target.
+        using var cmd = Command(db, "SELECT DISTINCT n.Id,n.Title,l.Line FROM (SELECT NoteId,Target,Label,Line FROM NoteLinks UNION ALL SELECT NoteId,Target,Label,Line FROM session.Links) l JOIN Catalog n ON n.Id=l.NoteId WHERE n.Trashed=0 AND (l.Target=$uri OR l.Target=$short OR l.Target=$title COLLATE NOCASE AND $title<>'') LIMIT 200", ("$uri", "note://" + id), ("$short", "note:" + id), ("$title", title.Trim()));
         using var r = cmd.ExecuteReader();
         var result = new List<(string, string, int)>();
         while (r.Read())
