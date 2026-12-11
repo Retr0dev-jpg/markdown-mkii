@@ -25,12 +25,11 @@ internal static class MathView
                 Text = expression,
                 FontFamily = new FontFamily("Cascadia Code"),
                 FontSize = fontSize,
-                Foreground = palette.Brush("SystemFillColorCriticalBrush"),
-                IsTextScaleFactorEnabled = false
+                Foreground = palette.Brush("SystemFillColorCriticalBrush")
             }.WithTip(Describe(error));
         }
 
-        var scale = fontSize / RenderCache.MathFontSize;
+        var scale = fontSize * palette.TextScale / RenderCache.MathFontSize;
         var canvas = Draw(layout, scale, palette.Brush("TextFillColorPrimaryBrush"));
         canvas.Margin = new Thickness(0, 0, 0, -layout.Depth * scale);
         ToolTipService.SetToolTip(canvas, expression);
@@ -46,7 +45,7 @@ internal static class MathView
             return ErrorBox(Strings.T("MathErrorTitle"), Describe(error), expression, palette);
         }
 
-        var scale = fontSize / RenderCache.MathFontSize;
+        var scale = fontSize * palette.TextScale / RenderCache.MathFontSize;
         var grid = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

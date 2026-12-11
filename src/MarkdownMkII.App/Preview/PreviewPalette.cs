@@ -23,6 +23,7 @@ internal sealed class PreviewPalette
     {
         IsDark = dark;
         HighContrast = highContrast;
+        TextScale = System.TextScaleFactor;
         // WinUI names the dark dictionary "Default".
         themeNames = highContrast ? ["HighContrast"] : dark ? ["Dark", "Default"] : ["Light"];
     }
@@ -32,6 +33,12 @@ internal sealed class PreviewPalette
 
     /// <summary>A Windows contrast theme: code tokens keep its text color instead of fixed colors.</summary>
     public bool HighContrast { get; }
+
+    /// <summary>
+    /// Windows text size. Text elements apply it themselves; drawn formulas and diagram labels are scaled by it
+    /// explicitly so they stay in proportion with the text around them.
+    /// </summary>
+    public double TextScale { get; }
 
     public static bool IsHighContrast => Accessibility.HighContrast;
 

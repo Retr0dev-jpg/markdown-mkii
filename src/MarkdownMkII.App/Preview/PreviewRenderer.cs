@@ -143,7 +143,7 @@ public sealed class PreviewRenderer
             HtmlStubIr html => RenderStub(html.Kind, html.Preview),
             FigureBlockIr figure => RenderFigure(figure, editor),
             MathBlockIr math => MathView.Block(math.Expression, math.Layout, BodySize, palette),
-            DiagramBlockIr diagram => DiagramView.Render(diagram, palette, BodySize),
+            DiagramBlockIr diagram => DiagramView.Render(diagram, palette, BodySize * palette.TextScale),
             DefinitionListIr definitions => RenderDefinitions(definitions, editor),
             CustomContainerIr container => RenderContainer(container, editor),
             FootnoteBlockIr note => RenderFootnote(note, editor),
