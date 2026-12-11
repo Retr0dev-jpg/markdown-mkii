@@ -856,6 +856,12 @@ public sealed class PreviewRenderer
     /// <summary>A link to a Markdown file that does not exist is drawn in the critical color.</summary>
     private void MarkIfMissing(string path, Action<Brush> mark)
     {
+        // Even File.Exists on a network path opens a session with that host.
+        if (LocalPaths.IsNetworkPath(path))
+        {
+            return;
+        }
+
         var critical = palette.Brush("SystemFillColorCriticalBrush");
         probes.Add((() => File.Exists(path) ? path : null, found =>
         {
