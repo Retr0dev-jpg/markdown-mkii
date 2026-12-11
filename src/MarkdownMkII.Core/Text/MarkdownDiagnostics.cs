@@ -1,4 +1,5 @@
 ﻿using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
 
 namespace MarkdownMkII.Core.Text;
 
@@ -32,10 +33,10 @@ public static class MarkdownDiagnostics
         }
 
         var issues = new List<MarkdownIssue>();
-        AnalyzeFences(map, issues);
+        AnalyzeFences(syntax, map, issues);
         AnalyzeEmptyLinks(markdown, map, issues);
-        AnalyzeUnbalancedPairs(map, issues);
-        AnalyzeTrailingWhitespace(map, issues);
+        AnalyzeStrayBackticks(markdown, syntax, map, issues);
+        AnalyzeTrailingWhitespace(map, CodeLines(syntax, map), issues);
         AnalyzeWikiAndImages(markdown, syntax, map, new Markdown.WikiIndex.HeadingIndex(outline, map), documentPath, vaultFolders, issues);
         AnalyzeEmptyAlts(markdown, map, issues);
         AnalyzeHeadings(outline, issues);
@@ -43,31 +44,38 @@ public static class MarkdownDiagnostics
         return issues.OrderBy(issue => issue.Line).ToList();
     }
 
-    private static void AnalyzeFences(LineMap map, List<MarkdownIssue> issues)
+    // The parser knows fences inside list items and quotes ("- ```bash"), which a line scan cannot see.
+    private static void AnalyzeFences(MarkdownDocument syntax, LineMap map, List<MarkdownIssue> issues)
     {
-        var openLine = -1;
-        var fence = new MarkdownFence();
-        for (var line = 0; line < map.LineCount; line++)
+        foreach (var fence in syntax.Descendants<FencedCodeBlock>())
         {
-            if (!fence.Advance(map.LineText(line)))
+            if (fence.FencedChar is '`' or '~' && fence.ClosingFencedCharCount == 0)
             {
-                continue;
+                issues.Add(new MarkdownIssue(map.LineOfOffset(fence.Span.Start), "fence", "Blocco codice non chiuso"));
+            }
+        }
+    }
+
+    /// <summary>Lines inside fenced, indented or front matter code blocks, from the opening to the closing line.</summary>
+    private static bool[] CodeLines(MarkdownDocument syntax, LineMap map)
+    {
+        var code = new bool[map.LineCount];
+        foreach (var block in syntax.Descendants<CodeBlock>())
+        {
+            var last = map.LineOfOffset(Math.Max(block.Span.Start, block.Span.End));
+            // An unclosed fence's span stops at its first line; its content lines still belong to it.
+            if (block.Lines.Count > 0)
+            {
+                last = Math.Max(last, block.Lines.Lines[block.Lines.Count - 1].Line);
             }
 
-            if (openLine < 0)
+            for (var line = map.LineOfOffset(block.Span.Start); line <= last && line < code.Length; line++)
             {
-                openLine = line;
-            }
-            else
-            {
-                openLine = -1;
+                code[line] = true;
             }
         }
 
-        if (openLine >= 0)
-        {
-            issues.Add(new MarkdownIssue(openLine, "fence", "Blocco codice non chiuso"));
-        }
+        return code;
     }
 
     private static void AnalyzeEmptyLinks(string markdown, LineMap map, List<MarkdownIssue> issues)
@@ -88,46 +96,47 @@ public static class MarkdownDiagnostics
         }
     }
 
-    private static void AnalyzeUnbalancedPairs(LineMap map, List<MarkdownIssue> issues)
+    /// <summary>
+    /// A backtick left in plain text opened no code span (paired runs became code), so it is reported on its line;
+    /// an escaped backtick is meant literally.
+    /// </summary>
+    private static void AnalyzeStrayBackticks(string markdown, MarkdownDocument syntax, LineMap map, List<MarkdownIssue> issues)
     {
-        var ticks = 0;
-        var codeLines = MarkdownFence.CodeLines(map);
-        for (var line = 0; line < map.LineCount; line++)
+        var reported = new HashSet<int>();
+        foreach (var literal in syntax.Descendants<LiteralInline>())
         {
-            var text = map.LineText(line);
-            if (codeLines[line])
+            var span = literal.Span;
+            if (literal.Parent is Markdown.WikiLinkInline || span.Start < 0 || span.Length <= 0 || span.End >= markdown.Length)
             {
                 continue;
             }
 
-            foreach (var ch in text)
+            for (var i = span.Start; i <= span.End; i++)
             {
-                if (ch == '`')
+                if (markdown[i] == '\\')
                 {
-                    ticks++;
+                    i++;
+                }
+                else if (markdown[i] == '`')
+                {
+                    var line = map.LineOfOffset(i);
+                    if (reported.Add(line))
+                    {
+                        issues.Add(new MarkdownIssue(line, "code", "Virgolette di codice inline non bilanciate"));
+                    }
+
+                    break;
                 }
             }
         }
-
-        if (ticks % 2 != 0)
-        {
-            issues.Add(new MarkdownIssue(0, "code", "Virgolette di codice inline non bilanciate"));
-        }
     }
 
-    private static void AnalyzeTrailingWhitespace(LineMap map, List<MarkdownIssue> issues)
+    private static void AnalyzeTrailingWhitespace(LineMap map, bool[] codeLines, List<MarkdownIssue> issues)
     {
-        var fenceState = new MarkdownFence();
         for (var line = 0; line < map.LineCount; line++)
         {
             var text = map.LineText(line);
-            var trimmedStart = text.TrimStart();
-            if (fenceState.Advance(text))
-            {
-                continue;
-            }
-
-            if (fenceState.IsOpen || text.Length == 0)
+            if (codeLines[line] || text.Length == 0)
             {
                 continue;
             }

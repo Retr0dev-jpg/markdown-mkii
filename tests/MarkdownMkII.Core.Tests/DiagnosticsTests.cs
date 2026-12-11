@@ -71,6 +71,30 @@ public class DiagnosticsTests
         Assert.Equal([2, 4, 6, 6], parsed.Diagnostics.Select(issue => issue.Line));
     }
 
+    [Theory]
+    [InlineData("- ```bash\n  npm i\n  ```\n")]
+    [InlineData("1. ```js\n   run();\n   ```\n")]
+    [InlineData("> ```\n> code\n> ```\n")]
+    [InlineData("Use ``a`b`` for a literal tick\n")]
+    [InlineData("An escaped \\` is not code\n")]
+    [InlineData("Text\n\n    indented ` code\n")]
+    public void Valid_Code_Gives_No_Fence_Or_Backtick_Warning(string text)
+        => Assert.DoesNotContain(MarkdownDiagnostics.Analyze(text), issue => issue.Code is "fence" or "code");
+
+    [Fact]
+    public void Unclosed_Fence_In_A_List_Item_And_A_Stray_Backtick_Are_Reported_On_Their_Line()
+    {
+        Assert.Contains(MarkdownDiagnostics.Analyze("Intro\n\n- ```bash\n  npm i\n"), issue => issue.Code == "fence" && issue.Line == 2);
+        Assert.Contains(MarkdownDiagnostics.Analyze("# Title\n\nPress the ` key\n"), issue => issue.Code == "code" && issue.Line == 2);
+    }
+
+    [Fact]
+    public void Trailing_Whitespace_Follows_The_Real_Code_Blocks()
+    {
+        var issues = MarkdownDiagnostics.Analyze("- ```bash\n  npm i \n  ```\n\nText \n\n    code \n");
+        Assert.Equal([4], issues.Where(issue => issue.Code == "whitespace").Select(issue => issue.Line));
+    }
+
     [Fact]
     public void HeadingRail_Plans_Marks()
     {
