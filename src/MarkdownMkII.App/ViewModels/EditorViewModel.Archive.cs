@@ -273,12 +273,13 @@ public partial class EditorViewModel
     [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public async Task ExportHtmlAsync()
     {
-        if (CurrentNote is not { NoteId: not null } tab)
+        // A lock while the picker is open clears the tab, so its id is read before awaiting.
+        if (CurrentNote is not { NoteId: { } id } tab)
             return;
         var file = await FilePickerService.SaveHtmlAsync(tab.Title + ".html");
-        if (file is null)
+        if (file is null || NoteSecurity.Blocking)
             return;
-        await ArchiveDialogs.ExportHtmlAsync(tab.NoteId, file.Path);
+        await ArchiveDialogs.ExportHtmlAsync(id, file.Path);
     }
 
     [RelayCommand(CanExecute = nameof(HasArchiveNote))]
@@ -314,9 +315,13 @@ public partial class EditorViewModel
     [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public async Task RestoreHistoryAsync()
     {
-        if (CurrentNote is not { NoteId: not null } tab || host is null || !await FlushAsync())
+        // A checkpoint stores the current text as a version first: within a minute of the last version an
+        // ordinary save would not, and the restored text would then overwrite it for good.
+        if (CurrentNote is not { NoteId: { } id } tab || host is null || !await FlushAsync(true))
             return;
-        var items = await NoteArchive.Database.RevisionsAsync(tab.NoteId);
+        if (!ReferenceEquals(tab, CurrentNote) || NoteSecurity.Blocking)
+            return;
+        var items = await NoteArchive.Database.RevisionsAsync(id);
         var labels = items.Select((r, i) => $"{r.Created.LocalDateTime:g} · {i + 1}").ToArray();
         var chosen = await host.PickAsync(Strings.T("CmdHistory.Label"), Strings.T("HistoryEmpty"), labels);
         var index = Array.IndexOf(labels, chosen);
