@@ -3,7 +3,6 @@
     x:Class="MarkdownMkII.Views.EditorPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:vm="using:MarkdownMkII.ViewModels"
     AllowDrop="True"
     KeyboardAcceleratorPlacementMode="Hidden"
     DragOver="OnDragOver"
