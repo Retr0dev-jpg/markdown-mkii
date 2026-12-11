@@ -172,12 +172,13 @@ public static class WikiIndex
     }
 
     /// <summary>
-    /// Index of the heading a wikilink heading names, or -1, as the preview and the warnings resolve it: the first
-    /// heading with that title (ignoring case), else the one with that id, else the first with the same anchor. Ids and
-    /// anchors collide ("C", "C#" and "C++" are all "c"), so a title comes first, and an empty anchor (an emoji title)
-    /// names nothing.
+    /// Index of the heading a wikilink heading or a URL fragment names, or -1, as the preview, the warnings and heading
+    /// rename resolve it: the first heading with that title (ignoring case), else the one with that id, else the first
+    /// with the same anchor. Ids and anchors collide ("C", "C#" and "C++" are all "c"), so a title comes first, and an
+    /// empty anchor (an emoji title) names nothing. A Markdown link's fragment names an id first, as in a browser.
     /// </summary>
-    internal static int FindHeading(IReadOnlyList<OutlineNode> outline, string heading)
+    /// <param name="alias">Another title of one heading: the title a rename reads, without the heading's block ID.</param>
+    internal static int FindHeading(IReadOnlyList<OutlineNode> outline, string heading, bool idFirst = false, (int Index, string? Title) alias = default)
     {
         heading = (heading ?? string.Empty).Trim();
         if (heading.Length == 0)
@@ -187,11 +188,12 @@ public static class WikiIndex
 
         var anchor = MarkdownEditing.HeadingAnchor(heading);
         bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
-        bool Title(int i) => Same(outline[i].Title, heading);
+        bool Titled(int i, Func<string, bool> matches) => matches(outline[i].Title) || (i == alias.Index && alias.Title is not null && matches(alias.Title));
+        bool Title(int i) => Titled(i, title => Same(title, heading));
         bool Id(int i) => Same(outline[i].Id, heading);
-        bool Anchor(int i) => anchor.Length > 0 && Same(MarkdownEditing.HeadingAnchor(outline[i].Title), anchor);
+        bool Anchor(int i) => anchor.Length > 0 && Titled(i, title => Same(MarkdownEditing.HeadingAnchor(title), anchor));
 
-        foreach (var matches in new Func<int, bool>[] { Title, Id, Anchor })
+        foreach (var matches in idFirst ? new Func<int, bool>[] { Id, Title, Anchor } : [Title, Id, Anchor])
         {
             for (var i = 0; i < outline.Count; i++)
             {

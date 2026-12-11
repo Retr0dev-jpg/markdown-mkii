@@ -134,22 +134,15 @@ public static class WikiLinks
             return text;
         }
 
-        // GitHub-style ids ignore these characters too, so dropping them keeps the link on the same heading.
-        var wikiHeading = new string(newHeading.Where(ch => ch is not ('[' or ']' or '|')).ToArray()).Trim();
+        var slug = LinkHelper.UrilizeAsGfm(newHeading);
         var edits = new List<(SourceSpan Span, string Text)>();
-        foreach (var link in Markdig.Markdown.Parse(text, PipelineFactory.Preview).Descendants<LinkInline>())
+        foreach (var (link, heading) in HeadingLinks(text, Markdig.Markdown.Parse(text, PipelineFactory.Preview), noteTarget))
         {
-            if (link is WikiLinkInline wiki)
+            // A heading id (as written by the table of contents) becomes the new heading's id, any other link the new title.
+            if (HeadingEquals(heading, oldHeading) &&
+                Retarget(text, link, link is not WikiLinkInline && IsHeadingId(heading) && slug.Length > 0 ? slug : newHeading) is { } edit)
             {
-                if (wiki.Heading is not null && wikiHeading.Length > 0 && !IsBlockReference(wiki.Heading) &&
-                    HeadingEquals(wiki.Heading, oldHeading) && TargetMatches(wiki.Target, noteTarget))
-                {
-                    edits.Add((wiki.Span, ReplaceWikiHeading(text.Substring(wiki.Span.Start, wiki.Span.Length), wikiHeading)));
-                }
-            }
-            else if (!link.IsAutoLink && ReplaceMarkdownHeading(text, link, noteTarget, oldHeading, newHeading) is { } destination)
-            {
-                edits.Add((link.UrlSpan, destination));
+                edits.Add(edit);
             }
         }
 
@@ -157,42 +150,126 @@ public static class WikiLinks
     }
 
     /// <summary>
-    /// The new destination of a Markdown link to the renamed heading, or null. A heading id (as written by the table of
-    /// contents) becomes the new heading's id; a link to the title gets the new title, in angle brackets when needed.
+    /// Updates the links of a note to its own heading on <paramref name="line"/>, renamed from <paramref name="oldHeading"/>
+    /// in <paramref name="before"/> to <paramref name="newHeading"/> in <paramref name="after"/>. Each link is resolved
+    /// against the old headings as the preview resolves it (<see cref="WikiIndex.FindHeading"/>) and stays on the heading
+    /// it named: a link to the renamed heading gets the new title, or the new id when written as an id; a link the rename
+    /// would move to another heading, because repeated ids are numbered again ("notes-1" becoming "notes") or a title is
+    /// now shared, gets the new id of its heading.
     /// </summary>
-    private static string? ReplaceMarkdownHeading(string text, LinkInline link, string noteTarget, string oldHeading, string newHeading)
+    internal static string RewriteHeading(string before, string after, int line, string oldHeading, string newHeading)
     {
+        var old = TocExtractor.Extract(before);
+        var renamed = Enumerable.Range(0, old.Count).FirstOrDefault(i => old[i].SourceLine == line, -1);
+        if (renamed < 0)
+        {
+            return RewriteHeading(after, string.Empty, oldHeading, newHeading);
+        }
+
+        var document = Markdig.Markdown.Parse(after, PipelineFactory.Preview);
+        var current = TocExtractor.Extract(document);
+        // With as many headings as before, heading i is still heading i.
+        var mapped = current.Count == old.Count;
+        var newId = mapped ? current[renamed].Id : LinkHelper.UrilizeAsGfm(newHeading);
+        int Named(string heading, bool idFirst) => mapped ? WikiIndex.FindHeading(current, heading, idFirst, (renamed, newHeading)) : -1;
+
+        var edits = new List<(SourceSpan Span, string Text)>();
+        foreach (var (link, heading) in HeadingLinks(after, document, string.Empty))
+        {
+            var idFirst = link is not WikiLinkInline;
+            var target = WikiIndex.FindHeading(old, heading, idFirst, (renamed, oldHeading));
+            string replacement;
+            if (target == renamed)
+            {
+                replacement = idFirst && IsHeadingId(heading) && newId.Length > 0 ? newId : newHeading;
+                // An earlier heading with the same title would take the link.
+                if (mapped && replacement != newId && Named(idFirst ? replacement : WikiHeading(replacement), idFirst) != renamed)
+                {
+                    replacement = newId;
+                }
+            }
+            else if (target >= 0 && mapped && Named(heading, idFirst) != target)
+            {
+                replacement = current[target].Id;
+            }
+            else
+            {
+                continue;
+            }
+
+            if (Retarget(after, link, replacement) is { } edit)
+            {
+                edits.Add(edit);
+            }
+        }
+
+        return Apply(after, edits);
+    }
+
+    /// <summary>
+    /// The heading links of a note to <paramref name="noteTarget"/> (empty for the note itself) with the heading each
+    /// names; a ^ fragment names a block, never a heading, as in the preview.
+    /// </summary>
+    private static IEnumerable<(LinkInline Link, string Heading)> HeadingLinks(string text, MarkdownDocument document, string noteTarget)
+    {
+        foreach (var link in document.Descendants<LinkInline>())
+        {
+            if (link is WikiLinkInline wiki)
+            {
+                if (wiki.Heading is not null && !IsBlockReference(wiki.Heading) && TargetMatches(wiki.Target, noteTarget))
+                {
+                    yield return (wiki, wiki.Heading);
+                }
+
+                continue;
+            }
+
+            var span = link.UrlSpan;
+            var (path, fragment) = LinkResolver.SplitFragment(link.Url ?? string.Empty);
+            if (link.IsAutoLink || string.IsNullOrEmpty(fragment) || span.Start < 0 || span.Length <= 0 || span.End >= text.Length)
+            {
+                continue;
+            }
+
+            var heading = Uri.UnescapeDataString(fragment);
+            if (!IsBlockReference(heading) && MarkdownTargetMatches(Uri.UnescapeDataString(path), noteTarget))
+            {
+                yield return (link, heading);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The edit that points a heading link at <paramref name="heading"/>: a wikilink keeps its target, alias and
+    /// separator; a Markdown link keeps its path and title, with angle brackets when the heading needs them.
+    /// </summary>
+    private static (SourceSpan Span, string Text)? Retarget(string text, LinkInline link, string heading)
+    {
+        if (link is WikiLinkInline wiki)
+        {
+            var written = WikiHeading(heading);
+            return written.Length == 0 ? null : (wiki.Span, ReplaceWikiHeading(text.Substring(wiki.Span.Start, wiki.Span.Length), written));
+        }
+
         var span = link.UrlSpan;
-        var (path, fragment) = LinkResolver.SplitFragment(link.Url ?? string.Empty);
-        if (string.IsNullOrEmpty(fragment) || span.Start < 0 || span.Length <= 0 || span.End >= text.Length)
-        {
-            return null;
-        }
-
-        var heading = Uri.UnescapeDataString(fragment);
-        if (IsBlockReference(heading) || !HeadingEquals(heading, oldHeading) || !MarkdownTargetMatches(Uri.UnescapeDataString(path), noteTarget))
-        {
-            return null;
-        }
-
         var source = text.Substring(span.Start, span.Length);
         var pointy = source.Length >= 2 && source[0] == '<' && source[^1] == '>';
-        var written = pointy ? source[1..^1] : source;
-        var hash = written.LastIndexOf('#');
+        var destination = pointy ? source[1..^1] : source;
+        var hash = destination.LastIndexOf('#');
         if (hash < 0)
         {
             return null;
         }
 
-        var slug = LinkHelper.UrilizeAsGfm(newHeading);
-        var replacement = IsHeadingId(heading) && slug.Length > 0 ? slug : newHeading.Replace("\\", "\\\\", StringComparison.Ordinal);
-        if (!pointy && !replacement.Any(ch => char.IsWhiteSpace(ch) || ch is '(' or ')' or '<' or '>'))
-        {
-            return written[..hash] + "#" + replacement;
-        }
-
-        return "<" + written[..hash] + "#" + replacement.Replace("<", "\\<", StringComparison.Ordinal).Replace(">", "\\>", StringComparison.Ordinal) + ">";
+        var fragment = heading.Replace("\\", "\\\\", StringComparison.Ordinal);
+        return (span, !pointy && !fragment.Any(ch => char.IsWhiteSpace(ch) || ch is '(' or ')' or '<' or '>')
+            ? destination[..hash] + "#" + fragment
+            : "<" + destination[..hash] + "#" + fragment.Replace("<", "\\<", StringComparison.Ordinal).Replace(">", "\\>", StringComparison.Ordinal) + ">");
     }
+
+    // GitHub-style ids ignore these characters too, so dropping them keeps the link on the same heading.
+    private static string WikiHeading(string heading)
+        => new string(heading.Where(ch => ch is not ('[' or ']' or '|')).ToArray()).Trim();
 
     // A ^ fragment names a block (the preview never reads it as a heading), so renaming a heading leaves it alone.
     private static bool IsBlockReference(string fragment) => fragment.TrimStart().StartsWith('^');

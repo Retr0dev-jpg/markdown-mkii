@@ -374,7 +374,7 @@ public static partial class MarkdownEditing
         var span = map.LineSpan(line);
         var contentLength = map.LineText(line).Length;
         var next = text[..span.Start] + replacement + text[(span.Start + contentLength)..];
-        next = WikiLinks.RewriteHeading(next, string.Empty, oldTitle, newTitle);
+        next = WikiLinks.RewriteHeading(text, next, line, oldTitle, newTitle);
         return (oldTitle, new EditResult(next, span.Start, replacement.Length));
     }
 

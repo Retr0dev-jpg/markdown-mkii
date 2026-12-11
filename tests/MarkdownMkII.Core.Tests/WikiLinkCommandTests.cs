@@ -126,6 +126,53 @@ public class WikiLinkCommandTests
         Assert.EndsWith(links + "\n", renamed.Value.Result.Text);
     }
 
+    [Fact]
+    public void RenamingAgainKeepsTheLinkAnEarlierRenameWrote()
+    {
+        var once = MarkdownEditing.RenameHeading("## Old\n\nSee [[#Old]].\n", 0, "Q&A | FAQ")!.Value.Result.Text;
+        Assert.Equal("## Q&A | FAQ\n\nSee [[#Q&A  FAQ]].\n", once);
+        Assert.Equal("## FAQ\n\nSee [[#FAQ]].\n", MarkdownEditing.RenameHeading(once, 0, "FAQ")!.Value.Result.Text);
+    }
+
+    // The preview matches these links by anchor (Obsidian leaves ':' out of heading links), so a rename keeps them.
+    [Fact]
+    public void LinksThePreviewMatchesByAnchorFollowTheRenamedHeading()
+        => Assert.Equal(
+            "## Setup\n\nSee [[#Setup]] and [[#Setup|the steps]].\n",
+            MarkdownEditing.RenameHeading("## Step 1: Install\n\nSee [[#Step 1 Install]] and [[#step 1  install|the steps]].\n", 0, "Setup")!.Value.Result.Text);
+
+    // Repeated ids get -1, -2: a rename can give its heading, and the headings after it, other ids.
+    [Theory]
+    [InlineData(1, "Go")]
+    [InlineData(0, "Go")]
+    [InlineData(3, "Later")]
+    [InlineData(2, "Intro")]
+    [InlineData(0, "Notes")]
+    [InlineData(1, "C")]
+    public void EveryTableOfContentsLinkStaysOnItsHeading(int heading, string newTitle)
+    {
+        var text = MarkdownEditing.InsertTableOfContents("## C\n\n## C#\n\n## Notes\n\n## Notes\n", 0, "TOC").Text;
+        Assert.Contains("- [C](#c)\n- [C#](#c-1)\n- [Notes](#notes)\n- [Notes](#notes-1)\n", text);
+        var line = TocExtractor.Extract(text).Where(node => node.Title != "TOC").ElementAt(heading).SourceLine;
+
+        var renamed = MarkdownEditing.RenameHeading(text, new LineMap(text).OffsetOfLine(line), newTitle)!.Value.Result.Text;
+
+        var ids = TocExtractor.Extract(renamed).Where(node => node.Title != "TOC").Select(node => "#" + node.Id);
+        Assert.Equal(ids, Markdig.Markdown.Parse(renamed, PipelineFactory.Preview).Descendants<Markdig.Syntax.Inlines.LinkInline>().Select(link => link.Url));
+    }
+
+    [Fact]
+    public void RenamingIntoAnotherHeadingsTitleKeepsEachLinkOnItsHeading()
+    {
+        const string text = "## A\n\n## B\n\nSee [[#A]], [[#B]], [b](<#B>) and [c](#b).\n";
+        var renamed = MarkdownEditing.RenameHeading(text, 0, "B")!.Value.Result.Text;
+        Assert.Equal("## B\n\n## B\n\nSee [[#B]], [[#b-1]], [b](<#b-1>) and [c](#b-1).\n", renamed);
+
+        // Renamed after the heading with that title, the link takes the id the title cannot give.
+        const string after = "## B\n\n## A\n\nSee [[#B]], [[#A]].\n";
+        Assert.Equal("## B\n\n## B\n\nSee [[#B]], [[#b-1]].\n", MarkdownEditing.RenameHeading(after, after.IndexOf("## A", StringComparison.Ordinal), "B")!.Value.Result.Text);
+    }
+
     [Theory]
     [InlineData("See [spec](<Project Plan.md>) now", "Project", "Project Plan.md")]
     [InlineData("See [spec](spec.md \"Spec\") now", "spec.md", "spec.md")]
