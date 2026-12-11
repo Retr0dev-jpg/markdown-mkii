@@ -76,6 +76,7 @@ public sealed partial class NoteBrowser : UserControl
     {
         NoteArchive.Changed += OnChanged;
         NoteSecurity.Clearing += OnSecurityClearing;
+        if (App.MainWindow is MainWindow main) main.Editor.PropertyChanged += OnEditorChanged;
         ready = true;
         await RefreshLabelsAsync();
         await RefreshAsync();
@@ -90,6 +91,13 @@ public sealed partial class NoteBrowser : UserControl
         notes?.StopAndClear();
         NoteArchive.Changed -= OnChanged;
         NoteSecurity.Clearing -= OnSecurityClearing;
+        if (App.MainWindow is MainWindow main) main.Editor.PropertyChanged -= OnEditorChanged;
+    }
+
+    // Notes also open from quick open, links and commands; the highlight follows the editor.
+    private void OnEditorChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(EditorViewModel.CurrentNote)) DispatcherQueue.TryEnqueue(ApplySelection);
     }
 
     private void OnSecurityClearing(object? sender, EventArgs e)
@@ -400,6 +408,8 @@ public sealed partial class NoteBrowser : UserControl
             return;
         }
         await ((MainWindow)App.MainWindow!).Editor.OpenNoteAsync(card.Note.Id);
+        // The click selected the card even if the note did not open, for example when the unlock was cancelled.
+        ApplySelection();
     }
 
     private async void OnNoteContextRequested(UIElement sender, ContextRequestedEventArgs e)
