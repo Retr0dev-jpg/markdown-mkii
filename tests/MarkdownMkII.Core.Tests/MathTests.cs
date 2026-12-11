@@ -6,6 +6,14 @@ using MkTeX;
 
 namespace MarkdownMkII.Core.Tests;
 
+/// <summary>Tests that compare instances from the static <see cref="RenderCache"/>: they must not run while another test clears it.</summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class RenderCacheCollection
+{
+    public const string Name = "RenderCache";
+}
+
+[Collection(RenderCacheCollection.Name)]
 public class MathTests
 {
     [Fact]
