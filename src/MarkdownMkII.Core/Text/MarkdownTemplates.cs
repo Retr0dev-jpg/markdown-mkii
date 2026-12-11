@@ -1,4 +1,6 @@
-﻿namespace MarkdownMkII.Core.Text;
+﻿using System.Globalization;
+
+namespace MarkdownMkII.Core.Text;
 
 public static class MarkdownTemplates
 {
@@ -36,7 +38,7 @@ public static class MarkdownTemplates
         {
             BlankId => Blank(resolved),
             DailyId => Daily(resolved),
-            MeetingId => Meeting(resolved),
+            MeetingId => Meeting(resolved, now),
             ZettelId => Zettel(resolved, now),
             WeeklyId => Weekly(resolved, now),
             MonthlyId => Monthly(resolved, now),
@@ -53,11 +55,11 @@ public static class MarkdownTemplates
         var stamp = now ?? DateTimeOffset.Now;
         var expanded = markdown
             .Replace("{{title}}", title, StringComparison.OrdinalIgnoreCase)
-            .Replace("{{date}}", stamp.ToString("yyyy-MM-dd"), StringComparison.OrdinalIgnoreCase)
-            .Replace("{{time}}", stamp.ToString("HH:mm"), StringComparison.OrdinalIgnoreCase)
+            .Replace("{{date}}", stamp.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase)
+            .Replace("{{time}}", stamp.ToString("HH:mm", CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase)
             .Replace("{{week}}", WeeklyStem(stamp.DateTime), StringComparison.OrdinalIgnoreCase)
-            .Replace("{{month}}", stamp.ToString("yyyy-MM"), StringComparison.OrdinalIgnoreCase)
-            .Replace("{{year}}", stamp.ToString("yyyy"), StringComparison.OrdinalIgnoreCase)
+            .Replace("{{month}}", stamp.ToString("yyyy-MM", CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase)
+            .Replace("{{year}}", stamp.ToString("yyyy", CultureInfo.InvariantCulture), StringComparison.OrdinalIgnoreCase)
             .Replace("{{quarter}}", QuarterlyStem(stamp.DateTime), StringComparison.OrdinalIgnoreCase)
             .Replace("{{uuid}}", Guid.NewGuid().ToString("N")[..8], StringComparison.OrdinalIgnoreCase);
         return FrontMatter.EnsureCreated(expanded, stamp);
@@ -92,25 +94,25 @@ public static class MarkdownTemplates
     public static string Daily(string? title = null, DateTimeOffset? now = null)
     {
         var stamp = now ?? DateTimeOffset.Now;
-        var day = stamp.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        var day = stamp.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         title = string.IsNullOrWhiteSpace(title) ? day : title.Trim();
         if (DateTime.TryParseExact(
                 title,
                 "yyyy-MM-dd",
-                System.Globalization.CultureInfo.InvariantCulture,
-                System.Globalization.DateTimeStyles.None,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
                 out var parsed))
         {
-            day = parsed.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            day = parsed.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         }
 
         return Lines("---", "title: " + title, "date: " + day, "tags: daily", "---", "", "# " + title, "", "- [ ] ", "", "## Note", "", "");
     }
 
-    public static string Meeting(string title)
+    public static string Meeting(string title, DateTimeOffset? now = null)
     {
         title = TitleOrDefault(title);
-        var day = DateTime.Now.ToString("yyyy-MM-dd");
+        var day = (now ?? DateTimeOffset.Now).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         return Lines(
             "---",
             "title: " + title,
@@ -140,7 +142,7 @@ public static class MarkdownTemplates
     {
         title = TitleOrDefault(title);
         var stamp = now ?? DateTimeOffset.Now;
-        var id = stamp.ToString("yyyyMMddHHmm");
+        var id = stamp.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture);
         return Lines("---", "title: " + title, "id: " + id, "---", "", "# " + title, "", "");
     }
 
@@ -150,14 +152,14 @@ public static class MarkdownTemplates
         var stem = WeeklyStem(stamp.DateTime);
         title = string.IsNullOrWhiteSpace(title) ? stem : title.Trim();
         var monday = stamp.Date.AddDays(-(((int)stamp.DayOfWeek + 6) % 7));
-        var days = Enumerable.Range(0, 7).Select(i => "- [[" + monday.AddDays(i).ToString("yyyy-MM-dd") + "]]");
+        var days = Enumerable.Range(0, 7).Select(i => "- [[" + monday.AddDays(i).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "]]");
         return Lines(["---", "title: " + title, "tags: weekly", "---", "", "# " + title, "", .. days, ""]);
     }
 
     public static string Monthly(string? title = null, DateTimeOffset? now = null)
     {
         var stamp = now ?? DateTimeOffset.Now;
-        var stem = stamp.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
+        var stem = stamp.ToString("yyyy-MM", CultureInfo.InvariantCulture);
         title = string.IsNullOrWhiteSpace(title) ? stem : title.Trim();
         return Lines("---", "title: " + title, "tags: monthly", "---", "", "# " + title, "", "## Settimane", "", "- [[" + WeeklyStem(stamp.DateTime) + "]]", "");
     }
@@ -165,10 +167,10 @@ public static class MarkdownTemplates
     public static string Yearly(string? title = null, DateTimeOffset? now = null)
     {
         var stamp = now ?? DateTimeOffset.Now;
-        var stem = stamp.ToString("yyyy", System.Globalization.CultureInfo.InvariantCulture);
+        var stem = stamp.ToString("yyyy", CultureInfo.InvariantCulture);
         title = string.IsNullOrWhiteSpace(title) ? stem : title.Trim();
         var months = Enumerable.Range(1, 12)
-            .Select(month => "- [[" + stem + "-" + month.ToString("00", System.Globalization.CultureInfo.InvariantCulture) + "]]");
+            .Select(month => "- [[" + stem + "-" + month.ToString("00", CultureInfo.InvariantCulture) + "]]");
         return Lines(["---", "title: " + title, "tags: yearly", "---", "", "# " + title, "", "## Mesi", "", .. months, ""]);
     }
 
@@ -181,25 +183,25 @@ public static class MarkdownTemplates
         var quarter = ((stamp.Month - 1) / 3) + 1;
         var startMonth = ((quarter - 1) * 3) + 1;
         var months = Enumerable.Range(startMonth, 3).Select(month =>
-            "- [[" + year.ToString("0000", System.Globalization.CultureInfo.InvariantCulture) + "-" +
-            month.ToString("00", System.Globalization.CultureInfo.InvariantCulture) + "]]");
+            "- [[" + year.ToString("0000", CultureInfo.InvariantCulture) + "-" +
+            month.ToString("00", CultureInfo.InvariantCulture) + "]]");
         return Lines(["---", "title: " + title, "tags: quarterly", "---", "", "# " + title, "", "## Mesi", "", .. months, ""]);
     }
 
     public static string QuarterlyStem(DateTime date)
     {
-        var year = date.Year.ToString("0000", System.Globalization.CultureInfo.InvariantCulture);
+        var year = date.Year.ToString("0000", CultureInfo.InvariantCulture);
         var quarter = ((date.Month - 1) / 3) + 1;
-        return year + "-Q" + quarter.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return year + "-Q" + quarter.ToString(CultureInfo.InvariantCulture);
     }
 
     public static string WeeklyStem(DateTime date)
     {
-        var year = System.Globalization.ISOWeek.GetYear(date);
-        var week = System.Globalization.ISOWeek.GetWeekOfYear(date);
-        return year.ToString("0000", System.Globalization.CultureInfo.InvariantCulture)
+        var year = ISOWeek.GetYear(date);
+        var week = ISOWeek.GetWeekOfYear(date);
+        return year.ToString("0000", CultureInfo.InvariantCulture)
                + "-W"
-               + week.ToString("00", System.Globalization.CultureInfo.InvariantCulture);
+               + week.ToString("00", CultureInfo.InvariantCulture);
     }
 
     // Built line by line: string literals would carry the source file's line endings into the note.
