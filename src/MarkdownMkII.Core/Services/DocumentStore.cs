@@ -14,7 +14,7 @@ public sealed class DocumentSnapshot
 }
 
 /// <summary>
-/// Lettura/scrittura atomica dei file Markdown. Nessuna dipendenza WinRT: testabile su Linux.
+/// Atomic reads and writes of Markdown files. No WinRT dependency: testable on Linux.
 /// </summary>
 public sealed class DocumentStore
 {
@@ -48,7 +48,11 @@ public sealed class DocumentStore
         }
     }
 
-    public async Task SaveAsync(string path, string text, TextFileProfile? profile = null, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Writes the file atomically and returns what was stored: text Windows-1252 cannot represent is saved as
+    /// UTF-8 with a BOM.
+    /// </summary>
+    public async Task<DocumentSnapshot> SaveAsync(string path, string text, TextFileProfile? profile = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         text ??= string.Empty;
@@ -56,7 +60,14 @@ public sealed class DocumentStore
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await Task.Run(() => WriteAtomic(path, text, profile), cancellationToken).ConfigureAwait(false);
+            var (written, stamp) = await Task.Run(() => Write(path, text, profile), cancellationToken).ConfigureAwait(false);
+            return new DocumentSnapshot
+            {
+                Path = path,
+                Text = text,
+                Profile = written,
+                LastWriteTimeUtc = stamp
+            };
         }
         finally
         {
@@ -96,33 +107,8 @@ public sealed class DocumentStore
     public static bool IsMarkdown(string path)
         => MarkdownExtensions.Contains(Path.GetExtension(path));
 
-    public static void WriteAtomic(string path, string text, TextFileProfile? profile = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        // Workspace rewrites must retain the encoding and line endings of an existing note.
-        if (profile is null && File.Exists(path))
-        {
-            profile = TextFileCodec.Decode(File.ReadAllBytes(path)).Profile;
-        }
-
-        var directory = Path.GetDirectoryName(path);
-        if (!string.IsNullOrEmpty(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
-
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            File.WriteAllBytes(temporary, TextFileCodec.Encode(text, profile));
-            File.Move(temporary, path, overwrite: true);
-        }
-        catch
-        {
-            TryDelete(temporary);
-            throw;
-        }
-    }
+    /// <summary>Writes atomically; without a profile an existing file keeps its encoding and line endings.</summary>
+    public static void WriteAtomic(string path, string text, TextFileProfile? profile = null) => Write(path, text, profile);
 
     /// <summary>
     /// True when the file on disk is no longer the version last read or written: its write time differs from
@@ -149,6 +135,100 @@ public sealed class DocumentStore
     public static string NormalizeNewlines(string text)
         => text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
 
+    private static (TextFileProfile Profile, DateTime WriteTimeUtc) Write(string path, string text, TextFileProfile? profile)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        var target = FinalTarget(path);
+        var existed = File.Exists(target);
+        if (profile is null && existed)
+        {
+            profile = TextFileCodec.Decode(File.ReadAllBytes(target)).Profile;
+        }
+
+        var bytes = TextFileCodec.Encode(text, profile, out var written);
+        var directory = Path.GetDirectoryName(target);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        var temporary = TemporaryPath(target);
+        try
+        {
+            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(bytes);
+                // Without a flush, a power loss right after the rename can leave the name on empty or zeroed data.
+                stream.Flush(flushToDisk: true);
+            }
+
+            if (existed)
+            {
+                Replace(temporary, target);
+            }
+            else
+            {
+                File.Move(temporary, target);
+            }
+
+            return (written, File.GetLastWriteTimeUtc(path));
+        }
+        catch
+        {
+            // ReplaceFile can fail after removing the original; the temporary file is then the only copy.
+            if (!existed || File.Exists(target))
+            {
+                TryDelete(temporary);
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>The file a symbolic link points to, so saving updates it instead of replacing the link.</summary>
+    private static string FinalTarget(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (info.LinkTarget is not null && info.ResolveLinkTarget(returnFinalTarget: true) is { } target)
+            {
+                return target.FullName;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+
+        return path;
+    }
+
+    private static void Replace(string temporary, string target)
+    {
+        try
+        {
+            // Unlike a rename, ReplaceFile keeps the original's ACL, attributes, alternate streams and creation time.
+            File.Replace(temporary, target, destinationBackupFileName: null, ignoreMetadataErrors: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            File.Move(temporary, target, overwrite: true);
+        }
+    }
+
+    private static string TemporaryPath(string target)
+    {
+        // A short prefix of the name: the full name plus a suffix could exceed the 255-character limit.
+        var name = Path.GetFileName(target);
+        var keep = Math.Min(name.Length, 64);
+        if (keep < name.Length && char.IsHighSurrogate(name[keep - 1]))
+        {
+            keep--;
+        }
+
+        return Path.Combine(Path.GetDirectoryName(target) ?? string.Empty, name[..keep] + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp");
+    }
+
     private static void TryDelete(string path)
     {
         try
@@ -158,9 +238,9 @@ public sealed class DocumentStore
                 File.Delete(path);
             }
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Best effort: un temp orfano non deve far fallire il chiamante.
+            // Best effort: an orphaned temporary file must not fail the caller.
         }
     }
 }

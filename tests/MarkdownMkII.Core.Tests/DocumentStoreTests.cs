@@ -111,4 +111,125 @@ public class DocumentStoreTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task LongFileNamesCanBeSaved()
+    {
+        await WithDirectory(async dir =>
+        {
+            var path = Path.Combine(dir, new string('a', 226) + ".md");
+            var store = new DocumentStore();
+            await store.SaveAsync(path, "one");
+            await store.SaveAsync(path, "two");
+            Assert.Equal("two", (await store.LoadAsync(path)).Text);
+            Assert.Single(Directory.GetFiles(dir));
+        });
+    }
+
+    [Fact]
+    public async Task SavingKeepsAttributesAndAlternateStreams()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        await WithDirectory(async dir =>
+        {
+            var path = Path.Combine(dir, "note.md");
+            await File.WriteAllTextAsync(path, "old");
+            await File.WriteAllTextAsync(path + ":meta", "kept");
+            File.SetAttributes(path, FileAttributes.Hidden);
+
+            await new DocumentStore().SaveAsync(path, "new", TextFileProfile.Utf8Lf);
+
+            Assert.Equal("new", await File.ReadAllTextAsync(path));
+            Assert.Equal("kept", await File.ReadAllTextAsync(path + ":meta"));
+            Assert.True(File.GetAttributes(path).HasFlag(FileAttributes.Hidden));
+            File.SetAttributes(path, FileAttributes.Normal);
+        });
+    }
+
+    [Fact]
+    public async Task SavingThroughASymbolicLinkUpdatesItsTarget()
+    {
+        await WithDirectory(async dir =>
+        {
+            var target = Path.Combine(dir, "target.md");
+            var link = Path.Combine(dir, "link.md");
+            await File.WriteAllTextAsync(target, "old");
+            try
+            {
+                File.CreateSymbolicLink(link, target);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return; // Creating links needs Developer Mode on Windows.
+            }
+
+            var store = new DocumentStore();
+            var loaded = await store.LoadAsync(link);
+            var saved = await store.SaveAsync(link, "new", loaded.Profile);
+
+            Assert.NotNull(new FileInfo(link).LinkTarget);
+            Assert.Equal("new", await File.ReadAllTextAsync(target));
+            Assert.False(DocumentStore.IsNewerOnDisk(link, saved.LastWriteTimeUtc));
+        });
+    }
+
+    [Fact]
+    public async Task SaveReportsTheStoredProfileAndWriteTime()
+    {
+        await WithDirectory(async dir =>
+        {
+            var path = Path.Combine(dir, "ansi.txt");
+            await File.WriteAllBytesAsync(path, [0x63, 0x61, 0x66, 0x66, 0xE8]);
+            var store = new DocumentStore();
+            var loaded = await store.LoadAsync(path);
+            Assert.False(DocumentStore.IsNewerOnDisk(path, loaded.LastWriteTimeUtc));
+
+            var saved = await store.SaveAsync(path, "caffè →", loaded.Profile);
+
+            Assert.Equal(TextEncodingKind.Utf8Bom, saved.Profile.Encoding);
+            Assert.Equal(File.GetLastWriteTimeUtc(path), saved.LastWriteTimeUtc.UtcDateTime);
+            Assert.False(DocumentStore.IsNewerOnDisk(path, saved.LastWriteTimeUtc));
+        });
+    }
+
+    [Fact]
+    public async Task AFailedReplaceLeavesNoTemporaryFile()
+    {
+        await WithDirectory(async dir =>
+        {
+            var path = Path.Combine(dir, "locked.md");
+            await File.WriteAllTextAsync(path, "old");
+            await using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                try
+                {
+                    await new DocumentStore().SaveAsync(path, "new", TextFileProfile.Utf8Lf);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Expected on Windows, where the open handle blocks the replacement.
+                }
+            }
+
+            Assert.Single(Directory.GetFiles(dir));
+        });
+    }
+
+    private static async Task WithDirectory(Func<string, Task> body)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "mkii-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            await body(dir);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 }
