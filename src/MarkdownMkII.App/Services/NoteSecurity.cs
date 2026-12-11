@@ -263,10 +263,11 @@ public static class NoteSecurity
     {
         try
         {
-            if (!await WindowsHelloProtection.IsEnabledAsync()) return;
+            // The enrollment is removed even when its key is unreadable: it wraps the previous master key.
+            if (!await WindowsHelloProtection.IsEnrolledAsync()) return;
             await WindowsHelloProtection.DisableAsync();
         }
-        catch (Exception ex) { DiagnosticsService.LogError("Security", "Disattivazione di Windows Hello non riuscita", ex); }
+        catch (Exception ex) { DiagnosticsService.LogError("Security", "Windows Hello could not be turned off", ex); }
         Changed?.Invoke(null, EventArgs.Empty);
         await ArchiveDialogs.MessageAsync(Strings.T("SecurityTitle"), Strings.T("SecurityHelloRetired"));
     }

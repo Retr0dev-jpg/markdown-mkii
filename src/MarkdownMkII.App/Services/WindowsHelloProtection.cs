@@ -29,14 +29,27 @@ internal static class WindowsHelloProtection
         catch { return false; }
     }
 
+    /// <summary>False also when the key cannot be checked (PIN removed, TPM reset, provider disabled), so the password stays usable.</summary>
     internal static async Task<bool> IsEnabledAsync()
     {
         var archive = await NoteArchive.Database.ArchiveIdentityAsync();
         return await Task.Run(() =>
         {
-            var credential = Read();
-            return credential?.ArchiveId == archive && CngKey.Exists(credential.KeyName, Provider);
+            if (Read() is not { } credential || credential.ArchiveId != archive) return false;
+            try { return CngKey.Exists(credential.KeyName, Provider); }
+            catch (CryptographicException ex)
+            {
+                DiagnosticsService.LogError("Security", "Windows Hello key could not be checked", ex);
+                return false;
+            }
         });
+    }
+
+    /// <summary>Whether this archive has an enrollment file, whatever the state of its key.</summary>
+    internal static async Task<bool> IsEnrolledAsync()
+    {
+        var archive = await NoteArchive.Database.ArchiveIdentityAsync();
+        return await Task.Run(() => Read()?.ArchiveId == archive);
     }
 
     internal static async Task<bool> EnableAsync(string password, nint window)
