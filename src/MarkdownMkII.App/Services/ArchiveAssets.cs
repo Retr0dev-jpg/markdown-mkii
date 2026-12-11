@@ -107,7 +107,7 @@ public static class ArchiveAssets
             if (file is null) return;
             await AttachmentFiles.WriteAsync(file.Path, output => NoteArchive.Database.CopyAttachmentAsync(id, output, token), token);
             token.ThrowIfCancellationRequested();
-            await LocalFileLauncher.OpenAsync(file.Path);
+            await LocalFileLauncher.OpenAsync(file.Path, chosenInDialog: true);
             return;
         }
         await CacheGate.WaitAsync(token);
