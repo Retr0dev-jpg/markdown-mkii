@@ -85,9 +85,6 @@ public static partial class PlantUmlParser
         return quote >= 0 && end > quote ? [line[(quote + 1)..end].Trim()] : [];
     }
 
-    private static bool LooksLikeArchimate(string code)
-        => code.Contains("archimate", StringComparison.OrdinalIgnoreCase);
-
     private static bool IsTitle(string line)
         => line.StartsWith("title", StringComparison.OrdinalIgnoreCase) && (line.Length == 5 || char.IsWhiteSpace(line[5]));
 

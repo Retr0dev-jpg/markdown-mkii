@@ -104,4 +104,210 @@ public class PlantUmlConversionTests
     {
         Assert.Equal(labels, Parse(source).Nodes.Select(node => node.Label));
     }
+
+    private static string Edges(GraphDiagram diagram) => string.Join(" ", diagram.Edges.Select(edge => edge.From + ">" + edge.To));
+
+    [Theory]
+    [InlineData("actor User\nUser -> System: login\nSystem --> User")]
+    [InlineData("Client -> Server: enqueue job\nServer --> Client")]
+    [InlineData("A -> B: create subclass instance\nB --> A")]
+    [InlineData("Alice -> Bob: get [items]\nBob --> Alice")]
+    [InlineData("Planner -> Clock: set timeframe now\nClock --> Planner")]
+    [InlineData("App -> UI: render UserInterface now\nUI --> App")]
+    [InlineData("participant A\nA -> B: storage full\nB --> A: object stored")]
+    public void Sequence_Diagrams_With_Keyword_Lookalikes_Stay_Sequences(string body)
+    {
+        var diagram = Parse("@startuml\n" + body + "\n@enduml");
+        Assert.Equal(GraphKind.Sequence, diagram.Kind);
+        Assert.Equal(body.Split('\n').Count(line => line.Contains("->", StringComparison.Ordinal)), diagram.Messages!.Count);
+    }
+
+    [Fact]
+    public void Sequence_Statements_Beyond_Messages_Are_Accepted()
+    {
+        var diagram = Parse("""
+            @startuml
+            title Login
+            skinparam monochrome true
+            autonumber
+            participant "Web Server" as W #lightblue
+            actor User as U
+            database DB order 30
+            U -> W ++ : GET
+            activate W
+            note right of W : checks the session
+            alt cached
+              W --> U : page
+            else
+              W -[#red]> DB : query
+              ...
+              == Later ==
+              DB -->> W
+            end
+            note over U, W
+              a multi-line note
+            end note
+            deactivate W
+            @enduml
+            """);
+        Assert.Equal(GraphKind.Sequence, diagram.Kind);
+        Assert.Equal(["Web Server", "User", "DB"], diagram.Nodes.Select(node => node.Label));
+        Assert.Equal(["GET", "page", "query", ""], diagram.Messages!.Select(message => message.Text));
+    }
+
+    [Fact]
+    public void Participant_Aliases_Name_One_Lifeline()
+    {
+        var diagram = Parse("@startuml\nparticipant \"Web Server\" as W\nactor User as U\nparticipant A as \"Alpha\"\nU -> W: GET\nW -> A\n@enduml");
+        Assert.Equal(["W", "U", "A"], diagram.Nodes.Select(node => node.Id));
+        Assert.Equal(["Web Server", "User", "Alpha"], diagram.Nodes.Select(node => node.Label));
+        var text = DiagramAssert.Renders(diagram.ToMermaid(), DiagramKind.Sequence);
+        Assert.Contains("Web Server", text);
+        Assert.DoesNotContain(text, t => t.Contains(" as ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Class_Relations_Keep_Labels_Multiplicities_And_Kinds()
+    {
+        var diagram = Parse("""
+            @startuml
+            abstract class Vehicle
+            interface Drivable <<contract>>
+            enum Fuel {
+              PETROL
+              DIESEL
+            }
+            class "Electric car" as Car extends Vehicle {
+              +charge()
+            }
+            class Wheel<T>
+            Car "1" *-- "4" Wheel : has
+            Car ..|> Drivable
+            Car -up-> Fuel : uses >
+            Wheel -[hidden]- Fuel
+            Car : +int doors
+            @enduml
+            """);
+        Assert.Equal(GraphKind.Class, diagram.Kind);
+        Assert.Equal(["Vehicle", "Drivable", "Fuel", "Electric car", "Wheel"], diagram.Nodes.Select(node => node.Label));
+        Assert.Equal("Car>Vehicle Car>Wheel Car>Drivable Car>Fuel", Edges(diagram));
+        Assert.Equal([null, "1 has 4", null, "uses >"], diagram.Edges.Select(edge => edge.Label));
+        Assert.Equal([EdgeStyle.Arrow, EdgeStyle.Line, EdgeStyle.DottedArrow, EdgeStyle.Arrow], diagram.Edges.Select(edge => edge.Style));
+        DiagramAssert.Renders(diagram.ToMermaid(), DiagramKind.Flowchart);
+    }
+
+    [Fact]
+    public void Component_Labels_Are_Not_Collapsed_Into_One_Id()
+    {
+        Assert.Equal("C#>C++", Edges(Parse("@startuml\n[C#] --> [C++]\n@enduml")));
+        Assert.Equal("Web-API>Web API", Edges(Parse("@startuml\n[Web-API] --> [Web API]\n@enduml")));
+        var emoji = Parse("@startuml\n[\U0001F680] --> [\U0001F525]\n@enduml");
+        Assert.Equal(2, emoji.Nodes.Count);
+        Assert.Equal("\U0001F680>\U0001F525", Edges(emoji));
+    }
+
+    [Fact]
+    public void Description_Diagrams_Read_Aliases_Containers_And_Labels()
+    {
+        var diagram = Parse("""
+            @startuml
+            left to right direction
+            actor "Web User" as WU
+            rectangle Shop {
+              usecase (Check out) as UC1
+              (Browse)
+            }
+            node Server {
+              [Web App] as WA
+            }
+            WU --> UC1 : buys
+            WU -- (Browse)
+            UC1 ..> WA
+            @enduml
+            """);
+        Assert.Equal(GraphKind.Flow, diagram.Kind);
+        Assert.Equal(["Web User", "Shop", "Check out", "Browse", "Server", "Web App"], diagram.Nodes.Select(node => node.Label));
+        Assert.Equal("WU>UC1 WU>Browse UC1>WA", Edges(diagram));
+        Assert.Equal(["buys", null, null], diagram.Edges.Select(edge => edge.Label));
+    }
+
+    [Fact]
+    public void Activity_Never_Leaves_A_Stop_And_Reads_Multi_Line_Steps()
+    {
+        var diagram = Parse("@startuml\nstart\n:A;\nstop\n:B\nstill B;\n-> done;\nend\n@enduml");
+        Assert.Equal(["start", "A", "stop", "B still B", "end"], diagram.Nodes.Select(node => node.Label.Replace("\n", " ", StringComparison.Ordinal)));
+        var stop = diagram.Nodes[2].Id;
+        Assert.DoesNotContain(diagram.Edges, edge => edge.From == stop);
+        Assert.Equal(3, diagram.Edges.Count);
+        Assert.Equal("done", diagram.Edges[^1].Label);
+    }
+
+    [Fact]
+    public void Activity_Steps_May_Be_Colored()
+    {
+        Assert.Equal(["start", "Paint", "stop"], Parse("@startuml\nstart\n#HotPink:Paint;\nstop\n@enduml").Nodes.Select(node => node.Label));
+    }
+
+    [Theory]
+    [InlineData("start\nif (ok?) then (yes)\n  :A;\n  stop\nelse (no)\n  :B;\nendif\n:C;\nstop")]
+    [InlineData("start\nwhile (more?)\n  :Read;\nendwhile\nstop")]
+    [InlineData("start\nfork\n  :A;\nfork again\n  :B;\nend fork\nstop")]
+    [InlineData("|Lane|\nstart\n:A;\nstop")]
+    public void Activity_Control_Flow_Stays_Code(string body)
+    {
+        Assert.False(PlantUmlParser.TryParse("@startuml\n" + body + "\n@enduml", out _));
+    }
+
+    [Fact]
+    public void State_Pseudo_States_Do_Not_Merge_With_User_States()
+    {
+        var diagram = Parse("@startuml\n[*] --> start\nstart --> Running\nRunning -down-> end\nRunning -[#red]-> Failed : crash\nend --> [*]\n@enduml");
+        Assert.Equal(6, diagram.Nodes.Count);
+        Assert.DoesNotContain(diagram.Edges, edge => edge.From == edge.To);
+        Assert.Contains(diagram.Edges, edge => edge.From == "Running" && edge.To == "Failed" && edge.Label == "crash");
+    }
+
+    [Fact]
+    public void Nested_Pseudo_States_Belong_To_Their_Composite_State()
+    {
+        var diagram = Parse("""
+            @startuml
+            [*] --> Active
+            state "Active state" as Active {
+              [*] --> Idle
+              Idle --> Busy
+              Busy --> [*]
+            }
+            Active --> [*]
+            @enduml
+            """);
+        Assert.Contains(diagram.Nodes, node => node.Id == "Active" && node.Label == "Active state");
+        Assert.Equal(4, diagram.Nodes.Count(node => node.Label is "start" or "end"));
+        Assert.Equal(5, diagram.Edges.Count);
+    }
+
+    [Theory]
+    [InlineData("nothing here")]
+    [InlineData("@startuml\nclass A\nA -> B : x\nparticipant C\n@enduml")]
+    [InlineData("@startuml\nclass Foo\nFoo::bar --> Baz\n@enduml")]
+    [InlineData("@startuml\n[*] --> A\n[H] --> B\n@enduml")]
+    public void Unrecognized_Statements_Leave_The_Fence_As_Code(string source)
+    {
+        Assert.False(PlantUmlParser.TryParse(source, out _));
+    }
+
+    [Theory]
+    [InlineData("component A")]
+    [InlineData("artifact A")]
+    [InlineData("actor A")]
+    [InlineData("class A")]
+    [InlineData("state A")]
+    [InlineData("participant A")]
+    public void Long_Space_Runs_Do_Not_Backtrack_Quadratically(string declaration)
+    {
+        var source = "@startuml\n" + declaration + new string(' ', 40_000) + "!\nA --> B\n@enduml";
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        PlantUmlParser.TryParse(source, out _);
+        Assert.True(watch.ElapsedMilliseconds < 1_000, $"{watch.ElapsedMilliseconds} ms");
+    }
 }

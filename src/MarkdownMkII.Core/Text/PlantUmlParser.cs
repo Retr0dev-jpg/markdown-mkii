@@ -4,26 +4,24 @@ namespace MarkdownMkII.Core.Text;
 
 public static partial class PlantUmlParser
 {
-    private static readonly Regex SequenceArrow = new(
-        @"^\s*([A-Za-z][\w]*)\s*(->|-->|<-|<--)\s*([A-Za-z][\w]*)\s*(?::\s*(.+))?$",
-        RegexOptions.CultureInvariant);
-
-    private static readonly Regex ClassArrow = new(
-        @"^\s*([A-Za-z][\w]*)\s*(<\|--|--\|>|--\*|\*--|o--|--o|-->|<--|<\.\.|\.\.>|--)\s*([A-Za-z][\w]*)\s*$",
-        RegexOptions.CultureInvariant);
-
-    private static readonly Regex ClassDecl = new(
-        @"^\s*class\s+([A-Za-z][\w]*)\b",
-        RegexOptions.CultureInvariant);
-
-    private static readonly Regex ActivityStep = new(
-        @"^\s*:([^;]+);\s*$",
-        RegexOptions.CultureInvariant);
-
     public static bool TryParse(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Sequence);
         code ??= string.Empty;
+        try
+        {
+            return TryParseDialect(code, out diagram);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            diagram = new GraphDiagram(false, [], [], GraphKind.Sequence);
+            return false;
+        }
+    }
+
+    private static bool TryParseDialect(string code, out GraphDiagram diagram)
+    {
+        diagram = new GraphDiagram(false, [], [], GraphKind.Sequence);
         return Dialect(code) switch
         {
             null or "uml" => TryParseUml(code, out diagram),
@@ -43,7 +41,7 @@ public static partial class PlantUmlParser
     private static bool ContainsDotGraph(string code)
         => Split(code).Any(line => DotHeader().IsMatch(line));
 
-    [GeneratedRegex(@"^\s*(?:strict\s+)?(?:di)?graph\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\s*(?:strict\s+)?(?:di)?graph\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, RegexTimeout)]
     private static partial Regex DotHeader();
 
     private static string WithoutDirectives(string code)
@@ -73,61 +71,6 @@ public static partial class PlantUmlParser
 
         return null;
     }
-
-    private static bool TryParseUml(string code, out GraphDiagram diagram)
-    {
-        diagram = new GraphDiagram(false, [], [], GraphKind.Sequence);
-        if (LooksLikeClass(code) && TryParseClass(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeActivity(code) && TryParseActivity(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeState(code) && TryParseState(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeUsecase(code) && TryParseUsecase(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeDeployment(code) && TryParseDeployment(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeTiming(code) && TryParseTiming(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeNwdiag(code) && TryParseNwdiag(code, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeArchimate(code) && TryParseLines(code, ArchimateElement, out diagram))
-        {
-            return true;
-        }
-
-        if (LooksLikeComponent(code) && TryParseComponent(code, out diagram))
-        {
-            return true;
-        }
-
-        return TryParseSequence(code, out diagram);
-    }
-
-    private static bool LooksLikeTiming(string code)
-        => code.Contains("robust ", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("concise ", StringComparison.OrdinalIgnoreCase);
 
     private static readonly Regex TimingActor = new(
         @"^\s*(?:robust|concise)\s+(?:""([^""]+)""|([A-Za-z][\w]*))(?:\s+as\s+([A-Za-z][\w]*))?\s*$",
@@ -161,7 +104,7 @@ public static partial class PlantUmlParser
                 var label = actor.Groups[1].Success ? actor.Groups[1].Value.Trim() : actor.Groups[2].Value.Trim();
                 var id = actor.Groups[3].Success && actor.Groups[3].Value.Length > 0
                     ? actor.Groups[3].Value.Trim()
-                    : ComponentId(label);
+                    : label;
                 if (id.Length == 0)
                 {
                     continue;
@@ -200,9 +143,6 @@ public static partial class PlantUmlParser
         return true;
     }
 
-    private static bool LooksLikeNwdiag(string code)
-        => code.Contains("nwdiag", StringComparison.OrdinalIgnoreCase);
-
     private static bool TryParseNwdiag(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
@@ -234,7 +174,7 @@ public static partial class PlantUmlParser
                 continue;
             }
 
-            var id = ComponentId(name);
+            var id = name;
             nodes.TryAdd(id, name);
             if (previousInNetwork is not null)
             {

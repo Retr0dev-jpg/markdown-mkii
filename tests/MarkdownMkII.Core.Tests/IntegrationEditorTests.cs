@@ -311,9 +311,9 @@ public partial class FoldGitSnippetTests
             @enduml
             """, out var state));
         Assert.Equal(GraphKind.Flow, state.Kind);
-        Assert.Contains(state.Nodes, node => node.Id == "start");
-        Assert.Contains(state.Nodes, node => node.Id == "end");
-        Assert.Contains(state.Edges, edge => edge.From == "start" && edge.To == "Idle");
+        Assert.Contains(state.Nodes, node => node.Id == "[*]start");
+        Assert.Contains(state.Nodes, node => node.Id == "[*]end");
+        Assert.Contains(state.Edges, edge => edge.From == "[*]start" && edge.To == "Idle");
 
         Assert.Equal(LanguageId.CSharp, LanguageCatalog.FromInfo("cpp"));
         Assert.Equal(LanguageId.Java, LanguageCatalog.FromInfo("kotlin"));
