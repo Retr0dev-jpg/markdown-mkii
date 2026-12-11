@@ -22,4 +22,15 @@ public class ResourceWordingTests
         string[] counts = ["FindCount", "IssueCount", "BulkSelected", "BulkConfirm", "BulkProgress", "SecurityDamagedNotes"];
         Assert.All(counts, key => Assert.Matches(@":\s\{0\}", strings[key]));
     }
+
+    /// <summary>The View menu and Settings > Default view name the same layouts.</summary>
+    [Theory]
+    [InlineData("it")]
+    [InlineData("en-US")]
+    public void View_Modes_Have_One_Name(string language)
+    {
+        var strings = AppSources.Catalog(language);
+        Assert.All(new[] { "Editor", "Preview", "Split", "SplitVertical" },
+            mode => Assert.Equal(strings["SettingsOption." + mode], strings["CmdView" + mode + ".Label"]));
+    }
 }

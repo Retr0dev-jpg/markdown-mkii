@@ -36,7 +36,7 @@
   <data name="CmdHeadingCycle.Label" xml:space="preserve"><value>Cicla titolo</value></data>
   <data name="CmdRule.Label" xml:space="preserve"><value>Riga</value></data>
   <data name="CmdViewEditor.Label" xml:space="preserve"><value>Editor</value></data>
-  <data name="CmdViewSplit.Label" xml:space="preserve"><value>Diviso</value></data>
+  <data name="CmdViewSplit.Label" xml:space="preserve"><value>Affiancati</value></data>
   <data name="CmdViewPreview.Label" xml:space="preserve"><value>Anteprima</value></data>
   <data name="CmdRefreshPreview.Label" xml:space="preserve"><value>Aggiorna anteprima</value></data>
   <data name="FindPlaceholder.PlaceholderText" xml:space="preserve"><value>Trova</value></data>
@@ -289,7 +289,7 @@
   <data name="CmdNextSlide.Label" xml:space="preserve"><value>Diapositiva successiva</value></data>
   <data name="CmdPrevSlide.Label" xml:space="preserve"><value>Diapositiva precedente</value></data>
   <data name="CmdKanban.Label" xml:space="preserve"><value>Lavagna kanban</value></data>
-  <data name="CmdViewSplitVertical.Label" xml:space="preserve"><value>Dividi in verticale</value></data>
+  <data name="CmdViewSplitVertical.Label" xml:space="preserve"><value>Uno sopra l’altro</value></data>
   <data name="FindInSelection.Content" xml:space="preserve"><value>Nella selezione</value></data>
   <data name="SlideIndex" xml:space="preserve"><value>{0} / {1}</value></data>
   <data name="KanbanEmpty" xml:space="preserve"><value>Nessuna attività da mostrare sulla lavagna.</value></data>
@@ -972,8 +972,8 @@
   <data name="SettingsOption.Editor" xml:space="preserve"><value>Editor</value></data>
   <data name="SettingsOption.LastUsed" xml:space="preserve"><value>Ultima pagina usata</value></data>
   <data name="SettingsOption.Preview" xml:space="preserve"><value>Anteprima</value></data>
-  <data name="SettingsOption.Split" xml:space="preserve"><value>Editor e anteprima affiancati</value></data>
-  <data name="SettingsOption.SplitVertical" xml:space="preserve"><value>Editor e anteprima sovrapposti</value></data>
+  <data name="SettingsOption.Split" xml:space="preserve"><value>Affiancati</value></data>
+  <data name="SettingsOption.SplitVertical" xml:space="preserve"><value>Uno sopra l’altro</value></data>
   <data name="SettingsOption.fluent" xml:space="preserve"><value>Chiaro</value></data>
   <data name="SettingsOption.dark" xml:space="preserve"><value>Scuro</value></data>
   <data name="InfoAppCard.Description" xml:space="preserve"><value>Note Markdown, sempre salvate nel tuo archivio locale.</value></data>

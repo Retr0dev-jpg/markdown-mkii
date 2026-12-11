@@ -36,7 +36,7 @@
   <data name="CmdHeadingCycle.Label" xml:space="preserve"><value>Cycle heading</value></data>
   <data name="CmdRule.Label" xml:space="preserve"><value>Rule</value></data>
   <data name="CmdViewEditor.Label" xml:space="preserve"><value>Editor</value></data>
-  <data name="CmdViewSplit.Label" xml:space="preserve"><value>Split</value></data>
+  <data name="CmdViewSplit.Label" xml:space="preserve"><value>Side by side</value></data>
   <data name="CmdViewPreview.Label" xml:space="preserve"><value>Preview</value></data>
   <data name="CmdRefreshPreview.Label" xml:space="preserve"><value>Refresh preview</value></data>
   <data name="FindPlaceholder.PlaceholderText" xml:space="preserve"><value>Find</value></data>
@@ -289,7 +289,7 @@
   <data name="CmdNextSlide.Label" xml:space="preserve"><value>Next slide</value></data>
   <data name="CmdPrevSlide.Label" xml:space="preserve"><value>Previous slide</value></data>
   <data name="CmdKanban.Label" xml:space="preserve"><value>Kanban board</value></data>
-  <data name="CmdViewSplitVertical.Label" xml:space="preserve"><value>Split vertically</value></data>
+  <data name="CmdViewSplitVertical.Label" xml:space="preserve"><value>Stacked</value></data>
   <data name="FindInSelection.Content" xml:space="preserve"><value>In selection</value></data>
   <data name="SlideIndex" xml:space="preserve"><value>{0} / {1}</value></data>
   <data name="KanbanEmpty" xml:space="preserve"><value>No tasks to show on the board.</value></data>
