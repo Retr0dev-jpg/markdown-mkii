@@ -320,9 +320,9 @@ public static class PreviewBuilder
                 yield return new CodeInline(code.Content);
                 yield break;
             case MdLink link:
-                if (string.Equals(link.Title, "embed", StringComparison.Ordinal))
+                if (link is WikiLinkInline { IsEmbed: true } wiki)
                 {
-                    var (path, heading) = LinkResolver.SplitFragment(link.Url ?? string.Empty);
+                    var (path, _) = LinkResolver.SplitFragment(link.Url ?? string.Empty);
                     if (WikiIndex.IsMediaTarget(path))
                     {
                         var media = WikiIndex.Resolve(path, ctx.DocumentPath, ctx.Folders) ?? ResolveMediaUrl(link.Url, ctx);
@@ -331,7 +331,7 @@ public static class PreviewBuilder
                     }
                     yield return BuildEmbed(
                         DocumentStore.IsMarkdown(path) ? path[..^Path.GetExtension(path).Length] : path,
-                        heading,
+                        wiki.Heading,
                         ResolveUrl(link.Url, ctx),
                         ctx);
                     yield break;

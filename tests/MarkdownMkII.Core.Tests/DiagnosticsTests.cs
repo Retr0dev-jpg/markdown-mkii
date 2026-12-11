@@ -7,9 +7,10 @@ public class DiagnosticsTests
     [Fact]
     public void Detects_Unclosed_Fence_And_Empty_Link()
     {
-        var issues = MarkdownDiagnostics.Analyze("```csharp\nvar x = 1;\n\n[]()\n");
-        Assert.Contains(issues, i => i.Code == "fence");
-        Assert.Contains(issues, i => i.Code == "link");
+        // An unclosed fence runs to the end of the note, so the empty link must come before it.
+        var issues = MarkdownDiagnostics.Analyze("[]()\n\n```csharp\nvar x = 1;\n");
+        Assert.Contains(issues, i => i.Code == "fence" && i.Line == 2);
+        Assert.Contains(issues, i => i.Code == "link" && i.Line == 0);
     }
 
     [Fact]
@@ -47,6 +48,152 @@ public class DiagnosticsTests
         Assert.DoesNotContain(
             MarkdownDiagnostics.Analyze("![cat](b.png)\n"),
             i => i.Code == "alt");
+    }
+
+    // Next issue (F8) takes the first issue after the caret, so the list must follow the text.
+    [Fact]
+    public void Issues_Are_Ordered_By_Line()
+    {
+        var issues = MarkdownDiagnostics.Analyze("# Title\n\na \n\n#### Deep\n\n![](pic.png)\n\n[]()\n\n# Title\n");
+        Assert.True(issues.Count >= 4);
+        Assert.Equal(issues.Select(issue => issue.Line).Order(), issues.Select(issue => issue.Line));
+    }
+
+    [Fact]
+    public void Parsed_Document_Reuses_Its_Outline_For_The_Same_Issues()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "mkii-diag-" + Guid.NewGuid().ToString("N"), "doc.md");
+        const string text = "# One\n\n### Skipped\n\n# One\n\nSee [[#One]], [[#Missing]], [[#^blk]] and [[#^gone]].\n\nBlock text ^blk\n";
+        var parsed = DocumentParser.Parse(text, path);
+        Assert.Equal(MarkdownDiagnostics.Analyze(text, path), parsed.Diagnostics);
+        Assert.Equal(
+            ["heading-skip", "heading", "wiki-heading", "wiki-heading"],
+            parsed.Diagnostics.Select(issue => issue.Code));
+        Assert.Equal([2, 4, 6, 6], parsed.Diagnostics.Select(issue => issue.Line));
+    }
+
+    [Theory]
+    [InlineData("- ```bash\n  npm i\n  ```\n")]
+    [InlineData("1. ```js\n   run();\n   ```\n")]
+    [InlineData("> ```\n> code\n> ```\n")]
+    [InlineData("Use ``a`b`` for a literal tick\n")]
+    [InlineData("An escaped \\` is not code\n")]
+    [InlineData("Text\n\n    indented ` code\n")]
+    public void Valid_Code_Gives_No_Fence_Or_Backtick_Warning(string text)
+        => Assert.DoesNotContain(MarkdownDiagnostics.Analyze(text), issue => issue.Code is "fence" or "code");
+
+    [Fact]
+    public void Unclosed_Fence_In_A_List_Item_And_A_Stray_Backtick_Are_Reported_On_Their_Line()
+    {
+        Assert.Contains(MarkdownDiagnostics.Analyze("Intro\n\n- ```bash\n  npm i\n"), issue => issue.Code == "fence" && issue.Line == 2);
+        Assert.Contains(MarkdownDiagnostics.Analyze("# Title\n\nPress the ` key\n"), issue => issue.Code == "code" && issue.Line == 2);
+    }
+
+    [Fact]
+    public void Trailing_Whitespace_Follows_The_Real_Code_Blocks()
+    {
+        var issues = MarkdownDiagnostics.Analyze("- ```bash\n  npm i \n  ```\n\nText \n\n    code \n");
+        Assert.Equal([4], issues.Where(issue => issue.Code == "whitespace").Select(issue => issue.Line));
+    }
+
+    [Fact]
+    public void Link_And_Image_Examples_In_Code_Are_Not_Checked()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "mkii-diag-" + Guid.NewGuid().ToString("N"), "doc.md");
+        var issues = MarkdownDiagnostics.Analyze("```md\n![](logo.png)\n[]()\n```\n\nUse `![](x.png)` or `[]()`.\n", path);
+        Assert.DoesNotContain(issues, issue => issue.Code is "link" or "alt" or "image");
+    }
+
+    [Fact]
+    public void Image_Titles_And_Angle_Brackets_Are_Not_Part_Of_The_Path()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "mkii-diag-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(folder, "logo.png"), [0x89]);
+            File.WriteAllBytes(Path.Combine(folder, "my image.png"), [0x89]);
+            var document = Path.Combine(folder, "doc.md");
+            var issues = MarkdownDiagnostics.Analyze(
+                "![logo](logo.png \"Logo\")\n\n![logo](logo.png 'Logo')\n\n![x](<my image.png>)\n\n![gone](gone.png \"Gone\")\n", document);
+            Assert.Equal([6], issues.Where(issue => issue.Code == "image").Select(issue => issue.Line));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    [Fact]
+    public void Network_Images_Are_Never_Probed()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "mkii-diag-" + Guid.NewGuid().ToString("N"));
+        // A missing device path is reported only if the file system was asked about it.
+        var issues = MarkdownDiagnostics.Analyze("![x](\\\\?\\" + Path.Combine(folder, "absent.png") + ")\n", Path.Combine(folder, "doc.md"));
+        Assert.DoesNotContain(issues, issue => issue.Code == "image");
+    }
+
+    [Fact]
+    public void Archive_Note_Checks_Links_To_Its_Own_Headings()
+    {
+        var issues = MarkdownDiagnostics.Analyze("# Introduction\n\nSee [[#Introdution]], [[#Introduction]] and [[Other#X]].\n");
+        Assert.Equal(new MarkdownIssue(2, "wiki-heading", "Introdution"), Assert.Single(issues));
+    }
+
+    // Core holds no interface text: each issue has a stable code and the name it is about, and the app words it.
+    [Fact]
+    public void Issues_Carry_A_Code_And_Their_Subject()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "mkii-diag-" + Guid.NewGuid().ToString("N"), "doc.md");
+        var issues = MarkdownDiagnostics.Analyze("# A\n\n### B\n\n# A\n\n[[Missing]] [[#Nope]] ![x](gone.png) ![](y.png)\n", path);
+        Assert.Equal(
+            [
+                new MarkdownIssue(2, "heading-skip", "B"),
+                new MarkdownIssue(4, "heading", "A"),
+                new MarkdownIssue(6, "image", "gone.png"),
+                new MarkdownIssue(6, "alt"),
+                new MarkdownIssue(6, "image", "y.png"),
+                new MarkdownIssue(6, "wiki", "Missing"),
+                new MarkdownIssue(6, "wiki-heading", "Nope")
+            ],
+            issues);
+    }
+
+    [Fact]
+    public void Media_Fragments_And_Huge_Notes_Are_Not_Read_For_Headings()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "mkii-diag-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(folder, "lecture.mp4"), new byte[4096]);
+            File.WriteAllBytes(Path.Combine(folder, "report.pdf"), new byte[4096]);
+            File.WriteAllText(Path.Combine(folder, "big.md"), "# Only\n" + new string('x', 2_100_000));
+            var issues = MarkdownDiagnostics.Analyze(
+                "![[lecture.mp4#t=60]] [[report.pdf#page=3]] [[big#Missing]]\n", Path.Combine(folder, "doc.md"));
+            Assert.Empty(issues);
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    [Fact]
+    public void Headings_Of_Other_Notes_Are_Read_Again_Only_When_The_File_Changes()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "mkii-diag-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var other = Path.Combine(folder, "other.md");
+            var document = Path.Combine(folder, "doc.md");
+            File.WriteAllText(other, "# A\n");
+            var written = File.GetLastWriteTimeUtc(other);
+            Assert.Empty(MarkdownDiagnostics.Analyze("[[other#A]]\n", document));
+
+            // Same length and time: the cached headings answer; the edit is seen once the time moves.
+            File.WriteAllText(other, "# B\n");
+            File.SetLastWriteTimeUtc(other, written);
+            Assert.Empty(MarkdownDiagnostics.Analyze("[[other#A]]\n", document));
+            File.SetLastWriteTimeUtc(other, written.AddSeconds(5));
+            Assert.Single(MarkdownDiagnostics.Analyze("[[other#A]]\n", document));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
     }
 
     [Fact]

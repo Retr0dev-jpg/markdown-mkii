@@ -1,4 +1,5 @@
-﻿using Markdig.Syntax;
+﻿using Markdig.Extensions.Yaml;
+using Markdig.Syntax;
 using MarkdownMkII.Core.Markdown;
 using MarkdownMkII.Core.Preview;
 using MarkdownMkII.Core.Text;
@@ -32,17 +33,22 @@ public static class DocumentParser
 
     public const int LargeFileLines = 10_000;
 
+    /// <param name="includePreview">
+    /// False skips the preview IR (embeds, formulas, diagrams), for callers that need only the outline, front matter,
+    /// statistics, tags and diagnostics; <see cref="ParsedDocument.Preview"/> then has no blocks.
+    /// </param>
     public static ParsedDocument Parse(
         string markdown,
         string? documentPath = null,
         int selectionStart = 0,
         int selectionLength = 0,
-        IEnumerable<string>? vaultFolders = null, NotePreviewContext? notes = null)
+        IEnumerable<string>? vaultFolders = null, NotePreviewContext? notes = null,
+        bool includePreview = true)
     {
         markdown ??= string.Empty;
         var folders = vaultFolders as IReadOnlyList<string> ?? vaultFolders?.ToArray();
         var syntax = Markdig.Markdown.Parse(markdown, PipelineFactory.Preview);
-        var preview = PreviewBuilder.Build(syntax, markdown, documentPath, folders, notes);
+        var preview = includePreview ? PreviewBuilder.Build(syntax, markdown, documentPath, folders, notes) : FrontMatterOnly(syntax);
         var lines = new LineMap(markdown);
         var outline = TocExtractor.Extract(syntax, lines.LineCount, lines);
         var stats = WordStats.Compute(markdown, selectionStart, selectionLength);
@@ -55,9 +61,21 @@ public static class DocumentParser
             Stats = stats,
             FrontMatter = preview.FrontMatter,
             Lines = lines,
-            Diagnostics = MarkdownDiagnostics.Analyze(markdown, documentPath, folders),
+            Diagnostics = MarkdownDiagnostics.Analyze(markdown, syntax, lines, outline, documentPath, folders),
             Tags = MarkdownTags.Extract(markdown, preview.FrontMatter)
         };
+    }
+
+    private static PreviewDocument FrontMatterOnly(MarkdownDocument syntax)
+    {
+        if (syntax.OfType<YamlFrontMatterBlock>().FirstOrDefault() is not { } yaml)
+        {
+            return new PreviewDocument([], new Dictionary<string, string>(), null);
+        }
+
+        var raw = yaml.Lines.ToString();
+        FrontMatter.TryParse(raw, out var fields);
+        return new PreviewDocument([], fields, raw);
     }
 
     public static bool IsLarge(string markdown)

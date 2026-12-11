@@ -1,4 +1,5 @@
-﻿using MarkdownMkII.Core.Services;
+﻿using Markdig.Syntax;
+using MarkdownMkII.Core.Services;
 using MarkdownMkII.Core.Text;
 
 namespace MarkdownMkII.Core.Markdown;
@@ -12,6 +13,11 @@ public static class WikiIndex
 
     public static string? Resolve(string target, string? documentPath, IEnumerable<string>? folders = null)
     {
+        if (LocalPaths.IsNetworkPath(target))
+        {
+            return null;
+        }
+
         target = (target ?? string.Empty).Trim().Replace('\\', '/');
         if (target.Length == 0)
         {
@@ -110,25 +116,22 @@ public static class WikiIndex
                ext.Equals(".svg", StringComparison.OrdinalIgnoreCase);
     }
 
-    public static bool IsMediaTarget(string target)
+    // Files a wikilink opens as they are; images the preview cannot draw (IsSafeLocalImage) are here, not in IsImageTarget.
+    private static readonly HashSet<string> MediaExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        if (IsImageTarget(target))
-        {
-            return true;
-        }
+        ".pdf",
+        ".mp3", ".wav", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".flac",
+        ".mp4", ".webm", ".m4v", ".mov", ".mkv", ".ogv", ".avi", ".3gp",
+        ".avif", ".heic", ".tif", ".tiff", ".ico"
+    };
 
-        var ext = Path.GetExtension(target ?? string.Empty);
-        return ext.Equals(".pdf", StringComparison.OrdinalIgnoreCase) ||
-               ext.Equals(".mp3", StringComparison.OrdinalIgnoreCase) ||
-               ext.Equals(".mp4", StringComparison.OrdinalIgnoreCase) ||
-               ext.Equals(".webm", StringComparison.OrdinalIgnoreCase) ||
-               ext.Equals(".wav", StringComparison.OrdinalIgnoreCase);
-    }
+    public static bool IsMediaTarget(string target)
+        => IsImageTarget(target) || MediaExtensions.Contains(Path.GetExtension(target ?? string.Empty));
 
     public static string? ResolveMedia(string target, string? documentPath, IEnumerable<string>? folders = null)
     {
         target = (target ?? string.Empty).Trim().Replace('\\', '/');
-        if (target.Length == 0)
+        if (target.Length == 0 || LocalPaths.IsNetworkPath(target))
         {
             return null;
         }
@@ -193,7 +196,7 @@ public static class WikiIndex
         }
 
         var file = target.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? target : target + ".md";
-        if (!string.IsNullOrWhiteSpace(documentPath))
+        if (!string.IsNullOrWhiteSpace(documentPath) && !LocalPaths.IsNetworkPath(target))
         {
             try
             {
@@ -249,6 +252,68 @@ public static class WikiIndex
         return TocExtractor.Extract(markdown).Any(node => MatchesHeading(node, heading));
     }
 
+    private const long MaxHeadingFileBytes = 2_000_000;
+    private const int MaxCachedHeadingFiles = 64;
+    private static readonly Dictionary<string, (DateTime Written, long Length, HeadingIndex Index)> HeadingCache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The headings of a Markdown file found by <see cref="Resolve"/>, read again only when its time or size changes;
+    /// null for other files, files over 2 MB and files that cannot be read. Diagnostics call this on every reparse.
+    /// </summary>
+    internal static HeadingIndex? HeadingsOf(string path)
+    {
+        if (!DocumentStore.IsMarkdown(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length > MaxHeadingFileBytes)
+            {
+                return null;
+            }
+
+            lock (HeadingCache)
+            {
+                if (HeadingCache.TryGetValue(info.FullName, out var cached) &&
+                    cached.Written == info.LastWriteTimeUtc && cached.Length == info.Length)
+                {
+                    return cached.Index;
+                }
+            }
+
+            var text = File.ReadAllText(info.FullName);
+            var lines = new LineMap(text);
+            var index = new HeadingIndex(TocExtractor.Extract(Markdig.Markdown.Parse(text, PipelineFactory.Preview), lines.LineCount, lines), lines);
+            lock (HeadingCache)
+            {
+                if (HeadingCache.Count >= MaxCachedHeadingFiles)
+                {
+                    HeadingCache.Clear();
+                }
+
+                HeadingCache[info.FullName] = (info.LastWriteTimeUtc, info.Length, index);
+            }
+
+            return index;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Forgets the cached headings of files on disk.</summary>
+    public static void ClearHeadingCache()
+    {
+        lock (HeadingCache)
+        {
+            HeadingCache.Clear();
+        }
+    }
+
     public static string NoteTitle(string path, string? markdown = null)
     {
         if (markdown is null && !TryRead(path, out markdown))
@@ -263,7 +328,16 @@ public static class WikiIndex
             return title.Trim();
         }
 
-        return TocExtractor.Extract(markdown).FirstOrDefault()?.Title ?? StemFromPath(path);
+        // A section heading or a quoted title does not name the note.
+        var document = Markdig.Markdown.Parse(markdown, PipelineFactory.Preview);
+        var lines = new LineMap(markdown);
+        var titleLines = document.OfType<HeadingBlock>()
+            .Where(heading => heading.Level == 1)
+            .Select(heading => lines.LineOfOffset(heading.Span.Start))
+            .ToHashSet();
+        return TocExtractor.Extract(document, lines.LineCount, lines)
+            .FirstOrDefault(node => node.Level == 1 && titleLines.Contains(node.SourceLine))?.Title
+            ?? StemFromPath(path);
     }
 
     private static string? ExtractBlock(LineMap map, string id)
@@ -282,9 +356,7 @@ public static class WikiIndex
                 continue;
             }
 
-            var trimmed = map.LineText(i).TrimEnd();
-            if (!trimmed.Equals(marker, StringComparison.OrdinalIgnoreCase) &&
-                !trimmed.EndsWith(" " + marker, StringComparison.OrdinalIgnoreCase))
+            if (!IsBlockMarker(map.LineText(i).TrimEnd(), marker))
             {
                 continue;
             }
@@ -305,6 +377,43 @@ public static class WikiIndex
         }
 
         return null;
+    }
+
+    private static bool IsBlockMarker(string trimmedLine, string marker)
+        => trimmedLine.Equals(marker, StringComparison.OrdinalIgnoreCase) ||
+           trimmedLine.EndsWith(" " + marker, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The headings and <c>^block</c> markers of one note, to answer many heading links with a single parse.</summary>
+    internal sealed class HeadingIndex
+    {
+        private readonly IReadOnlyList<OutlineNode> outline;
+        private readonly List<string> markerLines = [];
+
+        public HeadingIndex(IReadOnlyList<OutlineNode> outline, LineMap lines)
+        {
+            this.outline = outline;
+            var code = MarkdownFence.CodeLines(lines);
+            for (var i = 0; i < lines.LineCount; i++)
+            {
+                var trimmed = lines.LineText(i).TrimEnd();
+                if (!code[i] && (trimmed.StartsWith('^') || trimmed.Contains(" ^", StringComparison.Ordinal)))
+                {
+                    markerLines.Add(trimmed);
+                }
+            }
+        }
+
+        public bool Contains(string heading)
+        {
+            heading = (heading ?? string.Empty).Trim();
+            if (!heading.StartsWith('^'))
+            {
+                return heading.Length > 0 && outline.Any(node => MatchesHeading(node, heading));
+            }
+
+            var id = heading.TrimStart('^').Trim();
+            return id.Length > 0 && markerLines.Any(line => IsBlockMarker(line, "^" + id));
+        }
     }
 
     private static bool TryAtxHeading(string line, out int level, out string title)

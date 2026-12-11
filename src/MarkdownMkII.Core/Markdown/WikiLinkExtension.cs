@@ -8,8 +8,8 @@ using Markdig.Syntax.Inlines;
 namespace MarkdownMkII.Core.Markdown;
 
 /// <summary>
-/// Parser inline che riconosce <c>[[target]]</c> e <c>[[target|label]]</c> prima del parser dei link Markdig,
-/// così le parentesi non vengono spezzate in riferimenti vuoti.
+/// Reads <c>[[target]]</c> and <c>[[target|label]]</c> before Markdig's link parser,
+/// so the brackets are not split into empty references.
 /// </summary>
 public sealed class WikiLinkExtension : IMarkdownExtension
 {
@@ -24,6 +24,23 @@ public sealed class WikiLinkExtension : IMarkdownExtension
     public void Setup(MarkdownPipeline pipeline, IMarkdownRenderer renderer)
     {
     }
+}
+
+/// <summary>A <c>[[wikilink]]</c> or <c>![[embed]]</c>; <see cref="LinkInline.Url"/> is the relative URL it points to.</summary>
+public sealed class WikiLinkInline(string url, string target, string? heading, string? alias, bool isEmbed)
+    : LinkInline(url, string.Empty)
+{
+    /// <summary>The note or file name as written; empty for a link to a heading of the same note.</summary>
+    public string Target { get; } = target;
+
+    public string? Heading { get; } = heading;
+
+    public string? Alias { get; } = alias;
+
+    public bool IsEmbed { get; } = isEmbed;
+
+    /// <summary>What the link shows: the alias, or the target and heading.</summary>
+    public string Text => Alias ?? (Heading is null ? Target : Target.Length == 0 ? Heading : Target + "#" + Heading);
 }
 
 public sealed class WikiLinkInlineParser : InlineParser
@@ -71,7 +88,7 @@ public sealed class WikiLinkInlineParser : InlineParser
         while (!slice.IsEmpty)
         {
             var current = slice.CurrentChar;
-            if (current is '\n' or '\0')
+            if (current is '\n' or '\r' or '\0')
             {
                 slice = saved;
                 return false;
@@ -82,73 +99,24 @@ public sealed class WikiLinkInlineParser : InlineParser
                 pipe = slice.Start;
             }
 
-            if (current == ']' && slice.PeekChar() == ']')
+            if (current == ']')
             {
+                // A single ']' ends the candidate: "[[1, 2], [3, 4]]" is not a link.
                 var contentEnd = slice.Start;
-                slice.NextChar();
-                slice.NextChar();
-
-                string raw;
-                string label;
-                if (pipe >= 0)
-                {
-                    raw = slice.Text.Substring(contentStart, pipe - contentStart).Trim();
-                    label = slice.Text.Substring(pipe + 1, contentEnd - pipe - 1).Trim();
-                }
-                else
-                {
-                    raw = slice.Text.Substring(contentStart, contentEnd - contentStart).Trim();
-                    label = raw;
-                }
-
-                if (raw.Length == 0)
+                var link = slice.PeekChar() == ']' ? Create(slice.Text, contentStart, contentEnd, pipe, isEmbed) : null;
+                if (link is null)
                 {
                     slice = saved;
                     return false;
                 }
 
-                var hash = raw.IndexOf('#');
-                var target = hash >= 0 ? raw[..hash].Trim() : raw;
-                var heading = hash >= 0 ? raw[(hash + 1)..].Trim() : null;
-                if (target.Length == 0 && string.IsNullOrEmpty(heading))
-                {
-                    slice = saved;
-                    return false;
-                }
-
-                if (pipe < 0 && heading is { Length: > 0 })
-                {
-                    label = target.Length == 0 ? heading : target + "#" + heading;
-                }
-
-                string relative;
-                var media = target.Length > 0 && WikiIndex.IsMediaTarget(target);
-                if (target.Length == 0)
-                {
-                    relative = "#" + heading;
-                }
-                else
-                {
-                    relative = media
-                        ? target
-                        : target.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? target : target + ".md";
-                    if (!media && !string.IsNullOrEmpty(heading))
-                    {
-                        relative += "#" + heading;
-                    }
-                }
-
-                var sourceStart = processor.GetSourcePosition(start, out var line, out var column);
-                var sourceEnd = processor.GetSourcePosition(slice.Start - 1);
-                var link = new LinkInline(relative, title: isEmbed ? "embed" : string.Empty)
-                {
-                    IsImage = isEmbed && media,
-                    IsClosed = true,
-                    Span = new SourceSpan(sourceStart, sourceEnd),
-                    Line = line,
-                    Column = column
-                };
-                link.AppendChild(new LiteralInline(label));
+                slice.NextChar();
+                slice.NextChar();
+                link.Span = new SourceSpan(
+                    processor.GetSourcePosition(start, out var line, out var column),
+                    processor.GetSourcePosition(slice.Start - 1));
+                link.Line = line;
+                link.Column = column;
                 processor.Inline = link;
                 return true;
             }
@@ -158,5 +126,46 @@ public sealed class WikiLinkInlineParser : InlineParser
 
         slice = saved;
         return false;
+    }
+
+    private static WikiLinkInline? Create(string text, int contentStart, int contentEnd, int pipe, bool isEmbed)
+    {
+        // Inside tables Obsidian writes the alias separator as "\|".
+        var targetEnd = pipe < 0 ? contentEnd : pipe > contentStart && text[pipe - 1] == '\\' ? pipe - 1 : pipe;
+        var raw = text[contentStart..targetEnd].Trim();
+        var alias = pipe < 0 ? null : text[(pipe + 1)..contentEnd].Trim();
+        var hash = raw.IndexOf('#');
+        var target = hash >= 0 ? raw[..hash].Trim() : raw;
+        var heading = hash >= 0 ? raw[(hash + 1)..].Trim() : null;
+        heading = string.IsNullOrEmpty(heading) ? null : heading;
+        if (target.Length == 0 && heading is null)
+        {
+            return null;
+        }
+
+        string relative;
+        var media = target.Length > 0 && WikiIndex.IsMediaTarget(target);
+        if (target.Length == 0)
+        {
+            relative = "#" + WikiLinks.HeadingFragment(heading!);
+        }
+        else
+        {
+            relative = media
+                ? target
+                : target.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? target : target + ".md";
+            if (!media && heading is not null)
+            {
+                relative += "#" + WikiLinks.HeadingFragment(heading);
+            }
+        }
+
+        var link = new WikiLinkInline(relative, target, heading, string.IsNullOrEmpty(alias) ? null : alias, isEmbed)
+        {
+            IsImage = isEmbed && media,
+            IsClosed = true
+        };
+        link.AppendChild(new LiteralInline(link.Text));
+        return link;
     }
 }

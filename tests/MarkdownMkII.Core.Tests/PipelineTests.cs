@@ -127,7 +127,7 @@ public class PipelineTests
     {
         var parsed = DocumentParser.Parse("See [[notes#Hello]] and ![[notes]].", "/tmp/vault/doc.md");
         var paragraph = Assert.IsType<ParagraphBlockIr>(parsed.Preview.Blocks[0]);
-        Assert.Contains(paragraph.Inlines, inline => inline is LinkInline link && link.Url.Contains("#Hello", StringComparison.Ordinal));
+        Assert.Contains(paragraph.Inlines, inline => inline is LinkInline link && link.Url.EndsWith("notes.md#hello", StringComparison.Ordinal));
         Assert.Contains(paragraph.Inlines, inline => inline is WikiEmbedInline { Target: "notes", Missing: true });
     }
 
@@ -163,5 +163,20 @@ public class PipelineTests
     {
         var parsed = DocumentParser.Parse("```\ncode");
         Assert.NotEmpty(parsed.Diagnostics);
+    }
+
+    [Fact]
+    public void Parse_Without_Preview_Keeps_Outline_Front_Matter_And_Diagnostics()
+    {
+        const string markdown = "---\ntitle: Demo\ntags: [a]\n---\n# Heading\n\n$$x^2$$\n\n![[other]] #tag\n\n# Heading\n";
+        var full = DocumentParser.Parse(markdown);
+        var light = DocumentParser.Parse(markdown, includePreview: false);
+        Assert.Empty(light.Preview.Blocks);
+        Assert.NotEmpty(full.Preview.Blocks);
+        Assert.Equal(full.FrontMatter, light.FrontMatter);
+        Assert.Equal(full.Preview.FrontMatterRaw, light.Preview.FrontMatterRaw);
+        Assert.Equal(full.Outline, light.Outline);
+        Assert.Equal(full.Diagnostics, light.Diagnostics);
+        Assert.Equal(full.Tags, light.Tags);
     }
 }

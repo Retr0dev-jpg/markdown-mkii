@@ -1,6 +1,13 @@
-﻿namespace MarkdownMkII.Core.Text;
+﻿using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
 
-public sealed record MarkdownIssue(int Line, string Code, string Message);
+namespace MarkdownMkII.Core.Text;
+
+/// <summary>
+/// A problem on a line. <see cref="Code"/> is stable (fence, link, code, whitespace, wiki, wiki-heading, image, alt,
+/// heading, heading-skip) and <see cref="Subject"/> is the target, heading or image it names; the app words the message.
+/// </summary>
+public sealed record MarkdownIssue(int Line, string Code, string? Subject = null);
 
 public static class MarkdownDiagnostics
 {
@@ -10,257 +17,233 @@ public static class MarkdownDiagnostics
         IEnumerable<string>? vaultFolders = null)
     {
         markdown ??= string.Empty;
+        var syntax = Markdig.Markdown.Parse(markdown, Markdown.PipelineFactory.Preview);
+        var lines = new LineMap(markdown);
+        return Analyze(markdown, syntax, lines, TocExtractor.Extract(syntax, lines.LineCount, lines), documentPath, vaultFolders);
+    }
+
+    /// <summary>Checks a document that <see cref="DocumentParser"/> has already parsed, without parsing it again.</summary>
+    internal static IReadOnlyList<MarkdownIssue> Analyze(
+        string markdown,
+        MarkdownDocument syntax,
+        LineMap map,
+        IReadOnlyList<OutlineNode> outline,
+        string? documentPath,
+        IEnumerable<string>? vaultFolders)
+    {
         if (markdown.Length == 0)
         {
             return [];
         }
 
         var issues = new List<MarkdownIssue>();
-        var map = new LineMap(markdown);
-        AnalyzeFences(map, issues);
-        AnalyzeEmptyLinks(markdown, map, issues);
-        AnalyzeUnbalancedPairs(map, issues);
-        AnalyzeTrailingWhitespace(map, issues);
-        AnalyzeWikiAndImages(markdown, map, documentPath, vaultFolders, issues);
-        AnalyzeEmptyAlts(markdown, map, issues);
-        AnalyzeDuplicateHeadings(markdown, issues);
-        AnalyzeSkippedHeadings(markdown, issues);
-        return issues;
+        AnalyzeFences(syntax, map, issues);
+        AnalyzeLinks(syntax, map, documentPath, issues);
+        AnalyzeStrayBackticks(markdown, syntax, map, issues);
+        AnalyzeTrailingWhitespace(map, CodeLines(syntax, map), issues);
+        AnalyzeWikiLinks(syntax, map, new Markdown.WikiIndex.HeadingIndex(outline, map), documentPath, vaultFolders, issues);
+        AnalyzeHeadings(outline, issues);
+        // Next and previous issue (F8) walk the list in text order.
+        return issues.OrderBy(issue => issue.Line).ToList();
     }
 
-    private static void AnalyzeFences(LineMap map, List<MarkdownIssue> issues)
+    // The parser knows fences inside list items and quotes ("- ```bash"), which a line scan cannot see.
+    private static void AnalyzeFences(MarkdownDocument syntax, LineMap map, List<MarkdownIssue> issues)
     {
-        var openLine = -1;
-        var fence = new MarkdownFence();
-        for (var line = 0; line < map.LineCount; line++)
+        foreach (var fence in syntax.Descendants<FencedCodeBlock>())
         {
-            if (!fence.Advance(map.LineText(line)))
+            if (fence.FencedChar is '`' or '~' && fence.ClosingFencedCharCount == 0)
+            {
+                issues.Add(new MarkdownIssue(map.LineOfOffset(fence.Span.Start), "fence"));
+            }
+        }
+    }
+
+    /// <summary>Lines inside fenced, indented or front matter code blocks, from the opening to the closing line.</summary>
+    private static bool[] CodeLines(MarkdownDocument syntax, LineMap map)
+    {
+        var code = new bool[map.LineCount];
+        foreach (var block in syntax.Descendants<CodeBlock>())
+        {
+            var last = map.LineOfOffset(Math.Max(block.Span.Start, block.Span.End));
+            // An unclosed fence's span stops at its first line; its content lines still belong to it.
+            if (block.Lines.Count > 0)
+            {
+                last = Math.Max(last, block.Lines.Lines[block.Lines.Count - 1].Line);
+            }
+
+            for (var line = map.LineOfOffset(block.Span.Start); line <= last && line < code.Length; line++)
+            {
+                code[line] = true;
+            }
+        }
+
+        return code;
+    }
+
+    /// <summary>Empty links, images without alternative text and missing local images, as the parser reads them.</summary>
+    private static void AnalyzeLinks(MarkdownDocument syntax, LineMap map, string? documentPath, List<MarkdownIssue> issues)
+    {
+        foreach (var link in syntax.Descendants<LinkInline>())
+        {
+            if (link is Markdown.WikiLinkInline || link.IsAutoLink)
             {
                 continue;
             }
 
-            if (openLine < 0)
+            var line = map.LineOfOffset(link.Span.Start);
+            if (string.IsNullOrEmpty(link.Url))
             {
-                openLine = line;
-            }
-            else
-            {
-                openLine = -1;
-            }
-        }
-
-        if (openLine >= 0)
-        {
-            issues.Add(new MarkdownIssue(openLine, "fence", "Blocco codice non chiuso"));
-        }
-    }
-
-    private static void AnalyzeEmptyLinks(string markdown, LineMap map, List<MarkdownIssue> issues)
-    {
-        try
-        {
-            foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(
-                         markdown,
-                         @"\[\]\(\)|!\[\]\(\)",
-                         System.Text.RegularExpressions.RegexOptions.None,
-                         TimeSpan.FromMilliseconds(80)))
-            {
-                issues.Add(new MarkdownIssue(map.LineOfOffset(match.Index), "link", "Link o immagine vuoti"));
-            }
-        }
-        catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
-        {
-        }
-    }
-
-    private static void AnalyzeUnbalancedPairs(LineMap map, List<MarkdownIssue> issues)
-    {
-        var ticks = 0;
-        var codeLines = MarkdownFence.CodeLines(map);
-        for (var line = 0; line < map.LineCount; line++)
-        {
-            var text = map.LineText(line);
-            if (codeLines[line])
-            {
-                continue;
-            }
-
-            foreach (var ch in text)
-            {
-                if (ch == '`')
+                if (link.FirstChild is null)
                 {
-                    ticks++;
+                    issues.Add(new MarkdownIssue(line, "link"));
+                }
+
+                continue;
+            }
+
+            if (!link.IsImage)
+            {
+                continue;
+            }
+
+            if (link.FirstChild is null)
+            {
+                issues.Add(new MarkdownIssue(line, "alt"));
+            }
+
+            if (!string.IsNullOrWhiteSpace(documentPath) && IsLocalFile(link.Url) &&
+                Preview.LinkResolver.TryResolveLocal(link.Url, documentPath) is null)
+            {
+                issues.Add(new MarkdownIssue(line, "image", link.Url));
+            }
+        }
+    }
+
+    // Web, data and network images are not checked; probing a network path would send credentials to that host.
+    private static bool IsLocalFile(string url)
+        => !LocalPaths.IsNetworkPath(url) && !(Uri.TryCreate(url, UriKind.Absolute, out var uri) && !uri.IsFile);
+
+    /// <summary>
+    /// A backtick left in plain text opened no code span (paired runs became code), so it is reported on its line;
+    /// an escaped backtick is meant literally.
+    /// </summary>
+    private static void AnalyzeStrayBackticks(string markdown, MarkdownDocument syntax, LineMap map, List<MarkdownIssue> issues)
+    {
+        var reported = new HashSet<int>();
+        foreach (var literal in syntax.Descendants<LiteralInline>())
+        {
+            var span = literal.Span;
+            if (literal.Parent is Markdown.WikiLinkInline || span.Start < 0 || span.Length <= 0 || span.End >= markdown.Length)
+            {
+                continue;
+            }
+
+            for (var i = span.Start; i <= span.End; i++)
+            {
+                if (markdown[i] == '\\')
+                {
+                    i++;
+                }
+                else if (markdown[i] == '`')
+                {
+                    var line = map.LineOfOffset(i);
+                    if (reported.Add(line))
+                    {
+                        issues.Add(new MarkdownIssue(line, "code"));
+                    }
+
+                    break;
                 }
             }
         }
-
-        if (ticks % 2 != 0)
-        {
-            issues.Add(new MarkdownIssue(0, "code", "Virgolette di codice inline non bilanciate"));
-        }
     }
 
-    private static void AnalyzeTrailingWhitespace(LineMap map, List<MarkdownIssue> issues)
+    private static void AnalyzeTrailingWhitespace(LineMap map, bool[] codeLines, List<MarkdownIssue> issues)
     {
-        var fenceState = new MarkdownFence();
         for (var line = 0; line < map.LineCount; line++)
         {
             var text = map.LineText(line);
-            var trimmedStart = text.TrimStart();
-            if (fenceState.Advance(text))
-            {
-                continue;
-            }
-
-            if (fenceState.IsOpen || text.Length == 0)
+            if (codeLines[line] || text.Length == 0)
             {
                 continue;
             }
 
             if (text.EndsWith('\t') || (text.EndsWith(' ') && !text.EndsWith("  ", StringComparison.Ordinal)))
             {
-                issues.Add(new MarkdownIssue(line, "whitespace", "Spazi finali"));
+                issues.Add(new MarkdownIssue(line, "whitespace"));
             }
         }
     }
 
-    private static void AnalyzeWikiAndImages(
-        string markdown,
+    private static void AnalyzeWikiLinks(
+        MarkdownDocument syntax,
         LineMap map,
+        Markdown.WikiIndex.HeadingIndex headings,
         string? documentPath,
         IEnumerable<string>? vaultFolders,
         List<MarkdownIssue> issues)
     {
-        foreach (var hit in Markdown.WikiLinks.Find(markdown))
+        var folders = vaultFolders?.ToArray() ?? [];
+        var self = DocumentFullPath(documentPath);
+        // An archive note has no folder: only links to its own headings can be checked.
+        var canResolve = self is not null || folders.Length > 0;
+        foreach (var hit in Markdown.WikiLinks.Find(syntax))
         {
-            if (string.IsNullOrWhiteSpace(documentPath) && (vaultFolders is null || !vaultFolders.Any()))
+            bool? found = null;
+            if (hit.Target.Length == 0)
             {
-                break;
+                found = headings.Contains(hit.Heading!);
             }
-
-            var resolved = Markdown.WikiIndex.Resolve(hit.Target, documentPath, vaultFolders);
-            if (resolved is null)
+            else if (canResolve)
             {
-                if (hit.Target.Length > 0)
+                var resolved = Markdown.WikiIndex.Resolve(hit.Target, documentPath, folders);
+                if (resolved is null)
                 {
-                    issues.Add(new MarkdownIssue(map.LineOfOffset(hit.Start), "wiki", "Wikilink non trovato: " + hit.Target));
+                    issues.Add(new MarkdownIssue(map.LineOfOffset(hit.Start), "wiki", hit.Target));
+                }
+                // A media fragment such as #page=3 or #t=60 is not a heading, and the file is not Markdown.
+                else if (hit.Heading is not null && !Markdown.WikiIndex.IsMediaTarget(hit.Target))
+                {
+                    found = string.Equals(resolved, self, StringComparison.OrdinalIgnoreCase)
+                        ? headings.Contains(hit.Heading)
+                        : Markdown.WikiIndex.HeadingsOf(resolved)?.Contains(hit.Heading);
                 }
             }
 
-            var heading = hit.Heading;
-            if (string.IsNullOrEmpty(heading))
+            if (found == false)
             {
-                continue;
+                issues.Add(new MarkdownIssue(map.LineOfOffset(hit.Start), "wiki-heading", hit.Heading));
             }
-
-            string? source = null;
-            if (resolved is not null &&
-                !string.IsNullOrWhiteSpace(documentPath) &&
-                string.Equals(resolved, Path.GetFullPath(documentPath), StringComparison.OrdinalIgnoreCase))
-            {
-                source = markdown;
-            }
-            else if (resolved is not null)
-            {
-                try
-                {
-                    source = File.ReadAllText(resolved);
-                }
-                catch (IOException)
-                {
-                }
-                catch (UnauthorizedAccessException)
-                {
-                }
-            }
-            else if (hit.Target.Length == 0)
-            {
-                source = markdown;
-            }
-
-            if (source is not null && !Markdown.WikiIndex.ContainsHeading(source, heading))
-            {
-                issues.Add(new MarkdownIssue(
-                    map.LineOfOffset(hit.Start),
-                    "heading",
-                    "Titolo wikilink mancante: " + heading));
-            }
-        }
-
-        if (string.IsNullOrWhiteSpace(documentPath))
-        {
-            return;
-        }
-
-        try
-        {
-            foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(
-                         markdown,
-                         @"!\[([^\]]*)\]\(([^)]+)\)",
-                         System.Text.RegularExpressions.RegexOptions.None,
-                         TimeSpan.FromMilliseconds(80)))
-            {
-                var url = match.Groups[2].Value.Trim().Trim('"');
-                if (url.Length == 0 ||
-                    url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
-                    url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                if (Preview.LinkResolver.TryResolveLocal(url, documentPath) is null)
-                {
-                    issues.Add(new MarkdownIssue(map.LineOfOffset(match.Index), "image", "Immagine locale mancante"));
-                }
-            }
-        }
-        catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
-        {
         }
     }
 
-    private static void AnalyzeEmptyAlts(string markdown, LineMap map, List<MarkdownIssue> issues)
+    private static string? DocumentFullPath(string? documentPath)
     {
         try
         {
-            foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(
-                         markdown,
-                         @"!\[\]\([^)]+\)",
-                         System.Text.RegularExpressions.RegexOptions.None,
-                         TimeSpan.FromMilliseconds(80)))
-            {
-                issues.Add(new MarkdownIssue(map.LineOfOffset(match.Index), "alt", "Immagine senza testo alternativo"));
-            }
+            return string.IsNullOrWhiteSpace(documentPath) ? null : Path.GetFullPath(documentPath);
         }
-        catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
+            return null;
         }
     }
 
-    private static void AnalyzeDuplicateHeadings(string markdown, List<MarkdownIssue> issues)
+    private static void AnalyzeHeadings(IReadOnlyList<OutlineNode> outline, List<MarkdownIssue> issues)
     {
-        var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (var node in TocExtractor.Extract(markdown))
-        {
-            if (seen.TryGetValue(node.Title, out _))
-            {
-                issues.Add(new MarkdownIssue(node.SourceLine, "heading", "Titolo duplicato: " + node.Title));
-            }
-            else
-            {
-                seen[node.Title] = node.SourceLine;
-            }
-        }
-    }
-
-    private static void AnalyzeSkippedHeadings(string markdown, List<MarkdownIssue> issues)
-    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var last = 0;
-        foreach (var node in TocExtractor.Extract(markdown))
+        foreach (var node in outline)
         {
+            if (!seen.Add(node.Title))
+            {
+                issues.Add(new MarkdownIssue(node.SourceLine, "heading", node.Title));
+            }
+
             if (last > 0 && node.Level > last + 1)
             {
-                issues.Add(new MarkdownIssue(node.SourceLine, "heading-skip", "Livello titolo saltato: " + node.Title));
+                issues.Add(new MarkdownIssue(node.SourceLine, "heading-skip", node.Title));
             }
 
             last = node.Level;

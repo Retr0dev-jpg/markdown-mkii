@@ -1,4 +1,9 @@
-﻿using System.Text.RegularExpressions;
+﻿using System.Text;
+using Markdig.Helpers;
+using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
+using MarkdownMkII.Core.Text;
+using LinkResolver = MarkdownMkII.Core.Preview.LinkResolver;
 
 namespace MarkdownMkII.Core.Markdown;
 
@@ -10,45 +15,69 @@ public readonly record struct WikiLinkHit(
     string? Heading,
     bool IsEmbed);
 
-public static partial class WikiLinks
+/// <summary>
+/// Wikilink scanning and rewriting. Links come from the Markdown parser (<see cref="WikiLinkInlineParser"/>),
+/// so text in code, and escaped brackets, are never read or changed, exactly as the preview shows them.
+/// </summary>
+public static class WikiLinks
 {
-    [GeneratedRegex(@"(!?)\[\[([^\]|#\r\n]*)(?:#([^\]|\r\n]+))?(?:\|([^\]\r\n]+))?\]\]")]
-    public static partial Regex Pattern();
-
     public static IEnumerable<WikiLinkHit> Find(string text)
+        => Links(text).Select(link => new WikiLinkHit(link.Span.Start, link.Span.Length, link.Target, link.Text, link.Heading, link.IsEmbed));
+
+    public static IReadOnlyList<WikiLinkHit> Find(MarkdownDocument document)
+        => Links(document).Select(link => new WikiLinkHit(link.Span.Start, link.Span.Length, link.Target, link.Text, link.Heading, link.IsEmbed)).ToList();
+
+    /// <summary>
+    /// The URL fragment for a wikilink heading: the id Markdig gives that heading (GitHub style), so links also work in
+    /// exported HTML; a <c>^block</c> reference, or a heading with no letters or digits, stays as written.
+    /// </summary>
+    internal static string HeadingFragment(string heading)
     {
-        if (string.IsNullOrEmpty(text))
+        if (heading.StartsWith('^'))
         {
-            yield break;
+            return heading;
         }
 
-        foreach (Match match in Pattern().Matches(text))
-        {
-            var target = match.Groups[2].Value.Trim();
-            var heading = match.Groups[3].Success ? match.Groups[3].Value.Trim() : null;
-            if (string.IsNullOrEmpty(heading))
-            {
-                heading = null;
-            }
+        var slug = LinkHelper.UrilizeAsGfm(heading.Trim());
+        return slug.Length > 0 ? slug : heading;
+    }
 
-            if (target.Length == 0 && heading is null)
+    private static IReadOnlyList<WikiLinkInline> Links(string text)
+        // Most text has no wikilink, and parsing it would only cost time.
+        => string.IsNullOrEmpty(text) || !text.Contains("[[", StringComparison.Ordinal)
+            ? []
+            : Links(Markdig.Markdown.Parse(text, PipelineFactory.Preview));
+
+    private static IReadOnlyList<WikiLinkInline> Links(MarkdownDocument document)
+        => document.Descendants<WikiLinkInline>().OrderBy(link => link.Span.Start).ToList();
+
+    /// <summary>Replaces each link span whose <paramref name="replace"/> result is not null.</summary>
+    private static string Rewrite<T>(string text, IEnumerable<T> links, Func<T, string?> replace)
+        where T : Inline
+        => Apply(text, links
+            .Select(link => (link.Span, Text: replace(link)))
+            .Where(edit => edit.Text is not null)
+            .Select(edit => (edit.Span, edit.Text!)));
+
+    /// <summary>Applies edits in source order; an edit that overlaps an earlier one is skipped.</summary>
+    private static string Apply(string text, IEnumerable<(SourceSpan Span, string Text)> edits)
+    {
+        var builder = new StringBuilder(text.Length);
+        var cursor = 0;
+        var changed = false;
+        foreach (var (span, replacement) in edits.OrderBy(edit => edit.Span.Start))
+        {
+            if (span.Start < cursor)
             {
                 continue;
             }
 
-            var label = match.Groups[4].Success
-                ? match.Groups[4].Value.Trim()
-                : heading is null
-                    ? target
-                    : target.Length == 0 ? heading : target + "#" + heading;
-            yield return new WikiLinkHit(
-                match.Index,
-                match.Length,
-                target,
-                label,
-                heading,
-                match.Groups[1].Value == "!");
+            builder.Append(text, cursor, span.Start - cursor).Append(replacement);
+            cursor = span.End + 1;
+            changed = true;
         }
+
+        return changed ? builder.Append(text, cursor, text.Length - cursor).ToString() : text;
     }
 
     public static string RewriteHeading(string text, string noteTarget, string oldHeading, string newHeading)
@@ -64,60 +93,105 @@ public static partial class WikiLinks
         newHeading = (newHeading ?? string.Empty).Trim();
         if (oldHeading.Length == 0 ||
             newHeading.Length == 0 ||
-            HeadingEquals(oldHeading, newHeading))
+            HeadingEquals(oldHeading, newHeading) ||
+            !text.Contains('#'))
         {
             return text;
         }
 
-        var next = Pattern().Replace(text, match =>
+        // GitHub-style ids ignore these characters too, so dropping them keeps the link on the same heading.
+        var wikiHeading = new string(newHeading.Where(ch => ch is not ('[' or ']' or '|')).ToArray()).Trim();
+        var edits = new List<(SourceSpan Span, string Text)>();
+        foreach (var link in Markdig.Markdown.Parse(text, PipelineFactory.Preview).Descendants<LinkInline>())
         {
-            var target = match.Groups[2].Value.Trim();
-            var heading = match.Groups[3].Success ? match.Groups[3].Value.Trim() : string.Empty;
-            if (heading.Length == 0 || !HeadingEquals(heading, oldHeading) || !TargetMatches(target, noteTarget))
+            if (link is WikiLinkInline wiki)
             {
-                return match.Value;
-            }
-
-            var bang = match.Groups[1].Value;
-            var label = match.Groups[4].Success ? match.Groups[4].Value : string.Empty;
-            var inner = target.Length == 0 ? "#" + newHeading : target + "#" + newHeading;
-            return label.Length > 0
-                ? bang + "[[" + inner + "|" + label + "]]"
-                : bang + "[[" + inner + "]]";
-        });
-
-        try
-        {
-            next = Regex.Replace(
-                next,
-                @"(\]\()([^)#]*)#([^)]+)(\))",
-                match =>
+                if (wiki.Heading is not null && wikiHeading.Length > 0 &&
+                    HeadingEquals(wiki.Heading, oldHeading) && TargetMatches(wiki.Target, noteTarget))
                 {
-                    var file = match.Groups[2].Value.Trim();
-                    var fragment = match.Groups[3].Value.Trim();
-                    if (!HeadingEquals(fragment, oldHeading) || !MarkdownTargetMatches(file, noteTarget))
-                    {
-                        return match.Value;
-                    }
-
-                    return match.Groups[1].Value + file + "#" + newHeading + match.Groups[4].Value;
-                },
-                RegexOptions.CultureInvariant,
-                TimeSpan.FromMilliseconds(80));
-        }
-        catch (RegexMatchTimeoutException)
-        {
+                    edits.Add((wiki.Span, ReplaceWikiHeading(text.Substring(wiki.Span.Start, wiki.Span.Length), wikiHeading)));
+                }
+            }
+            else if (!link.IsAutoLink && ReplaceMarkdownHeading(text, link, noteTarget, oldHeading, newHeading) is { } destination)
+            {
+                edits.Add((link.UrlSpan, destination));
+            }
         }
 
-        return next;
+        return Apply(text, edits);
     }
 
-    private static bool HeadingEquals(string left, string right)
-        => string.Equals(left, right, StringComparison.OrdinalIgnoreCase) ||
-           string.Equals(
-               MarkdownMkII.Core.Text.MarkdownEditing.HeadingAnchor(left),
-               MarkdownMkII.Core.Text.MarkdownEditing.HeadingAnchor(right),
-               StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// The new destination of a Markdown link to the renamed heading, or null. A heading id (as written by the table of
+    /// contents) becomes the new heading's id; a link to the title gets the new title, in angle brackets when needed.
+    /// </summary>
+    private static string? ReplaceMarkdownHeading(string text, LinkInline link, string noteTarget, string oldHeading, string newHeading)
+    {
+        var span = link.UrlSpan;
+        var (path, fragment) = LinkResolver.SplitFragment(link.Url ?? string.Empty);
+        if (string.IsNullOrEmpty(fragment) || span.Start < 0 || span.Length <= 0 || span.End >= text.Length)
+        {
+            return null;
+        }
+
+        var heading = Uri.UnescapeDataString(fragment);
+        if (!HeadingEquals(heading, oldHeading) || !MarkdownTargetMatches(Uri.UnescapeDataString(path), noteTarget))
+        {
+            return null;
+        }
+
+        var source = text.Substring(span.Start, span.Length);
+        var pointy = source.Length >= 2 && source[0] == '<' && source[^1] == '>';
+        var written = pointy ? source[1..^1] : source;
+        var hash = written.LastIndexOf('#');
+        if (hash < 0)
+        {
+            return null;
+        }
+
+        var slug = LinkHelper.UrilizeAsGfm(newHeading);
+        var replacement = IsHeadingId(heading) && slug.Length > 0 ? slug : newHeading.Replace("\\", "\\\\", StringComparison.Ordinal);
+        if (!pointy && !replacement.Any(ch => char.IsWhiteSpace(ch) || ch is '(' or ')' or '<' or '>'))
+        {
+            return written[..hash] + "#" + replacement;
+        }
+
+        return "<" + written[..hash] + "#" + replacement.Replace("<", "\\<", StringComparison.Ordinal).Replace(">", "\\>", StringComparison.Ordinal) + ">";
+    }
+
+    private static bool IsHeadingId(string fragment)
+        => fragment.Length > 0 && string.Equals(fragment, LinkHelper.UrilizeAsGfm(fragment), StringComparison.Ordinal);
+
+    /// <summary>Swaps the heading of a wikilink's source, keeping its target, alias and separator as written.</summary>
+    private static string ReplaceWikiHeading(string source, string heading)
+    {
+        var open = source.IndexOf("[[", StringComparison.Ordinal) + 2;
+        var close = source.Length - 2;
+        var pipe = source.IndexOf('|', open, close - open);
+        var end = pipe < 0 ? close : pipe > open && source[pipe - 1] == '\\' ? pipe - 1 : pipe;
+        var hash = source.IndexOf('#', open, end - open);
+        var region = source[(hash + 1)..end];
+        var lead = region.Length - region.TrimStart().Length;
+        var trail = region.Length - region.TrimEnd().Length;
+        return source[..(hash + 1 + lead)] + heading + source[(end - trail)..];
+    }
+
+    /// <summary>
+    /// True when a link's heading names <paramref name="heading"/>. Ids collide ("C", "C#" and "C++" are all "c";
+    /// emoji titles have none), so only a link written as an id is matched by id; otherwise the title must match.
+    /// </summary>
+    private static bool HeadingEquals(string linkHeading, string heading)
+    {
+        if (string.Equals(linkHeading, heading, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var id = LinkHelper.UrilizeAsGfm(heading);
+        return id.Length > 0 && IsHeadingId(linkHeading) &&
+               (string.Equals(linkHeading, id, StringComparison.Ordinal) ||
+                string.Equals(linkHeading, MarkdownEditing.HeadingAnchor(heading), StringComparison.Ordinal));
+    }
 
     private static bool TargetMatches(string target, string noteTarget)
     {
@@ -156,120 +230,126 @@ public static partial class WikiLinks
         return null;
     }
 
+    /// <summary>The innermost Markdown link or image under the caret; its URL is unescaped and without angle brackets.</summary>
     public static (int Start, int Length, string Url)? MarkdownLinkAt(string text, int caret)
     {
         text ??= string.Empty;
         caret = Math.Clamp(caret, 0, text.Length);
-        try
+        LinkInline? best = null;
+        foreach (var link in Markdig.Markdown.Parse(text, PipelineFactory.Preview).Descendants<LinkInline>())
         {
-            foreach (Match match in Regex.Matches(
-                         text,
-                         @"\[[^\]]*\]\(([^)\s]+)\)",
-                         RegexOptions.None,
-                         TimeSpan.FromMilliseconds(80)))
+            if (link is not WikiLinkInline && !link.IsAutoLink && !string.IsNullOrEmpty(link.Url) &&
+                caret >= link.Span.Start && caret <= link.Span.End + 1 &&
+                (best is null || link.Span.Length < best.Span.Length))
             {
-                if (caret >= match.Index && caret <= match.Index + match.Length)
-                {
-                    return (match.Index, match.Length, match.Groups[1].Value.Trim());
-                }
+                best = link;
             }
         }
-        catch (RegexMatchTimeoutException)
-        {
-        }
 
-        return null;
+        return best is null ? null : (best.Span.Start, best.Span.Length, best.Url!);
     }
 
     public static string ToMarkdownLinks(string text)
     {
         text ??= string.Empty;
-        return Pattern().Replace(text, match =>
-        {
-            if (match.Groups[1].Value == "!")
-            {
-                return match.Value;
-            }
-
-            var target = match.Groups[2].Value.Trim();
-            var heading = match.Groups[3].Success ? match.Groups[3].Value.Trim() : string.Empty;
-            var label = match.Groups[4].Success ? match.Groups[4].Value.Trim() : target.Length == 0 ? heading : target;
-            if (label.Length == 0)
-            {
-                label = target.Length == 0 ? heading : target;
-            }
-
-            var href = target.Length == 0 || target.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? target : target + ".md";
-            if (heading.Length > 0)
-            {
-                href += "#" + heading;
-            }
-
-            return "[" + label + "](" + href + ")";
-        });
+        // The parser's URL already has the .md suffix (not for media) and the heading id.
+        return Rewrite(text, Links(text), link => link.IsEmbed
+            ? null
+            : "[" + EscapeLabel(link.Alias ?? (link.Target.Length == 0 ? link.Heading! : link.Target)) + "](" + Destination(link.Url ?? string.Empty) + ")");
     }
 
+    /// <summary>A CommonMark link destination for <paramref name="url"/>: note names with spaces or parentheses need angle brackets.</summary>
+    private static string Destination(string url)
+    {
+        url = url.Replace("\\", "\\\\", StringComparison.Ordinal);
+        return url.Any(ch => char.IsWhiteSpace(ch) || char.IsControl(ch) || ch is '(' or ')' or '<' or '>')
+            ? "<" + url.Replace("<", "\\<", StringComparison.Ordinal).Replace(">", "\\>", StringComparison.Ordinal) + ">"
+            : url;
+    }
+
+    private static string EscapeLabel(string label)
+        => label.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("[", "\\[", StringComparison.Ordinal).Replace("]", "\\]", StringComparison.Ordinal);
+
+    /// <summary>Turns inline links to relative <c>.md</c> files into wikilinks; web, mail and network links, images and references stay.</summary>
     public static string ToWikilinks(string text)
     {
         text ??= string.Empty;
-        try
-        {
-            return Regex.Replace(
-                text,
-                @"\[([^\]]+)\]\(([^)\s]+\.md)(#[^)\s]+)?\)",
-                match =>
-                {
-                    var label = match.Groups[1].Value.Trim();
-                    var file = match.Groups[2].Value.Trim();
-                    var heading = match.Groups[3].Success ? match.Groups[3].Value.Trim().TrimStart('#') : string.Empty;
-                    var stem = file.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? file[..^3] : file;
-                    stem = stem.Replace('\\', '/');
-                    if (stem.StartsWith("./", StringComparison.Ordinal))
-                    {
-                        stem = stem[2..];
-                    }
-                    var inner = heading.Length > 0 ? stem + "#" + heading : stem;
-                    if (string.Equals(label, stem, StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(label, inner, StringComparison.OrdinalIgnoreCase))
-                    {
-                        return "[[" + inner + "]]";
-                    }
-
-                    return "[[" + inner + "|" + label + "]]";
-                },
-                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-                TimeSpan.FromMilliseconds(250));
-        }
-        catch (RegexMatchTimeoutException)
+        if (!text.Contains("](", StringComparison.Ordinal))
         {
             return text;
         }
+
+        var links = Markdig.Markdown.Parse(text, PipelineFactory.Preview).Descendants<LinkInline>()
+            .Where(link => link is not WikiLinkInline && !link.IsImage && !link.IsAutoLink && link.Reference is null)
+            .OrderBy(link => link.Span.Start);
+        return Rewrite(text, links, ToWikilink);
+    }
+
+    private static string? ToWikilink(LinkInline link)
+    {
+        var (path, fragment) = LinkResolver.SplitFragment(link.Url ?? string.Empty);
+        if (!path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ||
+            HasScheme(path) ||
+            LocalPaths.IsNetworkPath(path) ||
+            link.Descendants<LinkInline>().Any())
+        {
+            return null;
+        }
+
+        var stem = Uri.UnescapeDataString(path[..^3]).Replace('\\', '/');
+        if (stem.StartsWith("./", StringComparison.Ordinal))
+        {
+            stem = stem[2..];
+        }
+
+        var heading = string.IsNullOrEmpty(fragment) ? null : Uri.UnescapeDataString(fragment).Trim();
+        var label = string.Join(' ', PlainText(link).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        // A wikilink cannot hold these characters, so such a link stays as it is.
+        if (stem.Length == 0 || stem.IndexOfAny(['#', '|', ']', '\r', '\n']) >= 0 ||
+            heading?.IndexOfAny(['|', ']', '\r', '\n']) >= 0 || label.Contains(']'))
+        {
+            return null;
+        }
+
+        var inner = string.IsNullOrEmpty(heading) ? stem : stem + "#" + heading;
+        return label.Length == 0 || string.Equals(label, inner, StringComparison.OrdinalIgnoreCase)
+            ? "[[" + inner + "]]"
+            : "[[" + inner + "|" + label + "]]";
+    }
+
+    /// <summary>True for <c>https:</c>, <c>mailto:</c>, <c>C:/</c> and other destinations with a colon before the first slash.</summary>
+    private static bool HasScheme(string path)
+    {
+        var colon = path.IndexOf(':');
+        var slash = path.IndexOfAny(['/', '\\']);
+        return colon >= 0 && (slash < 0 || colon < slash);
+    }
+
+    private static string PlainText(ContainerInline container)
+    {
+        var builder = new StringBuilder();
+        foreach (var inline in container.Descendants<Inline>())
+        {
+            switch (inline)
+            {
+                case LiteralInline literal:
+                    builder.Append(literal.Content);
+                    break;
+                case CodeInline code:
+                    builder.Append(code.Content);
+                    break;
+                case LineBreakInline:
+                    builder.Append(' ');
+                    break;
+            }
+        }
+
+        return builder.ToString();
     }
 
     public static string Unwrap(string text)
     {
         text ??= string.Empty;
-        return Pattern().Replace(text, match =>
-        {
-            if (match.Groups[1].Value == "!")
-            {
-                return match.Value;
-            }
-
-            var target = match.Groups[2].Value.Trim();
-            var heading = match.Groups[3].Success ? match.Groups[3].Value.Trim() : string.Empty;
-            var label = match.Groups[4].Success ? match.Groups[4].Value.Trim() : string.Empty;
-            if (label.Length > 0)
-            {
-                return label;
-            }
-
-            if (heading.Length > 0 && target.Length == 0)
-            {
-                return heading;
-            }
-
-            return heading.Length == 0 ? target : target + "#" + heading;
-        });
+        return Rewrite(text, Links(text), link => link.IsEmbed ? null : link.Text);
     }
 }

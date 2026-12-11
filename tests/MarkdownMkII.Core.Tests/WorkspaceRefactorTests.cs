@@ -51,7 +51,7 @@ public sealed class WikiLinkRefactorTests
 
     [Fact]
     public void HeadingOnlyLinks_ConvertToLocalAnchors()
-        => Assert.Equal("[Heading](#Heading)", WikiLinks.ToMarkdownLinks("[[#Heading]]"));
+        => Assert.Equal("[Heading](#heading)", WikiLinks.ToMarkdownLinks("[[#Heading]]"));
 
     [Fact]
     public void LinkConversion_PreservesRelativeDirectories()
