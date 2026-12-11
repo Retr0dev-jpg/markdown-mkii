@@ -75,18 +75,25 @@ public sealed partial class ShortcutSettings : UserControl
             SecondaryButtonText = Strings.T("ShortcutRemove"),
             CloseButtonText = Strings.T("Cancel"),
             IsPrimaryButtonEnabled = false,
+            DefaultButton = ContentDialogButton.Primary,
             XamlRoot = XamlRoot,
             RequestedTheme = ActualTheme
         };
         CommandGesture? selected = null;
-        input.KeyDown += (_, args) =>
+        // PreviewKeyDown sees keys before the text box handles them.
+        input.PreviewKeyDown += (_, args) =>
         {
             if (args.Key == VirtualKey.Escape)
+                return;
+            var pressed = ShortcutService.Current(args.Key);
+            // Without a mouse, Tab reaches the buttons and Enter confirms a shortcut that is ready.
+            if (args.Key == VirtualKey.Tab && pressed.Modifiers is GestureModifiers.None or GestureModifiers.Shift)
+                return;
+            if (args.Key == VirtualKey.Enter && pressed.Modifiers == GestureModifiers.None && dialog.IsPrimaryButtonEnabled)
                 return;
             args.Handled = true;
             if (args.Key is VirtualKey.Control or VirtualKey.Shift or VirtualKey.Menu or VirtualKey.LeftControl or VirtualKey.RightControl or VirtualKey.LeftShift or VirtualKey.RightShift or VirtualKey.LeftMenu or VirtualKey.RightMenu)
                 return;
-            var pressed = ShortcutService.Current(args.Key);
             selected = ShortcutService.Recorded(pressed);
             input.Text = (selected ?? pressed).ToString();
             var conflict = selected is { } gesture ? ShortcutService.Conflict(command, gesture, Commands) : null;
