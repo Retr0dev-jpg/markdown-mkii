@@ -487,6 +487,11 @@ public sealed partial class NoteDatabase : INoteProtection
         noteKeys[id] = SecretMemory.Copy(key, resident: true);
         return key;
     }
+    // The cache only saves unwrapping: a key dropped by a transaction that later rolls back is unwrapped again.
+    private void ForgetNoteKey(string id)
+    {
+        if (noteKeys.Remove(id, out var key)) CryptographicOperations.ZeroMemory(key);
+    }
     private bool Protected(SqliteConnection db, string id) => Convert.ToBoolean(Scalar(db, "SELECT Protected FROM Notes WHERE Id=$id", ("$id", id)) ?? false);
     private void RequireAccess(SqliteConnection db, string id) { if (Protected(db, id) && !IsUnlocked) throw new NoteLockedException(); }
     private T WithNoteKey<T>(SqliteConnection db, string id, Func<byte[], T> action)

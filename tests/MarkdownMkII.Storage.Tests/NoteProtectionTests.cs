@@ -589,6 +589,17 @@ public sealed class NoteProtectionTests : IDisposable
         Assert.Equal(2L, Scalar(db, "SELECT count(*) FROM Attachments"));
     }
 
+    [Fact]
+    public async Task UnprotectingANoteDropsItsCachedKey()
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Private", "body");
+        await db.SealDraftAsync(note.Summary.Id, "draft", note.Version);
+        await db.UnprotectAsync(note.Summary.Id);
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => db.SealDraftAsync(note.Summary.Id, "draft", note.Version + 1));
+    }
+
     private static object? Scalar(NoteDatabase db, string sql)
     {
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = db.FilePath, Pooling = false }.ToString());

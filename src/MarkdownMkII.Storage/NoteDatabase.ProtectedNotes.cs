@@ -59,7 +59,7 @@ public sealed partial class NoteDatabase
         var key = SecretMemory.Random(32);
         try
         {
-            if (noteKeys.Remove(id, out var oldKey)) CryptographicOperations.ZeroMemory(oldKey);
+            ForgetNoteKey(id);
             noteKeys[id] = SecretMemory.Copy(key, resident: true);
             Execute(db, "UPDATE Notes SET Protected=1,WrappedKey=$key WHERE Id=$id", ("$id", id), ("$key", NoteCipher.Encrypt(Master, key, Context(id, "key"))));
             var map = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -112,6 +112,7 @@ public sealed partial class NoteDatabase
         Execute(db, "DELETE FROM Attachments WHERE OwnerId=$id", ("$id", noteId));
         Execute(db, "DELETE FROM session.Metadata WHERE Id=$id; DELETE FROM session.Search WHERE Id=$id; DELETE FROM session.Links WHERE NoteId=$id; DELETE FROM session.Tags WHERE NoteId=$id", ("$id", noteId));
         IndexLinks(db, noteId, body);
+        ForgetNoteKey(noteId);
     }
 
     public Task<NoteDocument> DuplicateAsync(string sourceId, string title) => Write(db => Duplicate(db, sourceId, title));
