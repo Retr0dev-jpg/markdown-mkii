@@ -39,9 +39,8 @@ internal static class DiagramView
                 detail = Strings.Format(Strings.DefaultMap, "DiagramErrorLine", error.Line, detail);
             }
 
-            var box = MathView.ErrorBox(Strings.T("DiagramErrorTitle"), detail, block.Source, palette);
-            ToolTipService.SetToolTip(box, error.Message);
-            return box;
+            // error.Message is MkMermaid's English text; the box already shows the localized code and line.
+            return MathView.ErrorBox(Strings.T("DiagramErrorTitle"), detail, block.Source, palette);
         }
 
         var canvas = Draw(scene!);
