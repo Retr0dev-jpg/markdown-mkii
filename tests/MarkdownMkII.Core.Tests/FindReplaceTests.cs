@@ -71,4 +71,48 @@ public class FindReplaceTests
     [InlineData("x\U0001D400", "x")]
     public void WholeWord_Treats_Combining_Marks_And_Supplementary_Letters_As_Word_Characters(string text, string query)
         => Assert.Empty(FindReplace.FindAll(text, query, new FindReplaceOptions { WholeWord = true }));
+
+    [Fact]
+    public void ReplaceMatch_Uses_Captures_And_Rejects_Stale_Selections()
+    {
+        var options = new FindReplaceOptions { UseRegex = true };
+        var edit = FindReplace.ReplaceMatch("a1 b22", @"(\d+)", "<$1>", new FindMatch(1, 1), options);
+        Assert.NotNull(edit);
+        Assert.Equal("a<1> b22", edit.Value.Text);
+        Assert.Equal(1, edit.Value.SelectionStart);
+        Assert.Equal(3, edit.Value.SelectionLength);
+        Assert.Null(FindReplace.ReplaceMatch("a1 b22", @"(\d+)", "x", new FindMatch(0, 2), options));
+    }
+
+    [Fact]
+    public void Literal_Replacement_Keeps_Dollar_Signs()
+    {
+        var (text, count) = FindReplace.ReplaceAll("cost 5", "5", "$5", new FindReplaceOptions());
+        Assert.Equal(1, count);
+        Assert.Equal("cost $5", text);
+    }
+
+    [Fact]
+    public void Empty_Regex_Matches_Are_Ignored()
+    {
+        var options = new FindReplaceOptions { UseRegex = true };
+        Assert.Empty(FindReplace.FindAll("abc", "x*", options));
+        Assert.Equal(("abc", 0), FindReplace.ReplaceAll("abc", "^", "> ", options));
+    }
+
+    [Fact]
+    public void A_Regex_That_Times_Out_Replaces_Nothing()
+    {
+        var text = new string('a', 40) + "!";
+        Assert.Equal((text, 0), FindReplace.ReplaceAll(text, "(a+)+$", "x", new FindReplaceOptions { UseRegex = true }));
+    }
+
+    [Fact]
+    public void Without_Wrap_Around_The_Search_Stops_At_The_Ends()
+    {
+        var options = new FindReplaceOptions { WrapAround = false };
+        Assert.Null(FindReplace.FindNext("one two one", "one", 9, options));
+        Assert.Null(FindReplace.FindPrevious("one two one", "one", 0, options));
+        Assert.Equal(new FindMatch(8, 3), FindReplace.FindNext("one two one", "one", 1, options));
+    }
 }
