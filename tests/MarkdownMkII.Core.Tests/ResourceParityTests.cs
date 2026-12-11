@@ -4,6 +4,8 @@ namespace MarkdownMkII.Core.Tests;
 
 public class ResourceParityTests
 {
+    // Keys built at run time: "NoteColor" + color, "Bulk" + BulkAction, "CommandCategory" + group, "SettingsOption." + value.
+    private static readonly string[] DynamicPrefixes = ["NoteColor", "Bulk", "CommandCategory", "SettingsOption."];
     private static readonly Regex Call = new(@"\bStrings\.(T|Format|Get)\(");
     private static readonly Regex Literal = new("\"((?:[^\"\\\\\\r\\n]|\\\\.)*)\"");
 
@@ -62,6 +64,27 @@ public class ResourceParityTests
         }
 
         Assert.True(missing.Count == 0, string.Join(Environment.NewLine, missing));
+    }
+
+    /// <summary>Unused strings double the translation and review work and hide the real ones.</summary>
+    [Fact]
+    public void Every_Key_Is_Used()
+    {
+        var literals = AppSources.SourceFiles("*.cs").SelectMany(path => Literal.Matches(File.ReadAllText(path)).Select(m => m.Groups[1].Value)).ToHashSet(StringComparer.Ordinal);
+        var xaml = AppSources.AppXaml().Select(file => file.Document.ToString()).ToList();
+        literals.UnionWith(xaml.SelectMany(XamlKeys));
+        literals.UnionWith(AppSources.SourceFiles("*.appxmanifest").SelectMany(path => ManifestKeys(File.ReadAllText(path))));
+        var uids = xaml.SelectMany(Uids).ToHashSet(StringComparer.Ordinal);
+        var dynamic = Enum.GetNames<MkTeX.MathErrorCode>().Select(code => "MathError_" + code)
+            .Concat(Enum.GetNames<MkMermaid.MermaidErrorCode>().Select(code => "DiagramError_" + code))
+            .Concat(MarkdownMkII.Core.Text.MarkdownTemplates.Ids.Select(id => "Template." + id))
+            .ToHashSet(StringComparer.Ordinal);
+
+        var unused = AppSources.Catalog("en-US").Keys
+            .Where(key => !literals.Contains(key) && !uids.Contains(key.Split('.')[0]) && !dynamic.Contains(key)
+                && !DynamicPrefixes.Any(prefix => key.StartsWith(prefix, StringComparison.Ordinal)))
+            .ToList();
+        Assert.True(unused.Count == 0, $"{unused.Count} unused keys:{Environment.NewLine}{string.Join(Environment.NewLine, unused)}");
     }
 
     private static HashSet<string> Placeholders(string text) =>
