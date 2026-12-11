@@ -63,19 +63,39 @@
             <ListView x:Name="NotesList" Padding="0" ItemContainerStyle="{StaticResource NoteCardItemStyle}" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="OnNoteClick" SelectionChanged="OnSelectionChanged" KeyDown="OnListKeyDown" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollMode="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" IncrementalLoadingTrigger="Edge">
                 <ListView.ItemsPanel><ItemsPanelTemplate><ItemsStackPanel ItemsUpdatingScrollMode="KeepScrollOffset"/></ItemsPanelTemplate></ListView.ItemsPanel>
                 <ListView.Resources>
-                    <!-- The item template reads these theme keys directly, so a CornerRadius setter would be ignored. -->
-                    <CornerRadius x:Key="ListViewItemCornerRadius">8</CornerRadius>
-                    <CornerRadius x:Key="ListViewItemCheckBoxCornerRadius">4</CornerRadius>
-                    <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="{ThemeResource SystemAccentColor}" Opacity="0.08"/>
-                    <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="{ThemeResource SystemAccentColor}" Opacity="0.12"/>
-                    <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="{ThemeResource SystemAccentColor}" Opacity="0.22"/>
-                    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="{ThemeResource SystemAccentColor}" Opacity="0.28"/>
-                    <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="{ThemeResource SystemAccentColor}" Opacity="0.18"/>
-                    <StaticResource x:Key="ListViewItemCheckBoxBrush" ResourceKey="ControlFillColorDefaultBrush"/>
-                    <StaticResource x:Key="ListViewItemCheckBoxPointerOverBrush" ResourceKey="ControlFillColorSecondaryBrush"/>
-                    <StaticResource x:Key="ListViewItemCheckBoxBorderBrush" ResourceKey="TextFillColorSecondaryBrush"/>
-                    <StaticResource x:Key="ListViewItemCheckBoxPointerOverBorderBrush" ResourceKey="TextFillColorPrimaryBrush"/>
-                </ListView.Resources>                <ListView.ItemTemplate><DataTemplate x:DataType="vm:ArchiveNoteCard">
+                    <ResourceDictionary>
+                        <!-- The item template reads these theme keys directly, so a CornerRadius setter would be ignored. -->
+                        <CornerRadius x:Key="ListViewItemCornerRadius">8</CornerRadius>
+                        <CornerRadius x:Key="ListViewItemCheckBoxCornerRadius">4</CornerRadius>
+                        <!-- An alias resolves once, so each theme has its own. High contrast stays empty to keep the system colors. -->
+                        <ResourceDictionary.ThemeDictionaries>
+                            <ResourceDictionary x:Key="Default">
+                                <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="{ThemeResource SystemAccentColor}" Opacity="0.08"/>
+                                <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="{ThemeResource SystemAccentColor}" Opacity="0.12"/>
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="{ThemeResource SystemAccentColor}" Opacity="0.22"/>
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="{ThemeResource SystemAccentColor}" Opacity="0.28"/>
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="{ThemeResource SystemAccentColor}" Opacity="0.18"/>
+                                <StaticResource x:Key="ListViewItemCheckBoxBrush" ResourceKey="ControlFillColorDefaultBrush"/>
+                                <StaticResource x:Key="ListViewItemCheckBoxPointerOverBrush" ResourceKey="ControlFillColorSecondaryBrush"/>
+                                <StaticResource x:Key="ListViewItemCheckBoxBorderBrush" ResourceKey="TextFillColorSecondaryBrush"/>
+                                <StaticResource x:Key="ListViewItemCheckBoxPointerOverBorderBrush" ResourceKey="TextFillColorPrimaryBrush"/>
+                            </ResourceDictionary>
+                            <ResourceDictionary x:Key="Light">
+                                <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="{ThemeResource SystemAccentColor}" Opacity="0.08"/>
+                                <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="{ThemeResource SystemAccentColor}" Opacity="0.12"/>
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="{ThemeResource SystemAccentColor}" Opacity="0.22"/>
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="{ThemeResource SystemAccentColor}" Opacity="0.28"/>
+                                <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPressed" Color="{ThemeResource SystemAccentColor}" Opacity="0.18"/>
+                                <StaticResource x:Key="ListViewItemCheckBoxBrush" ResourceKey="ControlFillColorDefaultBrush"/>
+                                <StaticResource x:Key="ListViewItemCheckBoxPointerOverBrush" ResourceKey="ControlFillColorSecondaryBrush"/>
+                                <StaticResource x:Key="ListViewItemCheckBoxBorderBrush" ResourceKey="TextFillColorSecondaryBrush"/>
+                                <StaticResource x:Key="ListViewItemCheckBoxPointerOverBorderBrush" ResourceKey="TextFillColorPrimaryBrush"/>
+                            </ResourceDictionary>
+                            <ResourceDictionary x:Key="HighContrast"/>
+                        </ResourceDictionary.ThemeDictionaries>
+                    </ResourceDictionary>
+                </ListView.Resources>
+                <ListView.ItemTemplate><DataTemplate x:DataType="vm:ArchiveNoteCard">
                     <Grid Padding="8,7,4,7" MinHeight="54" ColumnSpacing="8" Background="Transparent" ContextRequested="OnNoteContextRequested" PointerEntered="OnCardPointerEntered" PointerExited="OnCardPointerExited" Tag="{x:Bind Note, Mode=OneWay}">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="3"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <Border Background="{x:Bind ColorBrush, Mode=OneWay}" CornerRadius="2" AutomationProperties.Name="{x:Bind ColorLabel, Mode=OneWay}"/>

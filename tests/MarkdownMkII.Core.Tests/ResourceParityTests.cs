@@ -32,7 +32,7 @@ public class ResourceParityTests
             .ToHashSet(StringComparer.Ordinal);
     }
 
-    private static string FindRepoRoot()
+    internal static string FindRepoRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null)

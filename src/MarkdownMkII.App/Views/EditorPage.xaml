@@ -126,10 +126,27 @@
                                 SelectionHighlightColorWhenNotFocused="{ThemeResource TextControlSelectionHighlightColor}"
                                 Loaded="OnEditorLoaded">
                                 <RichEditBox.Resources>
-                                    <StaticResource x:Key="TextControlBackground" ResourceKey="SolidBackgroundFillColorTertiaryBrush" />
-                                    <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="SolidBackgroundFillColorTertiaryBrush" />
-                                    <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="SolidBackgroundFillColorTertiaryBrush" />
-                                    <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                                    <ResourceDictionary>
+                                        <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                                        <!-- An alias resolves once, so each theme has its own. -->
+                                        <ResourceDictionary.ThemeDictionaries>
+                                            <ResourceDictionary x:Key="Default">
+                                                <StaticResource x:Key="TextControlBackground" ResourceKey="SolidBackgroundFillColorTertiaryBrush" />
+                                                <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="SolidBackgroundFillColorTertiaryBrush" />
+                                                <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="SolidBackgroundFillColorTertiaryBrush" />
+                                            </ResourceDictionary>
+                                            <ResourceDictionary x:Key="Light">
+                                                <StaticResource x:Key="TextControlBackground" ResourceKey="SolidBackgroundFillColorTertiaryBrush" />
+                                                <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="SolidBackgroundFillColorTertiaryBrush" />
+                                                <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="SolidBackgroundFillColorTertiaryBrush" />
+                                            </ResourceDictionary>
+                                            <ResourceDictionary x:Key="HighContrast">
+                                                <StaticResource x:Key="TextControlBackground" ResourceKey="SolidBackgroundFillColorTertiaryBrush" />
+                                                <StaticResource x:Key="TextControlBackgroundPointerOver" ResourceKey="SolidBackgroundFillColorTertiaryBrush" />
+                                                <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="SolidBackgroundFillColorTertiaryBrush" />
+                                            </ResourceDictionary>
+                                        </ResourceDictionary.ThemeDictionaries>
+                                    </ResourceDictionary>
                                 </RichEditBox.Resources>
                             </RichEditBox>
                             <!-- Above the editor: its background is opaque. Moved by a transform so it never triggers layout. -->
