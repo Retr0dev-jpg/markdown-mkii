@@ -132,10 +132,8 @@ public sealed partial class EditorPage
             {
                 parseTimer.Stop(); parseTimer.Start(); return;
             }
-            // The last parse still holds unless the text or an embedded note changed since, or it was made in Editor
-            // mode without the preview; a reparse rebinds the outline.
-            var reparse = tab.Parsed?.Text != tab.Text || !tab.HasPreview || !SameEmbeds(previous, tab.NoteResources);
-            if (reparse) tab.Reparse();
+            var parsed = tab.Parsed;
+            if (EditorPageRules.NeedsReparse(tab, previous)) tab.Reparse();
             var offset = PreviewScroller.VerticalOffset;
             if (tab.DiffMode)
             {
@@ -193,7 +191,8 @@ public sealed partial class EditorPage
             }
 
             previewShownFor = tab;
-            if (!reparse) BindOutline();
+            // A new parse rebinds the outline through Outline; a reused one raises nothing.
+            if (ReferenceEquals(parsed, tab.Parsed)) BindOutline();
             TagsLine.Text = tab.Metadata?.Tags.Count > 0
                 ? string.Join("  ", tab.Metadata.Tags.Select(tag => "#" + tag))
                 : string.Empty;
@@ -234,11 +233,6 @@ public sealed partial class EditorPage
             }
         }
     }
-
-    private static bool SameEmbeds(NotePreviewContext? before, NotePreviewContext? after)
-        => ReferenceEquals(before, after) || before is not null && after is not null && before.CurrentId == after.CurrentId &&
-           before.Embedded.Count == after.Embedded.Count &&
-           before.Embedded.All(pair => after.Embedded.TryGetValue(pair.Key, out var note) && note == pair.Value);
 
     private Func<int, bool> gutterHidden = static _ => false;
     private int gutterHint;

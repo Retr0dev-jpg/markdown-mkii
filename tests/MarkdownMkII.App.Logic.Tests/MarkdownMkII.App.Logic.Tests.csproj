@@ -19,6 +19,7 @@
     <Compile Include="../../src/MarkdownMkII.App/ViewModels/EditorRules.cs" Link="ViewModels/EditorRules.cs" />
     <Compile Include="../../src/MarkdownMkII.App/ViewModels/CommandPresentation.cs" Link="ViewModels/CommandPresentation.cs" />
     <Compile Include="../../src/MarkdownMkII.App/ViewModels/SettingsViewModel.cs" Link="ViewModels/SettingsViewModel.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Views/EditorPageRules.cs" Link="Views/EditorPageRules.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/SettingsService.cs" Link="Services/SettingsService.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/Localization/ResourceKey.cs" Link="Services/Localization/ResourceKey.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Editor/EditorContext.cs" Link="Editor/EditorContext.cs" />
