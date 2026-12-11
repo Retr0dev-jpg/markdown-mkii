@@ -52,6 +52,11 @@
     <PackageReference Include="Velopack" Version="1.2.158" />
   </ItemGroup>
 
+  <!-- Microsoft.Windows.SDK.BuildTools.WinApp only adds 'dotnet run' for the MSIX app: keep it out of Release, Store and Velopack builds. -->
+  <PropertyGroup Condition="'$(Configuration)' != 'Debug'">
+    <EnableWinAppRunSupport>false</EnableWinAppRunSupport>
+  </PropertyGroup>
+
     <ItemGroup>
         <ProjectReference Include="..\MarkdownMkII.Core\MarkdownMkII.Core.csproj" />
         <ProjectReference Include="..\MarkdownMkII.Storage\MarkdownMkII.Storage.csproj" />

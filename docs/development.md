@@ -28,6 +28,8 @@ dotnet build src/MarkdownMkII.App -p:Platform=x64 -p:WindowsPackageType=None -p:
 dotnet build src/MarkdownMkII.App -p:Platform=x64 -p:WindowsPackageType=MSIX -p:WindowsAppSDKSelfContained=false
 ```
 
+The `Microsoft.Windows.SDK.BuildTools.WinApp` package lets `dotnet run` (and editors that use it, such as VS Code) register and start the MSIX app in Debug builds. Release builds turn it off (`EnableWinAppRunSupport`), so the Store and Velopack packages do not go through its targets.
+
 ## MkTeX and MkMermaid
 
 Formulas and diagrams come from two separate LGPL v3 libraries, each with its own repository, tests, and NuGet releases: [MkTeX](https://github.com/Retr0dev-jpg/mktex) and [MkMermaid](https://github.com/Retr0dev-jpg/mkmermaid). Changes to formula or diagram syntax, layout, or SVG belong there; the app only adapts the scene to XAML (see [architecture](architecture.md#formulas-and-diagrams)).
