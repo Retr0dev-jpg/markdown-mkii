@@ -1,4 +1,5 @@
-﻿using System.Net;
+﻿using System.Globalization;
+using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using Markdig.Extensions.Yaml;
@@ -12,7 +13,16 @@ namespace MarkdownMkII.Core.Services;
 
 public static partial class ExportHtmlService
 {
-    public static string Export(string markdown, string? title = null, ExportSettings? settings = null)
+    // Raw HTML from the note is kept (details, kbd, embeds), but scripts, event handlers and javascript: links
+    // must not run when the exported page is opened.
+    private const string ContentSecurityPolicy =
+        "default-src 'none'; img-src * data: file:; media-src * data: file:; frame-src https:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
+
+    /// <summary>
+    /// The note as a standalone HTML page. <paramref name="culture"/> is the interface language, used for the page
+    /// language when the front matter has no <c>lang</c> or <c>language</c> field.
+    /// </summary>
+    public static string Export(string markdown, string? title = null, ExportSettings? settings = null, CultureInfo? culture = null)
     {
         settings ??= new ExportSettings();
         markdown ??= string.Empty;
@@ -22,9 +32,9 @@ public static partial class ExportHtmlService
         var outline = TocExtractor.Extract(document);
         if (string.IsNullOrWhiteSpace(title))
         {
-            title = frontMatter.TryGetValue("title", out var frontTitle)
+            title = frontMatter.GetValueOrDefault("title") is { Length: > 0 } frontTitle
                 ? frontTitle
-                : outline.FirstOrDefault()?.Title ?? "Documento";
+                : outline.FirstOrDefault()?.Title ?? "Markdown";
         }
 
         var dark = settings.EmbedCss && IsDark(settings.CssTheme);
@@ -34,8 +44,11 @@ public static partial class ExportHtmlService
             ? RenderFrontMatter(frontMatter)
             : string.Empty;
         var toc = settings.IncludeToc ? RenderToc(outline) : string.Empty;
+        var language = Language(frontMatter, culture);
 
-        return "<!DOCTYPE html>\n<html lang=\"it\">\n<head>\n<meta charset=\"utf-8\" />\n"
+        return "<!DOCTYPE html>\n<html" + (language is null ? string.Empty : " lang=\"" + LinkResolver.EncodeHtml(language) + "\"") + ">\n<head>\n"
+            + "<meta charset=\"utf-8\" />\n"
+            + "<meta http-equiv=\"Content-Security-Policy\" content=\"" + ContentSecurityPolicy + "\" />\n"
             + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n"
             + "<title>" + LinkResolver.EncodeHtml(title) + "</title>\n<style>\n"
             + css + "\n</style>\n</head>\n<body>\n<article class=\"markdown-body\">\n"
@@ -48,6 +61,22 @@ public static partial class ExportHtmlService
         FrontMatter.TryParse(block?.Lines.ToString(), out var fields);
         return fields;
     }
+
+    private static string? Language(IReadOnlyDictionary<string, string> frontMatter, CultureInfo? culture)
+    {
+        foreach (var key in new[] { "lang", "language" })
+        {
+            if (frontMatter.GetValueOrDefault(key)?.Trim() is { } value && LanguageTagRegex().IsMatch(value))
+            {
+                return value;
+            }
+        }
+
+        return string.IsNullOrEmpty(culture?.Name) ? null : culture.Name;
+    }
+
+    [GeneratedRegex(@"^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$")]
+    private static partial Regex LanguageTagRegex();
 
     private static string RenderFrontMatter(IReadOnlyDictionary<string, string> fields)
     {

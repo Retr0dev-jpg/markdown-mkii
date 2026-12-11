@@ -1,4 +1,5 @@
-﻿using System.Text.RegularExpressions;
+﻿using System.Globalization;
+using System.Text.RegularExpressions;
 using MarkdownMkII.Core.Models;
 using MarkdownMkII.Core.Services;
 
@@ -40,6 +41,34 @@ public class ExportTests
         var target = Regex.Match(html, "<nav class=\"toc\"><ol><li class=\"toc-1\"><a href=\"#([^\"]+)\">").Groups[1].Value;
         Assert.NotEmpty(target);
         Assert.Contains("<h1 id=\"" + target + "\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Title_And_Front_Matter_Are_Escaped()
+    {
+        var html = ExportHtmlService.Export("---\nauthor: <b>x</b>\n---\n# T", "<script>alert(1)</script>");
+        Assert.Contains("<title>&lt;script&gt;alert(1)&lt;/script&gt;</title>", html, StringComparison.Ordinal);
+        Assert.Contains("<td>&lt;b&gt;x&lt;/b&gt;</td>", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Content_Security_Policy_Blocks_Scripts_From_Raw_Html()
+    {
+        var html = ExportHtmlService.Export("<img src=x onerror=\"alert(1)\">\n\n[x](javascript:alert(1))\n");
+        var policy = Regex.Match(html, "<meta http-equiv=\"Content-Security-Policy\" content=\"([^\"]+)\"").Groups[1].Value;
+        Assert.Contains("default-src 'none'", policy, StringComparison.Ordinal);
+        Assert.DoesNotContain("script-src", policy, StringComparison.Ordinal);
+        Assert.True(html.IndexOf("Content-Security-Policy", StringComparison.Ordinal) < html.IndexOf("<body>", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Language_Comes_From_Front_Matter_Or_The_Interface()
+    {
+        Assert.Contains("<html lang=\"en\">", ExportHtmlService.Export("---\nlang: en\n---\n# T", culture: CultureInfo.GetCultureInfo("it-IT")), StringComparison.Ordinal);
+        Assert.Contains("<html lang=\"en-US\">", ExportHtmlService.Export("# T", culture: CultureInfo.GetCultureInfo("en-US")), StringComparison.Ordinal);
+        var unknown = ExportHtmlService.Export("plain");
+        Assert.Contains("<html>", unknown, StringComparison.Ordinal);
+        Assert.DoesNotContain("Documento", unknown, StringComparison.Ordinal);
     }
 
     [Fact]
