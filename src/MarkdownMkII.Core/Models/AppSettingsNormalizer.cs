@@ -49,7 +49,8 @@ public static class AppSettingsNormalizer
         var editor = settings.Editor;
         editor.FontFamily = string.IsNullOrWhiteSpace(editor.FontFamily) ? "Cascadia Code" : editor.FontFamily;
         editor.FontSize = Positive(editor.FontSize, 14, 10, 32);
-        editor.LineHeight = Positive(editor.LineHeight, 1.35, 1, 2.5);
+        // Steps of 0.05 and 0.1 add up to values such as 1.2000000000000002, which would be stored as they are.
+        editor.LineHeight = Math.Round(Positive(editor.LineHeight, 1.35, 1, 2.5), 2);
         editor.TabSize = Math.Clamp(editor.TabSize, 2, 8);
         editor.HighlightDebounceMs = Math.Clamp(editor.HighlightDebounceMs, 50, 2000);
         editor.DefaultViewMode = Defined(editor.DefaultViewMode, EditorViewMode.Editor);
@@ -58,7 +59,7 @@ public static class AppSettingsNormalizer
         editor.OutlinePaneWidth = Positive(editor.OutlinePaneWidth, 220, 140, 480);
 
         settings.Preview.LivePreviewDelayMs = Math.Clamp(settings.Preview.LivePreviewDelayMs, 50, 2000);
-        settings.Preview.Zoom = Positive(settings.Preview.Zoom, 1, 0.7, 2);
+        settings.Preview.Zoom = Math.Round(Positive(settings.Preview.Zoom, 1, 0.7, 2), 2);
         settings.Export.CssTheme = settings.Export.CssTheme == "dark" ? "dark" : "fluent";
         settings.Diagnostics.LogLevel = Defined(settings.Diagnostics.LogLevel, LogLevel.ErrorsOnly);
     }

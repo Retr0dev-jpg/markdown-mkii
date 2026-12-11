@@ -229,7 +229,7 @@ public partial class SettingsViewModel : ObservableObject
 
         _ = SettingsService.Instance.UpdateAsync(
             SettingsArea.Editor,
-            s => s.Editor.LineHeight = Math.Clamp(value, 1.0, 2.5));
+            s => s.Editor.LineHeight = Math.Round(Math.Clamp(value, 1.0, 2.5), 2));
     }
 
     partial void OnTabSizeChanged(double value)
@@ -399,7 +399,7 @@ public partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        _ = SettingsService.Instance.UpdateAsync(SettingsArea.Preview, s => s.Preview.Zoom = value);
+        _ = SettingsService.Instance.UpdateAsync(SettingsArea.Preview, s => s.Preview.Zoom = Math.Round(value, 2));
     }
 
     partial void OnLogLevelChanged(string value)

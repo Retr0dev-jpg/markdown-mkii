@@ -71,6 +71,23 @@ public class AppSettingsNormalizerTests
         Assert.Equal(AppTheme.System, settings.Appearance.Theme);
     }
 
+    // Spin buttons step by 0.05 or 0.1 and Ctrl+wheel by 0.1: the sums carry binary error into settings.json.
+    [Fact]
+    public void StoresLineHeightAndZoomRoundedToTwoDecimals()
+    {
+        var settings = new AppSettings();
+        settings.Editor.LineHeight = 1.0 + 0.05 + 0.05 + 0.05 + 0.05;
+        settings.Preview.Zoom = 1.0 + 0.1 + 0.1;
+        Assert.NotEqual(1.2, settings.Editor.LineHeight);
+        Assert.NotEqual(1.2, settings.Preview.Zoom);
+
+        AppSettingsNormalizer.Normalize(settings);
+
+        Assert.Equal(1.2, settings.Editor.LineHeight);
+        Assert.Equal(1.2, settings.Preview.Zoom);
+        Assert.Contains("\"LineHeight\":1.2,", JsonSerializer.Serialize(settings), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void NormalizationIsIdempotentAndKeepsValidPreferences()
     {
