@@ -691,25 +691,21 @@ public partial class EditorViewModel : ObservableObject
         ApplyEdit(sourceTab, (t, s, l) => MarkdownEditing.InsertMermaid(t, s, l, kind));
     }
 
-    [RelayCommand(CanExecute = nameof(HasNote))]
+    [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public void CopyWikilink()
     {
-        var stem = "note://" + CurrentNote!.NoteId;
-        var heading = string.Empty;
-        if (CurrentNote is not null)
+        if (CurrentNote is not { NoteId: { } id } tab)
         {
-            var (start, _) = host?.GetSelection() ?? (0, 0);
-            var map = new LineMap(CurrentNote.Text);
-            var line = map.LineOfOffset(Math.Clamp(start, 0, CurrentNote.Text.Length));
-            var raw = map.LineText(line);
-            var level = MarkdownEditing.HeadingLevel(raw);
-            if (level is >= 1 and <= 6)
-            {
-                heading = raw.TrimStart()[level..].Trim();
-            }
+            return;
         }
 
-        _ = CopyToClipboardAsync(heading.Length == 0 ? "[[" + stem + "|" + CurrentNote!.Title + "]]" : "[[" + stem + "#" + heading + "|" + heading + "]]");
+        var stem = "note://" + id;
+        var (start, _) = host?.GetSelection() ?? (0, 0);
+        var map = new LineMap(tab.Text);
+        var raw = map.LineText(map.LineOfOffset(Math.Clamp(start, 0, tab.Text.Length)));
+        var level = MarkdownEditing.HeadingLevel(raw);
+        var heading = level is >= 1 and <= 6 ? raw.TrimStart()[level..].Trim() : string.Empty;
+        _ = CopyToClipboardAsync(heading.Length == 0 ? "[[" + stem + "|" + tab.Title + "]]" : "[[" + stem + "#" + heading + "|" + heading + "]]");
     }
 
     [RelayCommand(CanExecute = nameof(HasNote))]

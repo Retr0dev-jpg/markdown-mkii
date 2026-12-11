@@ -21,7 +21,7 @@ public partial class EditorViewModel
     public Task EnsureAliasAsync()
         => PromptFrontMatterAsync("CmdEnsureAlias.Label", Path.GetFileNameWithoutExtension(CurrentNote?.FileName ?? string.Empty), FrontMatter.EnsureAlias);
 
-    [RelayCommand(CanExecute = nameof(HasNote))]
+    [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public Task EnsureTagsAsync()
         => CurrentNote?.NoteId is { } id ? Services.ArchiveDialogs.TagsAsync(id) : Task.CompletedTask;
 
