@@ -59,4 +59,13 @@ public class SectionEditingTests
         Assert.Equal("Title", Assert.Single(TocExtractor.Extract(setext.Text)).Title);
         Assert.Equal("Intro\n\nTitle\n=====\n", MarkdownEditing.ToSetextHeading("Intro\n\n# Title\n", 8)!.Value.Text);
     }
+
+    [Fact]
+    public void ToSetextHeading_Drops_The_Atx_Closing_Sequence()
+    {
+        Assert.Equal("Title\n=====\n", MarkdownEditing.ToSetextHeading("# Title #\n", 0)!.Value.Text);
+        Assert.Equal("Sub\n---\n", MarkdownEditing.ToSetextHeading("## Sub ##  \n", 0)!.Value.Text);
+        Assert.Equal("C#\n===\n", MarkdownEditing.ToSetextHeading("# C#\n", 0)!.Value.Text);
+        Assert.Equal("A \\#\n====\n", MarkdownEditing.ToSetextHeading("# A \\#\n", 0)!.Value.Text);
+    }
 }

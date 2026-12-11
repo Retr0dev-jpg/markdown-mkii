@@ -248,6 +248,10 @@ public static partial class MarkdownEditing
     [GeneratedRegex(@"<details(?=[\s>/])[^>]*>|</details\s*>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DetailsTag();
 
+    /// <summary>The optional closing run of '#' of an ATX heading, which must follow a space (or be the whole title).</summary>
+    [GeneratedRegex(@"(?:^|\s+)#+\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex AtxClosingSequence();
+
     public static EditResult NormalizeListMarkers(string text)
     {
         text ??= string.Empty;
@@ -303,7 +307,7 @@ public static partial class MarkdownEditing
             return null;
         }
 
-        var title = StripHeading(raw).Trim();
+        var title = AtxClosingSequence().Replace(StripHeading(raw).Trim(), string.Empty);
         if (title.Length == 0)
         {
             return null;
