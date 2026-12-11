@@ -1,8 +1,9 @@
-﻿using MarkdownMkII.Core.Markdown;
+﻿using MarkdownMkII.Preview;
 using MarkdownMkII.Services.Localization;
 using MarkdownMkII.Storage;
 using System.Security.Cryptography;
 using MarkdownMkII.Core.Preview;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using System.Runtime.InteropServices.WindowsRuntime;
 
@@ -11,9 +12,6 @@ public static class ArchiveAssets
 {
     internal static readonly SemaphoreSlim CacheGate = new(1, 1);
     private static string Id(string uri) => uri[(uri.IndexOf(':') + 1)..].TrimStart('/').Split('#')[0];
-
-    public static bool IsAttachmentUri(string? uri)
-        => uri is not null && (uri.StartsWith("attachment:", StringComparison.OrdinalIgnoreCase) || uri.StartsWith(PreviewBuilder.AttachmentNameScheme, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Turns an attachment-name reference into an <c>attachment://id</c> URI, or null when no attachment has that name.</summary>
     private static async Task<string?> ResolveAsync(string uri)
@@ -25,30 +23,72 @@ public static class ArchiveAssets
         return id is null ? null : "attachment://" + id;
     }
 
-    public static async Task LoadImageAsync(BitmapImage bitmap, string uri)
+    private const int MaxImages = 64;
+
+    /// <summary>Decoded attachment images of this session; UI thread only. Protected ones go when notes lock.</summary>
+    private static readonly Dictionary<string, Task<ImageSource?>> Images = new(StringComparer.Ordinal);
+    private static long imagesSession = -1;
+
+    /// <summary>
+    /// The decoded image of an attachment, or null when it is missing or unreadable. Shared by every render, so a refresh
+    /// does not look up, decrypt and decode each image again.
+    /// </summary>
+    public static Task<ImageSource?> AttachmentImageAsync(string uri)
+    {
+        var session = NoteArchive.Database.SessionVersion;
+        if (session != imagesSession || Images.Count >= MaxImages)
+        {
+            Images.Clear();
+            imagesSession = session;
+        }
+
+        // A failed load is tried again: the attachment may be saved by then.
+        if (!Images.TryGetValue(uri, out var image) || image is { IsCompletedSuccessfully: true, Result: null })
+        {
+            image = LoadImageAsync(uri, session);
+            Images[uri] = image;
+        }
+
+        return image;
+    }
+
+    private static async Task<ImageSource?> LoadImageAsync(string uri, long session)
     {
         try
         {
-            if (await ResolveAsync(uri) is not { } resolved) return;
-            uri = resolved;
-            var session = NoteArchive.Database.SessionVersion;
+            if (await ResolveAsync(uri) is not { } resolved) return null;
             using var stream = new MemoryStream();
             try
             {
-                await NoteArchive.Database.CopyAttachmentAsync(Id(uri), stream, NoteSecurity.OperationsToken);
-                if (session != NoteArchive.Database.SessionVersion || NoteSecurity.Blocking) return;
+                await NoteArchive.Database.CopyAttachmentAsync(Id(resolved), stream, NoteSecurity.OperationsToken);
+                if (session != NoteArchive.Database.SessionVersion || NoteSecurity.Blocking) return null;
                 stream.Position = 0;
                 using var random = stream.AsRandomAccessStream();
-                await bitmap.SetSourceAsync(random);
-                if (session != NoteArchive.Database.SessionVersion || NoteSecurity.Blocking) bitmap.UriSource = null;
+                ImageSource source;
+                if (stream.TryGetBuffer(out var head) && PreviewLinks.LooksLikeSvg(head.AsSpan(0, Math.Min(head.Count, 512))))
+                {
+                    var svg = new SvgImageSource();
+                    if (await svg.SetSourceAsync(random) != SvgImageSourceLoadStatus.Success) return null;
+                    source = svg;
+                }
+                else
+                {
+                    var bitmap = new BitmapImage();
+                    await bitmap.SetSourceAsync(random);
+                    source = bitmap;
+                }
+
+                return session != NoteArchive.Database.SessionVersion || NoteSecurity.Blocking ? null : source;
             }
             finally { if (stream.TryGetBuffer(out var bytes)) CryptographicOperations.ZeroMemory(bytes.AsSpan()); }
         }
         catch (Exception ex) when (ex is NoteLockedException or OperationCanceledException) { }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Archive", "Immagine non disponibile", ex);
+            DiagnosticsService.LogError("Archive", "Attachment image not available", ex);
         }
+
+        return null;
     }
 
     public static async Task OpenAsync(string uri)
@@ -66,7 +106,7 @@ public static class ArchiveAssets
             var file = await FilePickerService.SaveAttachmentAsync(name);
             if (file is null) return;
             token.ThrowIfCancellationRequested();
-            using (var output = File.Create(file.Path)) await NoteArchive.Database.CopyAttachmentAsync(id, output, token);
+            await AttachmentFiles.WriteAsync(file.Path, output => NoteArchive.Database.CopyAttachmentAsync(id, output, token));
             token.ThrowIfCancellationRequested();
             await LocalFileLauncher.OpenAsync(file.Path);
             return;
@@ -78,10 +118,10 @@ public static class ArchiveAssets
             var folder = Path.Combine(AppPaths.Root, "attachment-cache");
             Directory.CreateDirectory(folder);
             var path = Path.Combine(folder, id + Path.GetExtension(name));
-            if (!File.Exists(path))
+            // A copy left by a failed write or edited in another app must not be opened again.
+            if (!AttachmentFiles.IsIntactCopy(path, id))
             {
-                using var output = File.Create(path);
-                await NoteArchive.Database.CopyAttachmentAsync(id, output);
+                await AttachmentFiles.WriteAsync(path, output => NoteArchive.Database.CopyAttachmentAsync(id, output));
             }
 
             await LocalFileLauncher.OpenAsync(path);
@@ -89,50 +129,38 @@ public static class ArchiveAssets
         finally { CacheGate.Release(); }
     }
 
+    private static readonly EmbedContextCache Contexts = new();
+
+    static ArchiveAssets()
+    {
+        NoteArchive.Changed += (_, change) => Contexts.OnArchiveChanged(change.Kind == ArchiveChangeKind.Content, change.Ids);
+        // Embedded protected notes and their images must not stay in memory after a lock.
+        NoteSecurity.Clearing += (_, _) =>
+        {
+            Contexts.Clear();
+            Images.Clear();
+        };
+    }
+
     public static async Task<NotePreviewContext> PreviewContextAsync(string id, string markdown)
     {
         var session = NoteArchive.Database.SessionVersion;
-        var embedded = new Dictionary<string, EmbeddedNote>(StringComparer.OrdinalIgnoreCase);
-        embedded[id] = new(id, "", markdown);
-        async Task Visit(string text, int depth)
+        if (!NoteSecurity.Blocking && Contexts.Get(id, session, markdown) is { } cached)
         {
-            if (depth >= 4 || embedded.Count >= 32)
-                return;
-            foreach (var link in WikiLinks.Find(text).Where(l => l.IsEmbed && !WikiIndex.IsMediaTarget(l.Target)))
-            {
-                if (embedded.ContainsKey(link.Target))
-                    continue;
-                var matches = await NoteArchive.Database.ResolveAsync(link.Target);
-                if (matches.Count != 1)
-                    continue;
-                var summary = matches[0];
-                if (embedded.TryGetValue(summary.Id, out var previous))
-                {
-                    embedded[link.Target] = previous;
-                    continue;
-                }
-
-                if (summary.IsLocked)
-                {
-                    var placeholder = new EmbeddedNote(summary.Id, string.IsNullOrEmpty(summary.Title) ? Strings.T("SecurityProtectedNote") : summary.Title,
-                        "[" + Strings.T("SecurityUnlock") + "](note://" + summary.Id + ")");
-                    embedded[summary.Id] = placeholder;
-                    embedded[link.Target] = placeholder;
-                    continue;
-                }
-                var note = await NoteArchive.Database.GetAsync(summary.Id);
-                if (session != NoteArchive.Database.SessionVersion || NoteSecurity.Blocking) throw new OperationCanceledException();
-                if (note is null || note.Markdown.Length > 200_000)
-                    continue;
-                var resolved = new EmbeddedNote(summary.Id, summary.Title, note.Markdown);
-                embedded[summary.Id] = resolved;
-                embedded[link.Target] = resolved;
-                await Visit(note.Markdown, depth + 1);
-            }
+            return cached;
         }
 
-        await Visit(markdown, 0);
-        if (session != NoteArchive.Database.SessionVersion || NoteSecurity.Blocking) throw new OperationCanceledException();
-        return new(id, embedded);
+        var version = Contexts.Version;
+        var context = await new EmbedContextBuilder(
+            target => NoteArchive.Database.ResolveAsync(target),
+            async noteId => (await NoteArchive.Database.GetAsync(noteId))?.Markdown,
+            summary => new EmbeddedNote(summary.Id, string.IsNullOrEmpty(summary.Title) ? Strings.T("SecurityProtectedNote") : summary.Title,
+                "[" + Strings.T("SecurityUnlock") + "](note://" + summary.Id + ")"),
+            () =>
+            {
+                if (session != NoteArchive.Database.SessionVersion || NoteSecurity.Blocking) throw new OperationCanceledException();
+            }).BuildAsync(id, markdown);
+        Contexts.Set(version, id, session, markdown, context);
+        return context;
     }
 }

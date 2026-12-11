@@ -156,6 +156,7 @@
   <data name="CodeFence" xml:space="preserve"><value>codice</value></data>
   <data name="TableTruncated" xml:space="preserve"><value>Tabella troncata ({0}×{1}).</value></data>
   <data name="PreviewStub" xml:space="preserve"><value>{0} non reso in anteprima</value></data>
+  <data name="PreviewRemoteImageBlocked" xml:space="preserve"><value>Le immagini remote sono disattivate (Impostazioni, Carica immagini remote). Fai clic per aprire l’immagine nel browser.</value></data>
   <data name="TocHeading" xml:space="preserve"><value>Indice</value></data>
   <data name="RenameTitle" xml:space="preserve"><value>Rinomina nota</value></data>
   <data name="RenameFailed" xml:space="preserve"><value>Rinomina non riuscita</value></data>
@@ -1366,6 +1367,8 @@ Non eseguite: {3}</value></data>
   <data name="LocalFileLaunchBody" xml:space="preserve"><value>«{0}» verrà aperto con l’app associata al suo tipo. Apri solo file di provenienza attendibile.</value></data>
   <data name="LocalFileLaunchOpen" xml:space="preserve"><value>Apri</value></data>
   <data name="LocalFileNetworkLink" xml:space="preserve"><value>I collegamenti a file su altri computer non vengono aperti.</value></data>
+  <data name="LocalFileNetworkBlocked" xml:space="preserve"><value>«{0}» si trova su un altro computer o in una condivisione di rete. L’app non apre né carica percorsi di rete dalle note.</value></data>
+  <data name="LocalFileLaunchFailed" xml:space="preserve"><value>Windows non ha aperto «{0}». Il tipo di file potrebbe essere bloccato per sicurezza oppure nessuna app installata può aprirlo.</value></data>
   <data name="LocalFileSaveFailed" xml:space="preserve"><value>Salvataggio del file non riuscito</value></data>
   <data name="LocalFileChangedTitle" xml:space="preserve"><value>File modificato da un altro programma</value></data>
   <data name="LocalFileChangedBody" xml:space="preserve"><value>«{0}» è cambiato sul disco dopo l’apertura. Ricaricalo per perdere le modifiche fatte qui, oppure sovrascrivilo con il testo dell’editor.</value></data>

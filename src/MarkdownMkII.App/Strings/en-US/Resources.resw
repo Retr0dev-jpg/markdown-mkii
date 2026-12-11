@@ -156,6 +156,7 @@
   <data name="CodeFence" xml:space="preserve"><value>code</value></data>
   <data name="TableTruncated" xml:space="preserve"><value>Table truncated ({0}×{1}).</value></data>
   <data name="PreviewStub" xml:space="preserve"><value>{0} not rendered in preview</value></data>
+  <data name="PreviewRemoteImageBlocked" xml:space="preserve"><value>Remote images are off (Settings, Load remote images). Click to open the image in the browser.</value></data>
   <data name="TocHeading" xml:space="preserve"><value>Contents</value></data>
   <data name="RenameTitle" xml:space="preserve"><value>Rename note</value></data>
   <data name="RenameFailed" xml:space="preserve"><value>Rename failed</value></data>
@@ -1366,6 +1367,8 @@ Not executed: {3}</value></data>
   <data name="LocalFileLaunchBody" xml:space="preserve"><value>“{0}” will open in the app associated with its type. Open only files from sources you trust.</value></data>
   <data name="LocalFileLaunchOpen" xml:space="preserve"><value>Open</value></data>
   <data name="LocalFileNetworkLink" xml:space="preserve"><value>Links to files on other computers are not opened.</value></data>
+  <data name="LocalFileNetworkBlocked" xml:space="preserve"><value>“{0}” is on another computer or network share. The app does not open or load network locations from notes.</value></data>
+  <data name="LocalFileLaunchFailed" xml:space="preserve"><value>Windows did not open “{0}”. Its file type may be blocked for safety, or no installed app can open it.</value></data>
   <data name="LocalFileSaveFailed" xml:space="preserve"><value>Could not save the file</value></data>
   <data name="LocalFileChangedTitle" xml:space="preserve"><value>File changed by another program</value></data>
   <data name="LocalFileChangedBody" xml:space="preserve"><value>“{0}” changed on disk after it was opened. Reload it to discard the edits made here, or overwrite it with the editor text.</value></data>

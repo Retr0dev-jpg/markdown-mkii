@@ -22,6 +22,13 @@
     <Compile Include="../../src/MarkdownMkII.App/Services/SettingsService.cs" Link="Services/SettingsService.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/Localization/ResourceKey.cs" Link="Services/Localization/ResourceKey.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Editor/EditorContext.cs" Link="Editor/EditorContext.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Editor/HighlightSpans.cs" Link="Editor/HighlightSpans.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Preview/PreviewLinks.cs" Link="Preview/PreviewLinks.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Preview/CodeRuns.cs" Link="Preview/CodeRuns.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Preview/EmbedContextBuilder.cs" Link="Preview/EmbedContextBuilder.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Preview/PreviewSnapshot.cs" Link="Preview/PreviewSnapshot.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Preview/SceneColor.cs" Link="Preview/SceneColor.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Services/AttachmentFiles.cs" Link="Services/AttachmentFiles.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/RecoveryDocument.cs" Link="Services/RecoveryDocument.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/FileCleanup.cs" Link="Services/FileCleanup.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/IdleLock.cs" Link="Services/IdleLock.cs" />

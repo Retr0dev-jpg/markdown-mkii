@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
@@ -19,8 +20,6 @@ namespace MarkdownMkII.Preview;
 
 public sealed class PreviewRenderer
 {
-    public const int MaxTableRows = PreviewBuilder.MaxTableRows;
-
     /// <summary>Default RichTextBlock size, which body paragraphs use.</summary>
     private const double BodyFontSize = 14;
 
@@ -32,10 +31,50 @@ public sealed class PreviewRenderer
     /// <summary>Font size of the block whose inlines are being built; inline formulas match it.</summary>
     private double inlineFontSize = BodyFontSize;
 
+    /// <summary>Body text at the preview zoom; every text element sets it, since panels pass no font size down.</summary>
+    private double BodySize => BodyFontSize * zoom;
+
+    /// <summary>Brushes of the render in progress, resolved for the theme the preview is shown in.</summary>
+    private PreviewPalette palette = null!;
+
+    /// <summary>The note and text whose line numbers the rendered blocks carry.</summary>
+    private NoteEditorViewModel? renderedNote;
+    private string? renderedText;
+
+    /// <summary>
+    /// File-system checks of local links and images, run after the render: a refresh follows every typing pause, and
+    /// probing on the UI thread stalls the editor on slow disks.
+    /// </summary>
+    private List<(Func<string?> Probe, Action<string?> Apply)> probes = [];
+
     public UIElement Render(PreviewDocument document, EditorViewModel? editor, double zoomLevel = 1)
     {
+        var panel = Render(document, editor, zoomLevel, PreviewPalette.Current());
+        if (probes.Count > 0)
+        {
+            var batch = probes;
+            probes = [];
+            _ = SafeTask.RunAsync("Preview", async () =>
+            {
+                var results = await Task.Run(() => batch.Select(item => item.Probe()).ToArray());
+                for (var i = 0; i < batch.Count; i++)
+                {
+                    batch[i].Apply(results[i]);
+                }
+            });
+        }
+
+        return panel;
+    }
+
+    private UIElement Render(PreviewDocument document, EditorViewModel? editor, double zoomLevel, PreviewPalette colors)
+    {
         zoom = Math.Clamp(zoomLevel, 0.7, 2);
+        inlineFontSize = BodySize;
+        palette = colors;
         localDocumentPath = editor?.CurrentNote?.FilePath;
+        renderedNote = editor?.CurrentNote;
+        renderedText = renderedNote?.Parsed?.Text;
         var panel = new StackPanel { Spacing = 12 * zoom };
         foreach (var block in document.Blocks)
         {
@@ -57,46 +96,46 @@ public sealed class PreviewRenderer
 
     public IReadOnlyList<UIElement> RenderPages(PreviewDocument document, EditorViewModel? editor, double zoomLevel = 1)
     {
+        var print = PreviewPalette.Print();
         var slices = ScrollMapper.Paginate(document.Blocks, 72);
-        if (slices.Count == 0)
+        List<UIElement> pages = slices.Count == 0
+            ? [Render(document, editor, zoomLevel, print)]
+            : slices
+                .Select(blocks => Render(
+                    new PreviewDocument(blocks, document.FrontMatter, document.FrontMatterRaw),
+                    editor,
+                    zoomLevel,
+                    print))
+                .ToList();
+        foreach (var page in pages.OfType<FrameworkElement>())
         {
-            return [Render(document, editor, zoomLevel)];
+            // Text and control templates follow the element theme; the palette covers brushes set in code.
+            page.RequestedTheme = ElementTheme.Light;
         }
 
-        return slices
-            .Select(blocks => Render(
-                new PreviewDocument(blocks, document.FrontMatter, document.FrontMatterRaw),
-                editor,
-                zoomLevel))
-            .ToList();
+        // Pages are handed to the printer right away.
+        foreach (var (probe, apply) in probes)
+        {
+            apply(probe());
+        }
+
+        probes = [];
+        return pages;
     }
 
     private UIElement RenderBlock(PreviewBlock block, EditorViewModel? editor)
     {
-        UIElement element = block switch
+        UIElement element;
+        try
         {
-            FrontMatterIr front => RenderFrontMatter(front, editor),
-            HeadingBlockIr heading => RenderHeading(heading, editor),
-            ParagraphBlockIr paragraph => RenderParagraph(paragraph, editor),
-            QuoteBlockIr quote => RenderQuote(quote, editor),
-            ListBlockIr list => RenderList(list, editor),
-            CodeBlockIr code => RenderCode(code),
-            TableBlockIr table => RenderTable(table, editor),
-            ThematicBreakIr => new Rectangle
-            {
-                Height = 1,
-                Fill = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"],
-                Margin = new Thickness(0, 8, 0, 8)
-            },
-            HtmlStubIr html => RenderStub(html.Kind, html.Preview),
-            FigureBlockIr figure => RenderFigure(figure, editor),
-            MathBlockIr math => MathView.Block(math.Expression, math.Layout, BodyFontSize * zoom),
-            DiagramBlockIr diagram => DiagramView.Render(diagram, IsDarkTheme(), BodyFontSize * zoom),
-            DefinitionListIr definitions => RenderDefinitions(definitions, editor),
-            CustomContainerIr container => RenderContainer(container, editor),
-            FootnoteBlockIr note => RenderFootnote(note, editor),
-            _ => RenderStub(block.GetType().Name, string.Empty)
-        };
+            element = RenderBlockContent(block, editor);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // XAML rejects some content at insertion; one block must not cost the whole preview.
+            DiagnosticsService.LogError("Preview", "Block not rendered", ex);
+            element = RenderStub(block.GetType().Name, string.Empty);
+        }
 
         if (element is FrameworkElement framework)
         {
@@ -104,9 +143,12 @@ public sealed class PreviewRenderer
             var line = block.SourceLine;
             if (editor is not null && embeddedDocumentPath is null && block is not ListBlockIr)
             {
-                framework.Tapped += (_, args) =>
+                framework.Tapped += (sender, args) =>
                 {
-                    if (args.OriginalSource is CheckBox or Image or HyperlinkButton)
+                    // The innermost block wins: an enclosing quote or callout must not move the caret again.
+                    args.Handled = true;
+                    if (IsOnControl(args.OriginalSource as UIElement, framework) ||
+                        (sender is RichTextBlock text && IsOnHyperlink(text, args)))
                     {
                         return;
                     }
@@ -119,6 +161,62 @@ public sealed class PreviewRenderer
         return element;
     }
 
+    /// <summary>OriginalSource is a part of a control template, so look for the control among its ancestors.</summary>
+    private static bool IsOnControl(UIElement? source, UIElement block)
+    {
+        for (DependencyObject? node = source; node is UIElement && !ReferenceEquals(node, block); node = VisualTreeHelper.GetParent(node))
+        {
+            if (node is ButtonBase or ScrollBar or Image)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>A Hyperlink is not a UIElement: a tap on it reaches the RichTextBlock, which must leave it to the link.</summary>
+    private static bool IsOnHyperlink(RichTextBlock block, TappedRoutedEventArgs args)
+    {
+        var pointer = block.GetPositionFromPoint(args.GetPosition(block));
+        return pointer is not null && block.Blocks.OfType<Paragraph>().Any(paragraph => Contains(paragraph.Inlines, pointer.Offset));
+
+        static bool Contains(InlineCollection inlines, int offset) => inlines.Any(inline => inline switch
+        {
+            Hyperlink link => offset >= link.ContentStart.Offset && offset <= link.ContentEnd.Offset,
+            Span span => Contains(span.Inlines, offset),
+            _ => false
+        });
+    }
+
+    private UIElement RenderBlockContent(PreviewBlock block, EditorViewModel? editor)
+    {
+        return block switch
+        {
+            FrontMatterIr front => RenderFrontMatter(front, editor),
+            HeadingBlockIr heading => RenderHeading(heading, editor),
+            ParagraphBlockIr paragraph => RenderParagraph(paragraph, editor),
+            QuoteBlockIr quote => RenderQuote(quote, editor),
+            ListBlockIr list => RenderList(list, editor),
+            CodeBlockIr code => RenderCode(code),
+            TableBlockIr table => RenderTable(table, editor),
+            ThematicBreakIr => new Rectangle
+            {
+                Height = 1,
+                Fill = palette.Brush("DividerStrokeColorDefaultBrush"),
+                Margin = new Thickness(0, 8, 0, 8)
+            },
+            HtmlStubIr html => RenderStub(html.Kind, html.Preview),
+            FigureBlockIr figure => RenderFigure(figure, editor),
+            MathBlockIr math => MathView.Block(math.Expression, math.Layout, BodySize, palette),
+            DiagramBlockIr diagram => DiagramView.Render(diagram, palette, BodySize * palette.TextScale),
+            DefinitionListIr definitions => RenderDefinitions(definitions, editor),
+            CustomContainerIr container => RenderContainer(container, editor),
+            FootnoteBlockIr note => RenderFootnote(note, editor),
+            _ => RenderStub(block.GetType().Name, string.Empty)
+        };
+    }
+
     private UIElement RenderFrontMatter(FrontMatterIr front, EditorViewModel? editor)
     {
         var expander = new Expander { Header = Strings.T("FrontMatter"), IsExpanded = false };
@@ -129,6 +227,7 @@ public sealed class PreviewRenderer
             var row = new HyperlinkButton
             {
                 Content = pair.Key + ": " + pair.Value,
+                FontSize = BodySize,
                 Padding = new Thickness(0),
                 HorizontalAlignment = HorizontalAlignment.Left
             };
@@ -149,21 +248,24 @@ public sealed class PreviewRenderer
     private UIElement RenderHeading(HeadingBlockIr heading, EditorViewModel? editor)
     {
         var block = new RichTextBlock { IsTextSelectionEnabled = true };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(block,
+            (Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel)Math.Clamp(heading.Level, 1, 9));
         var paragraph = new Paragraph
         {
             FontSize = zoom * (heading.Level switch { 1 => 32, 2 => 24, 3 => 20, 4 => 18, _ => 16 }),
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
         };
+        var outer = inlineFontSize;
         inlineFontSize = paragraph.FontSize;
         try { AddInlines(paragraph.Inlines, heading.Inlines, editor); }
-        finally { inlineFontSize = BodyFontSize; }
+        finally { inlineFontSize = outer; }
         block.Blocks.Add(paragraph);
         return block;
     }
 
     private UIElement RenderParagraph(ParagraphBlockIr paragraph, EditorViewModel? editor)
     {
-        var block = new RichTextBlock { IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap };
+        var block = new RichTextBlock { IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap, FontSize = BodySize };
         var p = new Paragraph();
         AddInlines(p.Inlines, paragraph.Inlines, editor);
         block.Blocks.Add(p);
@@ -180,7 +282,7 @@ public sealed class PreviewRenderer
 
         return new Border
         {
-            BorderBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"],
+            BorderBrush = palette.Brush("AccentFillColorDefaultBrush"),
             BorderThickness = new Thickness(3, 0, 0, 0),
             Padding = new Thickness(12, 4, 0, 4),
             Child = inner
@@ -211,18 +313,25 @@ public sealed class PreviewRenderer
         var inner = new StackPanel { Spacing = 8 };
         inner.Children.Add(header);
         var previousDocumentPath = embeddedDocumentPath;
+        var outerFontSize = inlineFontSize;
         embeddedDocumentPath = embed.Url;
+        // An embed in a heading holds body blocks: they must not take the heading size.
+        inlineFontSize = BodySize;
         try
         {
             foreach (var child in embed.Children)
                 inner.Children.Add(RenderBlock(child, editor));
         }
-        finally { embeddedDocumentPath = previousDocumentPath; }
+        finally
+        {
+            embeddedDocumentPath = previousDocumentPath;
+            inlineFontSize = outerFontSize;
+        }
 
         return new Border
         {
-            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-            BorderBrush = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"],
+            Background = palette.Brush("CardBackgroundFillColorDefaultBrush"),
+            BorderBrush = palette.Brush("DividerStrokeColorDefaultBrush"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(12),
@@ -246,7 +355,23 @@ public sealed class PreviewRenderer
                 // Embedded source lines belong to another document; edit it via the embed header.
                 var box = new CheckBox { IsChecked = check, MinWidth = 32, IsEnabled = editor is not null && embeddedDocumentPath is null };
                 var line = item.SourceLine;
-                box.Click += (_, _) => editor?.SetTaskChecked(line, box.IsChecked == true);
+                var (note, text) = (renderedNote, renderedText);
+                box.Click += (_, _) =>
+                {
+                    if (editor is null)
+                    {
+                        return;
+                    }
+
+                    // A preview older than the text (Live preview off, or a pending refresh) would toggle another line.
+                    if (!ReferenceEquals(editor.CurrentNote, note) || !PreviewSnapshot.SameLine(text, editor.CurrentNote?.Text, line))
+                    {
+                        box.IsChecked = check;
+                        return;
+                    }
+
+                    editor.SetTaskChecked(line, box.IsChecked == true);
+                };
                 marker = box;
             }
             else
@@ -254,6 +379,7 @@ public sealed class PreviewRenderer
                 marker = new TextBlock
                 {
                     Text = list.Ordered ? list.Marker(number) : "•",
+                    FontSize = BodySize,
                     Margin = new Thickness(0, 2, 8, 0),
                     MinWidth = 24
                 };
@@ -276,7 +402,7 @@ public sealed class PreviewRenderer
         return panel;
     }
 
-    private static UIElement RenderCode(CodeBlockIr code)
+    private UIElement RenderCode(CodeBlockIr code)
     {
         var language = (code.Language ?? string.Empty).Trim();
         var isDiagram = language.Equals("mermaid", StringComparison.OrdinalIgnoreCase) ||
@@ -287,23 +413,23 @@ public sealed class PreviewRenderer
             Text = string.IsNullOrWhiteSpace(language)
                 ? Strings.T("CodeFence")
                 : isDiagram ? language + " · " + Strings.T("DiagramStub") : language,
+            FontSize = BodySize,
             Opacity = 0.7,
             Margin = new Thickness(0, 0, 0, 6)
         };
         var body = new RichTextBlock
         {
             FontFamily = new FontFamily("Cascadia Code"),
+            FontSize = BodySize,
             IsTextSelectionEnabled = true,
             TextWrapping = TextWrapping.NoWrap
         };
         var paragraph = new Paragraph();
-        if (code.Tokens.Count == 0)
+        foreach (var run in CodeRuns.Build(code.Code, code.Tokens))
         {
-            paragraph.Inlines.Add(new Run { Text = code.Code });
-        }
-        else
-        {
-            AddCodeRuns(paragraph.Inlines, code.Code, code.Tokens);
+            var text = code.Code.Substring(run.Start, run.Length);
+            // Plain text keeps the theme's text color.
+            paragraph.Inlines.Add(palette.Token(run.Kind) is { } brush ? new Run { Text = text, Foreground = brush } : new Run { Text = text });
         }
 
         body.Blocks.Add(paragraph);
@@ -318,65 +444,10 @@ public sealed class PreviewRenderer
         stack.Children.Add(scroller);
         return new Border
         {
-            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
+            Background = palette.Brush("CardBackgroundFillColorDefaultBrush"),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(12),
             Child = stack
-        };
-    }
-
-    private static void AddCodeRuns(InlineCollection target, string code, IReadOnlyList<CodeToken> tokens)
-    {
-        var ordered = tokens.OrderBy(token => token.Start).ToList();
-        var cursor = 0;
-        foreach (var token in ordered)
-        {
-            if (token.Start > code.Length || token.Length <= 0)
-            {
-                continue;
-            }
-
-            var start = Math.Clamp(token.Start, 0, code.Length);
-            if (start > cursor)
-            {
-                target.Add(new Run { Text = code[cursor..start] });
-            }
-
-            var end = Math.Clamp(start + token.Length, start, code.Length);
-            if (end > start)
-            {
-                target.Add(new Run
-                {
-                    Text = code[start..end],
-                    Foreground = new SolidColorBrush(ColorForToken(token.Kind))
-                });
-            }
-
-            cursor = Math.Max(cursor, end);
-        }
-
-        if (cursor < code.Length)
-        {
-            target.Add(new Run { Text = code[cursor..] });
-        }
-    }
-
-    private static bool IsDarkTheme() => App.MainWindow?.Content is FrameworkElement root
-        ? root.ActualTheme == ElementTheme.Dark
-        : Application.Current.RequestedTheme == ApplicationTheme.Dark;
-
-    private static Windows.UI.Color ColorForToken(CodeTokenKind kind)
-    {
-        var dark = IsDarkTheme();
-        return kind switch
-        {
-            CodeTokenKind.Keyword => dark ? Windows.UI.Color.FromArgb(255, 86, 156, 214) : Windows.UI.Color.FromArgb(255, 0, 0, 255),
-            CodeTokenKind.String => dark ? Windows.UI.Color.FromArgb(255, 206, 145, 120) : Windows.UI.Color.FromArgb(255, 163, 21, 21),
-            CodeTokenKind.Comment => dark ? Windows.UI.Color.FromArgb(255, 87, 166, 74) : Windows.UI.Color.FromArgb(255, 0, 128, 0),
-            CodeTokenKind.Number => dark ? Windows.UI.Color.FromArgb(255, 181, 206, 168) : Windows.UI.Color.FromArgb(255, 9, 134, 88),
-            CodeTokenKind.TypeName => dark ? Windows.UI.Color.FromArgb(255, 78, 201, 176) : Windows.UI.Color.FromArgb(255, 43, 145, 175),
-            CodeTokenKind.Punctuation => dark ? Windows.UI.Color.FromArgb(255, 200, 200, 200) : Windows.UI.Color.FromArgb(255, 80, 80, 80),
-            _ => dark ? Windows.UI.Color.FromArgb(255, 220, 220, 220) : Windows.UI.Color.FromArgb(255, 30, 30, 30)
         };
     }
 
@@ -399,11 +470,11 @@ public sealed class PreviewRenderer
                 {
                     var cell = new Border
                     {
-                        BorderBrush = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"],
+                        BorderBrush = palette.Brush("DividerStrokeColorDefaultBrush"),
                         BorderThickness = new Thickness(0, 0, 1, 1),
                         Padding = new Thickness(8, 4, 8, 4)
                     };
-                    var text = new RichTextBlock { IsTextSelectionEnabled = true };
+                    var text = new RichTextBlock { IsTextSelectionEnabled = true, FontSize = BodySize };
                     var p = new Paragraph();
                     if (header)
                     {
@@ -447,6 +518,7 @@ public sealed class PreviewRenderer
             stack.Children.Add(new TextBlock
             {
                 Text = Strings.Format(Strings.DefaultMap, "TableTruncated", table.Grid.TotalRows, table.Grid.TotalColumns),
+                FontSize = BodySize,
                 Opacity = 0.7,
                 Margin = new Thickness(0, 8, 0, 0)
             });
@@ -462,6 +534,7 @@ public sealed class PreviewRenderer
         stack.Children.Add(new TextBlock
         {
             Text = "[" + note.Label + "]",
+            FontSize = BodySize,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             Opacity = 0.8
         });
@@ -483,7 +556,7 @@ public sealed class PreviewRenderer
 
         if (figure.Caption is { Count: > 0 } caption)
         {
-            var text = new RichTextBlock { Opacity = 0.75 };
+            var text = new RichTextBlock { Opacity = 0.75, FontSize = BodySize };
             var p = new Paragraph();
             AddInlines(p.Inlines, caption, editor);
             text.Blocks.Add(p);
@@ -498,7 +571,7 @@ public sealed class PreviewRenderer
         var stack = new StackPanel { Spacing = 8 };
         foreach (var item in list.Items)
         {
-            var term = new RichTextBlock();
+            var term = new RichTextBlock { FontSize = BodySize };
             var p = new Paragraph { FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
             AddInlines(p.Inlines, item.Term, editor);
             term.Blocks.Add(p);
@@ -529,21 +602,14 @@ public sealed class PreviewRenderer
             "info" or "note" => "SystemFillColorAttentionBackgroundBrush",
             _ => "CardBackgroundFillColorDefaultBrush"
         };
-        Brush background;
-        try
-        {
-            background = (Brush)Application.Current.Resources[backgroundKey];
-        }
-        catch
-        {
-            background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"];
-        }
+        var background = palette.Brush(backgroundKey);
 
         if (!string.IsNullOrEmpty(container.Info))
         {
             inner.Children.Insert(0, new TextBlock
             {
                 Text = container.Info,
+                FontSize = BodySize,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Opacity = 0.8
             });
@@ -558,10 +624,10 @@ public sealed class PreviewRenderer
         };
     }
 
-    private static UIElement RenderStub(string kind, string preview)
+    private UIElement RenderStub(string kind, string preview)
         => new Border
         {
-            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
+            Background = palette.Brush("CardBackgroundFillColorDefaultBrush"),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(12),
             Child = new TextBlock
@@ -570,6 +636,7 @@ public sealed class PreviewRenderer
                     ? Strings.Format(Strings.DefaultMap, "PreviewStub", kind)
                     : preview,
                 FontFamily = new FontFamily("Cascadia Code"),
+                FontSize = BodySize,
                 TextWrapping = TextWrapping.Wrap
             }
         };
@@ -578,14 +645,15 @@ public sealed class PreviewRenderer
     {
         foreach (var inline in inlines)
         {
-            foreach (var element in CreateInlines(inline, editor))
+            foreach (var element in CreateInlines(inline, editor, inLink: false))
             {
                 target.Add(element);
             }
         }
     }
 
-    private IEnumerable<Microsoft.UI.Xaml.Documents.Inline> CreateInlines(PreviewInline inline, EditorViewModel? editor)
+    /// <param name="inLink">Inside link text: a Hyperlink cannot hold another Hyperlink, so links and footnotes become text.</param>
+    private IEnumerable<Microsoft.UI.Xaml.Documents.Inline> CreateInlines(PreviewInline inline, EditorViewModel? editor, bool inLink)
     {
         switch (inline)
         {
@@ -593,21 +661,21 @@ public sealed class PreviewRenderer
                 yield return new Run { Text = text.Text };
                 yield break;
             case StrongInline strong:
-                foreach (var child in WrapSpan(strong.Children, span => span.FontWeight = Microsoft.UI.Text.FontWeights.Bold, editor))
+                foreach (var child in WrapSpan(strong.Children, span => span.FontWeight = Microsoft.UI.Text.FontWeights.Bold, editor, inLink))
                 {
                     yield return child;
                 }
 
                 yield break;
             case EmphasisInline em:
-                foreach (var child in WrapSpan(em.Children, span => span.FontStyle = Windows.UI.Text.FontStyle.Italic, editor))
+                foreach (var child in WrapSpan(em.Children, span => span.FontStyle = Windows.UI.Text.FontStyle.Italic, editor, inLink))
                 {
                     yield return child;
                 }
 
                 yield break;
             case StrikethroughInline strike:
-                foreach (var child in WrapSpan(strike.Children, span => { }, editor))
+                foreach (var child in WrapSpan(strike.Children, span => { }, editor, inLink))
                 {
                     if (child is Span span)
                     {
@@ -626,66 +694,20 @@ public sealed class PreviewRenderer
                 };
                 yield break;
             case LinkInline { IsImage: true } image:
-                yield return CreateImage(image);
+                yield return CreateImage(image, inLink);
+                yield break;
+            case LinkInline link when inLink:
+                foreach (var child in WrapSpan(link.Children, _ => { }, editor, inLink))
+                {
+                    yield return child;
+                }
+
                 yield break;
             case LinkInline link:
-                var (path, heading) = LinkResolver.SplitFragment(link.Url ?? string.Empty);
-                if (path.StartsWith("file:", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(path, UriKind.Absolute, out var localUri))
-                    path = localUri.LocalPath;
-                var sourcePath = embeddedDocumentPath;
-                var hyper = new Hyperlink();
-                hyper.Click += async (_, _) =>
-                {
-                    try
-                    {
-                        if (!string.IsNullOrEmpty(link.Url) && link.Url.StartsWith('#') && editor is not null)
-                        {
-                            var anchor = link.Url.TrimStart('#');
-                            if (sourcePath is not null) await editor.OpenTargetAsync(sourcePath + "#" + anchor);
-                            else editor.GoToHeading(anchor);
-                            return;
-                        }
-
-                        if (Uri.TryCreate(link.Url, UriKind.Absolute, out var uri) &&
-                            (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeMailto))
-                        {
-                            await Launcher.LaunchUriAsync(uri);
-                            return;
-                        }
-
-                        if (ArchiveAssets.IsAttachmentUri(path))
-                        {
-                            await ArchiveAssets.OpenAsync(path);
-                            return;
-                        }
-                        if (editor is not null) await editor.OpenTargetAsync(link.Url ?? string.Empty);
-
-                    }
-                    catch (Exception ex)
-                    {
-                        DiagnosticsService.LogError("Preview", "Apertura link fallita", ex);
-                    }
-                };
-                foreach (var child in link.Children.SelectMany(child => CreateInlines(child, editor)))
-                {
-                    hyper.Inlines.Add(child);
-                }
-
-                if (hyper.Inlines.Count == 0)
-                {
-                    hyper.Inlines.Add(new Run { Text = link.Url });
-                }
-
-                if (!string.IsNullOrEmpty(path) &&
-                    !path.StartsWith('#') &&
-                    !LinkResolver.IsRemote(path) &&
-                    DocumentStore.IsMarkdown(path) &&
-                    !File.Exists(path))
-                {
-                    hyper.Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"];
-                }
-
-                yield return hyper;
+                yield return CreateLink(link, editor);
+                yield break;
+            case WikiEmbedInline embed when inLink:
+                yield return new Run { Text = "[[" + embed.Target + "]]" };
                 yield break;
             case WikiEmbedInline embed:
                 yield return new InlineUIContainer { Child = RenderEmbed(embed, editor) };
@@ -697,14 +719,17 @@ public sealed class PreviewRenderer
                 yield return new LineBreak();
                 yield break;
             case MathInline math:
-                yield return new InlineUIContainer { Child = MathView.Inline(math.Expression, math.Layout, inlineFontSize) };
+                yield return new InlineUIContainer { Child = MathView.Inline(math.Expression, math.Layout, inlineFontSize, palette) };
                 yield break;
             case HtmlInlineStub stub:
                 yield return new Run
                 {
                     Text = stub.Tag,
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+                    Foreground = palette.Brush("TextFillColorSecondaryBrush")
                 };
+                yield break;
+            case FootnoteRefInline note when inLink:
+                yield return new Run { Text = "[" + note.Label + "]", FontSize = inlineFontSize * 0.85 };
                 yield break;
             case FootnoteRefInline note:
                 var footnotePath = embeddedDocumentPath;
@@ -726,31 +751,31 @@ public sealed class PreviewRenderer
                     }
                     catch (Exception ex)
                     {
-                        DiagnosticsService.LogError("Preview", "Nota a piè di pagina non raggiungibile", ex);
+                        DiagnosticsService.LogError("Preview", "Footnote not reachable", ex);
                     }
                 };
-                footnoteLink.Inlines.Add(new Run { Text = "[" + note.Label + "]", FontSize = 12 });
+                footnoteLink.Inlines.Add(new Run { Text = "[" + note.Label + "]", FontSize = inlineFontSize * 0.85 });
                 yield return footnoteLink;
                 yield break;
             case MarkedInline marked:
                 foreach (var child in WrapSpan(marked.Children, span =>
                 {
-                    span.Foreground = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
-                }, editor))
+                    span.Foreground = palette.Brush("AccentFillColorDefaultBrush");
+                }, editor, inLink))
                 {
                     yield return child;
                 }
 
                 yield break;
             case SuperscriptInline sup:
-                foreach (var child in WrapSpan(sup.Children, span => span.FontSize = 12, editor))
+                foreach (var child in WrapSpan(sup.Children, span => Script(span, FontVariants.Superscript), editor, inLink))
                 {
                     yield return child;
                 }
 
                 yield break;
             case SubscriptInline sub:
-                foreach (var child in WrapSpan(sub.Children, span => span.FontSize = 12, editor))
+                foreach (var child in WrapSpan(sub.Children, span => Script(span, FontVariants.Subscript), editor, inLink))
                 {
                     yield return child;
                 }
@@ -760,7 +785,7 @@ public sealed class PreviewRenderer
                 foreach (var child in WrapSpan(inserted.Children, span =>
                 {
                     span.TextDecorations = Windows.UI.Text.TextDecorations.Underline;
-                }, editor))
+                }, editor, inLink))
                 {
                     yield return child;
                 }
@@ -771,14 +796,155 @@ public sealed class PreviewRenderer
         }
     }
 
+    /// <summary>
+    /// Raises or lowers text with the font's OpenType variants; RichTextBlock has no baseline shift. The smaller size
+    /// keeps letters the font has no variant glyph for distinct from the text around them.
+    /// </summary>
+    private void Script(Span span, FontVariants variant)
+    {
+        Typography.SetVariants(span, variant);
+        span.FontSize = inlineFontSize * 0.85;
+    }
+
+    private Microsoft.UI.Xaml.Documents.Inline CreateLink(LinkInline link, EditorViewModel? editor)
+    {
+        var url = link.Url ?? string.Empty;
+        var target = PreviewLinks.Classify(url, localDocumentPath);
+        var (path, _) = LinkResolver.SplitFragment(url);
+        if (target == PreviewTarget.Other && path.StartsWith("file:", StringComparison.OrdinalIgnoreCase) &&
+            Uri.TryCreate(path, UriKind.Absolute, out var localUri))
+            path = localUri.LocalPath;
+        var sourcePath = embeddedDocumentPath;
+        var children = link.Children.SelectMany(child => CreateInlines(child, editor, inLink: true)).ToList();
+        if (children.Count == 0)
+        {
+            children.Add(new Run { Text = url });
+        }
+
+        var local = target == PreviewTarget.Other && !string.IsNullOrEmpty(path) && DocumentStore.IsMarkdown(path);
+        if (children.Any(HoldsElements))
+        {
+            // A Hyperlink cannot contain an InlineUIContainer (images, formulas): the link becomes a button around them.
+            var paragraph = new Paragraph();
+            foreach (var child in children)
+            {
+                paragraph.Inlines.Add(child);
+            }
+
+            var content = new RichTextBlock { IsTextSelectionEnabled = false, FontSize = inlineFontSize };
+            content.Blocks.Add(paragraph);
+            var button = new HyperlinkButton { Content = content, Padding = new Thickness(0) };
+            if (local)
+            {
+                MarkIfMissing(path, brush => button.Foreground = brush);
+            }
+
+            button.Click += async (_, _) => await OpenLinkAsync(target, url, path, sourcePath, editor);
+            ToolTipService.SetToolTip(button, url);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, PreviewLinks.PlainText(link.Children));
+            return new InlineUIContainer { Child = button };
+        }
+
+        var hyper = new Hyperlink();
+        hyper.Click += async (_, _) => await OpenLinkAsync(target, url, path, sourcePath, editor);
+        foreach (var child in children)
+        {
+            hyper.Inlines.Add(child);
+        }
+
+        if (local)
+        {
+            MarkIfMissing(path, brush => hyper.Foreground = brush);
+        }
+
+        return hyper;
+    }
+
+    /// <summary>A link to a Markdown file that does not exist is drawn in the critical color.</summary>
+    private void MarkIfMissing(string path, Action<Brush> mark)
+    {
+        var critical = palette.Brush("SystemFillColorCriticalBrush");
+        probes.Add((() => File.Exists(path) ? path : null, found =>
+        {
+            if (found is null)
+            {
+                mark(critical);
+            }
+        }));
+    }
+
+    private static async Task ShowAttachmentAsync(Image preview, string uri, Action failed)
+    {
+        if (await ArchiveAssets.AttachmentImageAsync(uri) is { } source)
+        {
+            preview.Source = source;
+        }
+        else
+        {
+            failed();
+        }
+    }
+
+    /// <summary>BitmapImage cannot decode SVG.</summary>
+    private static ImageSource Source(Uri uri, bool svg, Action failed)
+    {
+        if (!svg)
+        {
+            return new BitmapImage(uri);
+        }
+
+        var source = new SvgImageSource(uri);
+        source.OpenFailed += (_, _) => failed();
+        return source;
+    }
+
+    private static bool HoldsElements(Microsoft.UI.Xaml.Documents.Inline inline) => inline switch
+    {
+        InlineUIContainer or Hyperlink => true,
+        Span span => span.Inlines.Any(HoldsElements),
+        _ => false
+    };
+
+    private static async Task OpenLinkAsync(PreviewTarget target, string url, string path, string? sourcePath, EditorViewModel? editor)
+    {
+        try
+        {
+            switch (target)
+            {
+                case PreviewTarget.Anchor when editor is not null:
+                    var anchor = url.TrimStart('#');
+                    if (sourcePath is not null) await editor.OpenTargetAsync(sourcePath + "#" + anchor);
+                    else editor.GoToHeading(anchor);
+                    break;
+                case PreviewTarget.Web:
+                    await Launcher.LaunchUriAsync(new Uri(url));
+                    break;
+                case PreviewTarget.Attachment:
+                    await ArchiveAssets.OpenAsync(path);
+                    break;
+                case PreviewTarget.Network:
+                    await LocalFileLauncher.ExplainNetworkPathAsync(url);
+                    break;
+                case PreviewTarget.Other when editor is not null:
+                    await editor.OpenTargetAsync(url);
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            DiagnosticsService.LogError("Preview", "Link not opened", ex);
+        }
+    }
+
     private IEnumerable<Microsoft.UI.Xaml.Documents.Inline> WrapSpan(
         IReadOnlyList<PreviewInline> children,
         Action<Span> configure,
-        EditorViewModel? editor)
+        EditorViewModel? editor,
+        bool inLink)
     {
         var span = new Span();
         configure(span);
-        foreach (var child in children.SelectMany(item => CreateInlines(item, editor)))
+        foreach (var child in children.SelectMany(item => CreateInlines(item, editor, inLink)))
         {
             span.Inlines.Add(child);
         }
@@ -786,75 +952,116 @@ public sealed class PreviewRenderer
         yield return span;
     }
 
-    private InlineUIContainer CreateImage(LinkInline image)
+    /// <param name="inLink">Inside link text the enclosing button takes the click, so there is no zoom flyout.</param>
+    private InlineUIContainer CreateImage(LinkInline image, bool inLink)
     {
         var container = new InlineUIContainer();
-        if (LinkResolver.IsRemote(image.Url) && !SettingsService.Instance.Preview.LoadRemoteImages)
+        var target = PreviewLinks.ClassifyImage(image.Url, localDocumentPath);
+        if (target == ImageTarget.Network)
         {
-            container.Child = new HyperlinkButton { Content = image.Url };
+            // Never loaded, not even with remote images on: Windows would fetch it over SMB or WebDAV.
+            var network = new TextBlock { Text = image.Url, Opacity = 0.7, FontSize = inlineFontSize };
+            ToolTipService.SetToolTip(network, Strings.Format(Strings.DefaultMap, "LocalFileNetworkBlocked", image.Url));
+            container.Child = network;
+            return container;
+        }
+
+        if (target == ImageTarget.Remote && !SettingsService.Instance.Preview.LoadRemoteImages)
+        {
+            if (inLink || !Uri.TryCreate(image.Url, UriKind.Absolute, out var remote))
+            {
+                container.Child = new TextBlock { Text = image.Url, FontSize = inlineFontSize };
+                return container;
+            }
+
+            // The image stays unloaded; opening it in the browser is the user's choice.
+            var blocked = new HyperlinkButton { Content = image.Url, FontSize = inlineFontSize };
+            blocked.Click += async (_, _) => await OpenLinkAsync(PreviewTarget.Web, remote.AbsoluteUri, remote.AbsoluteUri, null, null);
+            ToolTipService.SetToolTip(blocked, Strings.T("PreviewRemoteImageBlocked"));
+            container.Child = blocked;
             return container;
         }
 
         try
         {
-            var bitmap = new BitmapImage();
-            if (ArchiveAssets.IsAttachmentUri(image.Url))
-            {
-                _ = ArchiveAssets.LoadImageAsync(bitmap, image.Url);
-            }
-            else if (LinkResolver.IsRemote(image.Url))
-            {
-                bitmap.UriSource = new Uri(image.Url);
-            }
-            else
-            {
-                var local = LinkResolver.TryResolveLocal(image.Url, localDocumentPath);
-                if (local is null || !LinkResolver.IsSafeLocalImage(local))
-                {
-                    container.Child = new TextBlock { Text = image.Url };
-                    return container;
-                }
-
-                bitmap.UriSource = new Uri(Path.GetFullPath(local));
-            }
-
             var preview = new Image
             {
-                Source = bitmap,
                 MaxHeight = 360,
                 Stretch = Stretch.Uniform,
                 HorizontalAlignment = HorizontalAlignment.Left
             };
-            var flyout = new Flyout
+            // A failed image shows its alt text (or URL) instead of an empty box.
+            var alt = PreviewLinks.PlainText(image.Children);
+            if (alt.Length > 0)
             {
-                Content = new ScrollViewer
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(preview, alt);
+            }
+
+            var fontSize = inlineFontSize;
+            void Fail() => container.Child = new TextBlock { Text = alt.Length > 0 ? alt : image.Url, TextWrapping = TextWrapping.Wrap, FontSize = fontSize };
+            preview.ImageFailed += (_, _) => Fail();
+            if (target == ImageTarget.Attachment)
+            {
+                _ = ShowAttachmentAsync(preview, image.Url, Fail);
+            }
+            else if (target == ImageTarget.Remote)
+            {
+                var uri = new Uri(image.Url);
+                preview.Source = Source(uri, uri.AbsolutePath.EndsWith(".svg", StringComparison.OrdinalIgnoreCase), Fail);
+            }
+            else
+            {
+                var (url, document) = (image.Url, localDocumentPath);
+                probes.Add((() => LinkResolver.TryResolveLocal(url, document), local =>
                 {
-                    ZoomMode = ZoomMode.Enabled,
-                    MinZoomFactor = 0.5f,
-                    MaxZoomFactor = 4,
-                    HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                    Width = 720,
-                    Height = 520,
-                    Content = new Image
+                    if (local is null || !LinkResolver.IsSafeLocalImage(local))
                     {
-                        Source = bitmap,
-                        Stretch = Stretch.Uniform
+                        container.Child = new TextBlock { Text = url, FontSize = fontSize };
+                        return;
                     }
-                },
-                Placement = FlyoutPlacementMode.Bottom
-            };
+
+                    preview.Source = Source(new Uri(Path.GetFullPath(local)),
+                        Path.GetExtension(local).Equals(".svg", StringComparison.OrdinalIgnoreCase), Fail);
+                }));
+            }
+
+            container.Child = preview;
+            if (inLink)
+            {
+                return container;
+            }
+
+            Flyout? flyout = null;
             preview.Tapped += (_, args) =>
             {
                 args.Handled = true;
+                if (preview.Source is not { } source)
+                {
+                    return;
+                }
+
+                flyout ??= new Flyout
+                {
+                    Content = new ScrollViewer
+                    {
+                        ZoomMode = ZoomMode.Enabled,
+                        MinZoomFactor = 0.5f,
+                        MaxZoomFactor = 4,
+                        HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                        Width = 720,
+                        Height = 520,
+                        Content = new Image { Source = source, Stretch = Stretch.Uniform }
+                    },
+                    Placement = FlyoutPlacementMode.Bottom
+                };
                 flyout.ShowAt(preview);
             };
-            container.Child = preview;
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Preview", "Immagine non caricata", ex);
-            container.Child = new TextBlock { Text = image.Url };
+            DiagnosticsService.LogError("Preview", "Image not loaded", ex);
+            container.Child = new TextBlock { Text = image.Url, FontSize = inlineFontSize };
         }
 
         return container;
