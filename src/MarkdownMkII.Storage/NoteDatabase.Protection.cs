@@ -101,7 +101,13 @@ public sealed partial class NoteDatabase : INoteProtection
             CREATE VIRTUAL TABLE IF NOT EXISTS Search USING fts5(Id UNINDEXED,Title,Tags,Category,tokenize='unicode61 remove_diacritics 2');
             INSERT INTO Search(Search,rank) VALUES('secure-delete',1);
             """);
-        if (Convert.ToBoolean(Scalar(db, "SELECT Maintenance FROM Protection WHERE Id=1"))) Scrub(db);
+        // Best effort, as after a conversion: a cleanup that cannot finish (busy WAL, full disk) stays pending
+        // and is retried later instead of making the whole archive unopenable.
+        if (Convert.ToBoolean(Scalar(db, "SELECT Maintenance FROM Protection WHERE Id=1")))
+        {
+            try { Scrub(db); }
+            catch (Exception ex) when (ex is IOException or SqliteException) { }
+        }
     }
 
     private void AttachCatalog(SqliteConnection db)

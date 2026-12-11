@@ -318,6 +318,22 @@ public sealed class NoteProtectionTests : IDisposable
     }
 
     [Fact]
+    public async Task CleanupFailingAtStartupLeavesTheArchiveUsable()
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateAsync("Cleanup", "cleanup secret");
+        Execute(db, "CREATE TRIGGER FailMaintenance BEFORE UPDATE OF Maintenance ON Protection WHEN new.Maintenance=0 BEGIN SELECT RAISE(FAIL,'simulated cleanup failure'); END;");
+        await Assert.ThrowsAsync<SqliteException>(() => db.ProtectAsync(note.Summary.Id));
+
+        var reopened = Database;
+        await reopened.InitializeAsync();
+        Assert.True((await reopened.ProtectionSettingsAsync()).MaintenancePending);
+        await reopened.UnlockAsync(Password);
+        Assert.Equal("cleanup secret", (await reopened.GetAsync(note.Summary.Id))!.Markdown);
+    }
+
+    [Fact]
     public async Task AuthenticatedRecordsRejectTamperingAndCrossNoteSubstitution()
     {
         var db = Database;
