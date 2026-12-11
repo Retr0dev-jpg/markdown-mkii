@@ -413,7 +413,7 @@ public static class ArchiveDialogs
         }
 
         var options = SettingsService.Instance.Export;
-        var html = await Task.Run(() => ExportHtmlService.Export(markdown, note.Summary.Title, options, destination));
+        var html = await Task.Run(() => ExportHtmlService.Export(markdown, note.Summary.Title, options));
         token.ThrowIfCancellationRequested();
         await File.WriteAllTextAsync(destination, html, token);
     }

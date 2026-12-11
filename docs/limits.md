@@ -10,14 +10,14 @@ What the app deliberately does not do, or does only in part. Extending any of th
 | Diagrams | [MkMermaid](https://github.com/Retr0dev-jpg/mkmermaid#not-supported) draws all 23 Mermaid diagram types natively, with themes, directives, `classDef`, and `style`. `click` links and tooltips do nothing; Font Awesome and Iconify icons, mindmap `::icon()` and `:::class`, architecture icon packs, and C4 `$sprite`/`$link` are not drawn. Layouts are close to Mermaid's but not pixel-identical, and ELK uses the layered layout. PlantUML and DOT support only the subset that converts to a flowchart or sequence diagram; anything else stays a code block, except PlantUML dialects without a converter (such as `@startfiles` or `@startchen`), which show their lines as a plain list. A PlantUML or DOT source longer than 50,000 characters, or whose diagram would exceed MkMermaid's limits, also stays a code block. |
 | Math | [MkTeX](https://github.com/Retr0dev-jpg/mktex#not-supported) lays out TeX math mode (AMS symbols and environments, macros, `\tag`) with STIX Two Math. Text-mode paragraphs, `\verb`, `\href` links, `CD` diagrams, `\sideset`, `\mathchoice`, and OpenType kerning are not supported. HTML export draws formulas as SVG; Copy as HTML keeps the TeX source. |
 | Embedded notes | At most 4 levels and 32 embeds per note, repeated and nested ones included; notes longer than 200,000 characters are not embedded. Cycles and limits show a placeholder: a note or section cannot embed itself, directly or through others, but a section can embed another section of the same note. |
-| Large documents | At 1,000,000 characters or 10,000 lines, highlighting is reduced. Parsing and preview can still take time. |
+| Large documents | At 1,000,000 characters or 10,000 lines, highlighting is reduced. Parsing and preview can still take time. Files over 50 MB are neither opened nor imported (`DocumentStore.MaxFileBytes`). |
 | Periodic notes | Commands exist to create daily, weekly, monthly, quarterly, and yearly notes, but there is no calendar view. |
 
 ## Archive
 
 - One note is open at a time; there are no tabs.
 - Folders are not watched. Markdown files are imported on request, and the originals are not modified.
-- A Markdown file opened from Explorer is edited in place, outside the archive: it has no protection, history, favorites, labels, attachments, or `note://` links, and it cannot be exported, printed, or shared. A change by another program is detected only when saving.
+- A Markdown file opened from Explorer is edited in place, outside the archive: it has no protection, history, favorites, labels, attachments, or `note://` links, and it cannot be exported, printed, or shared. A change by another program is detected only when saving. A file with mixed line endings is saved with the most common one (LF on a tie), so lines that used another ending change too.
 - There is no sync between devices. Opening the same archive from more than one PC at the same time is not supported.
 
 ## Security

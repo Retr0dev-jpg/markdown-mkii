@@ -1,4 +1,6 @@
-﻿namespace MarkdownMkII.Core.Services;
+﻿using System.IO.Enumeration;
+
+namespace MarkdownMkII.Core.Services;
 
 public static class WorkspaceScanner
 {
@@ -18,15 +20,14 @@ public static class WorkspaceScanner
             {
                 RecurseSubdirectories = recursive,
                 IgnoreInaccessible = true,
-                AttributesToSkip = FileAttributes.ReparsePoint
+                // The defaults, which an explicit value replaces; reparse points are judged when recursing.
+                AttributesToSkip = FileAttributes.Hidden | FileAttributes.System
             };
-            foreach (var path in Directory.EnumerateFiles(folderPath, "*", options))
+            using var files = new MarkdownFiles(folderPath, options);
+            while (files.MoveNext())
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (DocumentStore.IsMarkdown(path))
-                {
-                    paths.Add(Path.GetFullPath(path));
-                }
+                paths.Add(files.Current);
             }
         }
         catch (IOException) { }
@@ -55,12 +56,31 @@ public static class WorkspaceScanner
     {
         try
         {
-            text = Text.TextFileCodec.Decode(File.ReadAllBytes(path)).Text;
+            text = Text.TextFileCodec.Decode(DocumentStore.ReadAllShared(path)).Text;
             return true;
         }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
         text = string.Empty;
         return false;
+    }
+
+    /// <summary>
+    /// Markdown files below a folder. Dot folders (.git, .trash, .obsidian) are skipped, and so are directory links,
+    /// which can loop; other reparse points, such as OneDrive placeholders, are kept.
+    /// </summary>
+    private sealed class MarkdownFiles(string root, EnumerationOptions options) : FileSystemEnumerator<string>(root, options)
+    {
+        protected override bool ShouldIncludeEntry(ref FileSystemEntry entry)
+            => !entry.IsDirectory && DocumentStore.IsMarkdown(entry.FileName.ToString());
+
+        protected override bool ShouldRecurseIntoEntry(ref FileSystemEntry entry)
+            => !(entry.FileName.Length > 0 && entry.FileName[0] == '.') &&
+               ((entry.Attributes & FileAttributes.ReparsePoint) == 0 || entry.ToFileSystemInfo().LinkTarget is null);
+
+        protected override string TransformEntry(ref FileSystemEntry entry) => Path.GetFullPath(entry.ToFullPath());
+
+        // A folder that fails or disappears during the scan is skipped instead of ending it.
+        protected override bool ContinueOnError(int error) => true;
     }
 }
