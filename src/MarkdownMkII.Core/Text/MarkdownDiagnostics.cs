@@ -25,7 +25,8 @@ public static class MarkdownDiagnostics
         AnalyzeEmptyAlts(markdown, map, issues);
         AnalyzeDuplicateHeadings(markdown, issues);
         AnalyzeSkippedHeadings(markdown, issues);
-        return issues;
+        // Next and previous issue (F8) walk the list in text order.
+        return issues.OrderBy(issue => issue.Line).ToList();
     }
 
     private static void AnalyzeFences(LineMap map, List<MarkdownIssue> issues)

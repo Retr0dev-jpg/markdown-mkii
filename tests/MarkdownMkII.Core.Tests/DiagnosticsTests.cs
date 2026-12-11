@@ -49,6 +49,15 @@ public class DiagnosticsTests
             i => i.Code == "alt");
     }
 
+    // Next issue (F8) takes the first issue after the caret, so the list must follow the text.
+    [Fact]
+    public void Issues_Are_Ordered_By_Line()
+    {
+        var issues = MarkdownDiagnostics.Analyze("# Title\n\na \n\n#### Deep\n\n![](pic.png)\n\n[]()\n\n# Title\n");
+        Assert.True(issues.Count >= 4);
+        Assert.Equal(issues.Select(issue => issue.Line).Order(), issues.Select(issue => issue.Line));
+    }
+
     [Fact]
     public void HeadingRail_Plans_Marks()
     {
