@@ -18,10 +18,11 @@
         </Grid>
         <Grid x:Name="ToolbarRow" Grid.Row="1" ColumnSpacing="2"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <DropDownButton x:Name="SectionButton" HorizontalAlignment="Left" Height="32" Padding="8,0,6,0" Background="{ThemeResource SubtleFillColorTransparentBrush}" BorderBrush="Transparent" CornerRadius="6">
-                <StackPanel Orientation="Horizontal" Spacing="8">
+                <!-- A Grid, unlike a horizontal StackPanel, gives the text a finite width, so trimming applies. -->
+                <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                     <FontIcon x:Name="SectionIcon" FontSize="14"/>
-                    <TextBlock x:Name="SectionText" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                </StackPanel>
+                    <TextBlock x:Name="SectionText" Grid.Column="1" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                </Grid>
                 <DropDownButton.Flyout><MenuFlyout Placement="BottomEdgeAlignedLeft">
                     <RadioMenuFlyoutItem x:Name="SectionAllItem" GroupName="Section" Tag="All" Click="OnSectionClick"><RadioMenuFlyoutItem.Icon><FontIcon Glyph="&#xE8F1;"/></RadioMenuFlyoutItem.Icon></RadioMenuFlyoutItem>
                     <RadioMenuFlyoutItem x:Name="SectionFavoritesItem" GroupName="Section" Tag="Favorites" Click="OnSectionClick"><RadioMenuFlyoutItem.Icon><FontIcon Glyph="&#xE734;"/></RadioMenuFlyoutItem.Icon></RadioMenuFlyoutItem>
@@ -53,10 +54,10 @@
         </Grid>
         <StackPanel x:Name="FilterChips" Grid.Row="2" Orientation="Horizontal" Spacing="6" Visibility="Collapsed">
             <Button x:Name="CategoryChip" Style="{StaticResource SidebarChipButtonStyle}" MaxWidth="124" Click="OnClearCategory">
-                <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock x:Name="CategoryChipText" TextTrimming="CharacterEllipsis"/><FontIcon Glyph="&#xE711;" FontSize="9"/></StackPanel>
+                <Grid ColumnSpacing="6"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock x:Name="CategoryChipText" TextTrimming="CharacterEllipsis"/><FontIcon Grid.Column="1" Glyph="&#xE711;" FontSize="9"/></Grid>
             </Button>
             <Button x:Name="TagChip" Style="{StaticResource SidebarChipButtonStyle}" MaxWidth="124" Click="OnClearTag">
-                <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock x:Name="TagChipText" TextTrimming="CharacterEllipsis"/><FontIcon Glyph="&#xE711;" FontSize="9"/></StackPanel>
+                <Grid ColumnSpacing="6"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock x:Name="TagChipText" TextTrimming="CharacterEllipsis"/><FontIcon Grid.Column="1" Glyph="&#xE711;" FontSize="9"/></Grid>
             </Button>
         </StackPanel>
         <Grid Grid.Row="3">
