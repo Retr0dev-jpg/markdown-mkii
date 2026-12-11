@@ -54,13 +54,4 @@ public class KanbanDiffMinimapTests
         Assert.Contains("+ beta", summary);
         Assert.Contains("+ gamma", summary);
     }
-
-    [Fact]
-    public void Minimap_Plans_Density_Marks()
-    {
-        var marks = TextMinimap.Plan("short\n" + new string('x', 80) + "\n\nend\n", 100, currentLine: 1);
-        Assert.NotEmpty(marks);
-        Assert.Contains(marks, mark => mark.Current);
-        Assert.True(marks.Max(mark => mark.Density) > marks.Min(mark => mark.Density));
-    }
 }

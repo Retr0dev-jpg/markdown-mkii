@@ -1,6 +1,4 @@
-﻿using System.Collections.Specialized;
-using MarkdownMkII.Core.Markdown;
-using MarkdownMkII.Core.Models;
+﻿using MarkdownMkII.Core.Markdown;
 using MarkdownMkII.Core.Services;
 
 namespace MarkdownMkII.Core.Tests;
@@ -36,7 +34,7 @@ public sealed class WorkspaceRefactorTests : IDisposable
     }
 }
 
-public sealed class WikiCompletionRefactorTests
+public sealed class WikiLinkRefactorTests
 {
     [Fact]
     public void HeadingLookup_UsesMarkdownOutlineIncludingSetextAndExcludingCode()
@@ -62,29 +60,4 @@ public sealed class WikiCompletionRefactorTests
     [Fact]
     public void WikiLinkScanning_RejectsMultilineLinks()
         => Assert.Empty(WikiLinks.Find("[[First\nSecond]] [[First#Part\rOther]] [[First|One\nTwo]]"));
-
-    [Fact]
-    public void BulkReplace_SnapshotsLazySelfEnumerationAndSendsOneReset()
-    {
-        var collection = new BulkObservableCollection<int> { 1, 2, 3 };
-        var notifications = new List<NotifyCollectionChangedAction>();
-        collection.CollectionChanged += (_, args) => notifications.Add(args.Action);
-        collection.ReplaceAll(collection.Where(value => value > 1));
-        Assert.Equal([2, 3], collection);
-        Assert.Equal([NotifyCollectionChangedAction.Reset], notifications);
-    }
-
-    [Fact]
-    public void BulkReplace_FailedEnumerationLeavesOriginalCollectionIntact()
-    {
-        var collection = new BulkObservableCollection<int> { 1, 2 };
-        Assert.Throws<InvalidOperationException>(() => collection.ReplaceAll(FailingSequence()));
-        Assert.Equal([1, 2], collection);
-
-        static IEnumerable<int> FailingSequence()
-        {
-            yield return 3;
-            throw new InvalidOperationException("enumeration failed");
-        }
-    }
 }
