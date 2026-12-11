@@ -70,14 +70,34 @@ public static class HeadingFold
     public static bool Toggle(ISet<int> foldedStarts, IReadOnlyList<OutlineNode> outline, int line)
     {
         var node = NodeAt(outline, line);
-        if (node is null || !HasBody(node))
+        return node is not null && HasBody(node) && Flip(foldedStarts, node.SourceLine);
+    }
+
+    /// <summary>
+    /// Toggles the heading that starts on <paramref name="line"/>, else the innermost code fence or list item
+    /// around it, else the section around it.
+    /// </summary>
+    public static bool ToggleAt(ISet<int> foldedStarts, IReadOnlyList<OutlineNode> outline, string text, int line)
+    {
+        if (outline?.FirstOrDefault(node => node.SourceLine == line && HasBody(node)) is { } heading)
         {
-            return false;
+            return Flip(foldedStarts, heading.SourceLine);
         }
 
-        if (!foldedStarts.Add(node.SourceLine))
+        var map = new LineMap(text ?? string.Empty);
+        if (FenceFold.Innermost(FenceFold.Ranges(map).Concat(ListFold.Ranges(map)), line) is { } block)
         {
-            foldedStarts.Remove(node.SourceLine);
+            return Flip(foldedStarts, block.StartLine);
+        }
+
+        return Toggle(foldedStarts, outline ?? [], line);
+    }
+
+    private static bool Flip(ISet<int> foldedStarts, int start)
+    {
+        if (!foldedStarts.Add(start))
+        {
+            foldedStarts.Remove(start);
         }
 
         return true;

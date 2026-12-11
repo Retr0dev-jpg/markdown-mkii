@@ -3,9 +3,10 @@
 public static class ListFold
 {
     public static IReadOnlyList<FenceRange> Ranges(string markdown)
+        => Ranges(new LineMap(markdown ?? string.Empty));
+
+    internal static List<FenceRange> Ranges(LineMap map)
     {
-        markdown ??= string.Empty;
-        var map = new LineMap(markdown);
         var codeLines = MarkdownFence.CodeLines(map);
         var ranges = new List<FenceRange>();
         for (var line = 0; line < map.LineCount; line++)
@@ -49,7 +50,7 @@ public static class ListFold
     }
 
     public static FenceRange? At(IReadOnlyList<FenceRange> ranges, int line)
-        => FenceFold.At(ranges, line);
+        => FenceFold.Innermost(ranges, line);
 
     public static bool Toggle(ISet<int> foldedStarts, string markdown, int line)
     {
