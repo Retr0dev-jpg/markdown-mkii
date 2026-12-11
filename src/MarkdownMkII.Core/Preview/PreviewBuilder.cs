@@ -270,25 +270,21 @@ public static class PreviewBuilder
         foreach (var row in table.OfType<TableRow>())
         {
             totalRows++;
-            var cells = row.OfType<TableCell>()
-                .Select(cell => (IReadOnlyList<PreviewInline>)cell.Descendants<ParagraphBlock>()
-                    .SelectMany((paragraph, index) => (index == 0 ? Array.Empty<PreviewInline>() : [new LineBreakInline(true)]).Concat(ConvertInlines(paragraph.Inline, ctx)))
-                    .ToList())
-                .Take(MaxTableColumns)
-                .ToList();
-            totalColumns = Math.Max(totalColumns, row.OfType<TableCell>().Count());
-
-            if (row.IsHeader && header.Count == 0)
+            totalColumns = Math.Max(totalColumns, row.Count);
+            var isHeader = row.IsHeader && header.Count == 0;
+            // Rows that are not shown are only counted: their links, embeds and formulas are never resolved.
+            if (!isHeader && ++bodyRows > MaxTableRows)
             {
-                header.Add(cells);
                 continue;
             }
 
-            bodyRows++;
-            if (rows.Count < MaxTableRows)
-            {
-                rows.Add(cells);
-            }
+            var cells = row.OfType<TableCell>()
+                .Take(MaxTableColumns)
+                .Select(cell => (IReadOnlyList<PreviewInline>)cell.Descendants<ParagraphBlock>()
+                    .SelectMany((paragraph, index) => (index == 0 ? Array.Empty<PreviewInline>() : [new LineBreakInline(true)]).Concat(ConvertInlines(paragraph.Inline, ctx)))
+                    .ToList())
+                .ToList();
+            (isHeader ? header : rows).Add(cells);
         }
 
         var truncated = bodyRows > MaxTableRows || totalColumns > MaxTableColumns;
