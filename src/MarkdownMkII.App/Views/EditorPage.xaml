@@ -65,7 +65,7 @@
                     <Button x:Uid="FindNext" Click="OnFindNext" />
                     <Button x:Uid="FindReplace" Click="OnReplace" />
                     <Button x:Uid="FindReplaceAll" Click="OnReplaceAll" />
-                    <TextBlock x:Name="FindCount" VerticalAlignment="Center" Opacity="0.7" />
+                    <TextBlock x:Name="FindCount" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
             </ScrollViewer>
         </Grid>
@@ -102,7 +102,10 @@
                             <ColumnDefinition x:Name="HeadingRailColumn" Width="14" />
                         </Grid.ColumnDefinitions>
                         <Grid x:Name="LineNumberScroller" IsHitTestVisible="False">
-                            <Canvas x:Name="LineNumbers" Width="36" Opacity="0.45"/>
+                            <!-- Canvas has no Foreground: the presenter passes the theme brush to the number labels. -->
+                            <ContentPresenter HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Foreground="{ThemeResource TextFillColorTertiaryBrush}">
+                                <Canvas x:Name="LineNumbers" Width="36"/>
+                            </ContentPresenter>
                         </Grid>
                         <Grid Grid.Column="1">
                             <RichEditBox
@@ -226,7 +229,7 @@
                     <StackPanel>
                         <TextBlock x:Uid="OutlineTitle" Style="{ThemeResource SubtitleTextBlockStyle}" />
                         <TextBox x:Name="OutlineFilterBox" x:Uid="OutlineFilter" TextChanged="OnOutlineFilterChanged" Margin="0,4,0,8" />
-                        <TextBlock x:Name="TagsLine" Opacity="0.7" TextWrapping="Wrap" />
+                        <TextBlock x:Name="TagsLine" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                     </StackPanel>
                     <ListView
                         x:Name="OutlineList"
@@ -270,7 +273,7 @@
         </Grid>
 
         <Grid x:Name="StatusBar" Grid.Row="3" Padding="28,4,18,10" ColumnSpacing="12">
-            <Grid.Resources><Style TargetType="TextBlock"><Setter Property="FontSize" Value="10" /></Style></Grid.Resources>
+            <Grid.Resources><Style TargetType="TextBlock"><Setter Property="FontSize" Value="10" /><Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" /></Style></Grid.Resources>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -280,13 +283,13 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock x:Name="StatusPath" Opacity="0.7" TextTrimming="CharacterEllipsis" Tapped="OnStatusPathTapped" />
-            <TextBlock x:Name="StatusLine" Grid.Column="1" Opacity="0.7" Tapped="OnStatusLineTapped" />
-            <TextBlock x:Name="StatusHeading" Visibility="Collapsed" Grid.Column="2" Opacity="0.7" MaxWidth="280" TextTrimming="CharacterEllipsis" />
-            <TextBlock x:Name="StatusWords" Grid.Column="3" Opacity="0.7" />
-            <TextBlock x:Name="StatusChars" Visibility="Collapsed" Grid.Column="4" Opacity="0.7" />
-            <TextBlock x:Name="StatusRead" Grid.Column="5" Opacity="0.7" />
-            <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="6"><TextBlock x:Name="StatusEncoding" Opacity="0.7" VerticalAlignment="Center"/><Button x:Name="RetrySaveButton" x:Uid="ArchiveRetryButton" Click="OnRetrySave" Visibility="Collapsed" Padding="8,2" MinHeight="24"/></StackPanel>
+            <TextBlock x:Name="StatusPath" TextTrimming="CharacterEllipsis" Tapped="OnStatusPathTapped" />
+            <TextBlock x:Name="StatusLine" Grid.Column="1" Tapped="OnStatusLineTapped" />
+            <TextBlock x:Name="StatusHeading" Visibility="Collapsed" Grid.Column="2" MaxWidth="280" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="StatusWords" Grid.Column="3" />
+            <TextBlock x:Name="StatusChars" Visibility="Collapsed" Grid.Column="4" />
+            <TextBlock x:Name="StatusRead" Grid.Column="5" />
+            <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="6"><TextBlock x:Name="StatusEncoding" VerticalAlignment="Center"/><Button x:Name="RetrySaveButton" x:Uid="ArchiveRetryButton" Click="OnRetrySave" Visibility="Collapsed" Padding="8,2" MinHeight="24"/></StackPanel>
         </Grid>
         <Border x:Name="MinimapPanel" Grid.Column="1" Grid.RowSpan="4"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1,0,0,0"

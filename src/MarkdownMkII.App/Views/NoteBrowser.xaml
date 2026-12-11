@@ -103,12 +103,12 @@
                             <Grid ColumnSpacing="6"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <TextBlock Text="{x:Bind Title, Mode=OneWay}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                                    <FontIcon Glyph="&#xE735;" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{x:Bind IsFavorite, Mode=OneWay}"/>
-                                    <FontIcon Glyph="{x:Bind ProtectionGlyph, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{x:Bind IsProtected, Mode=OneWay}"/>
-                                    <TextBlock Text="{x:Bind ModifiedLabel, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource TextFillColorTertiaryBrush}"/>
+                                    <FontIcon Glyph="&#xE735;" FontSize="11" Opacity="{ThemeResource NoteCardSecondaryOpacity}" Visibility="{x:Bind IsFavorite, Mode=OneWay}"/>
+                                    <FontIcon Glyph="{x:Bind ProtectionGlyph, Mode=OneWay}" FontSize="11" Opacity="{ThemeResource NoteCardSecondaryOpacity}" Visibility="{x:Bind IsProtected, Mode=OneWay}"/>
+                                    <TextBlock Text="{x:Bind ModifiedLabel, Mode=OneWay}" FontSize="11" Opacity="{ThemeResource NoteCardTertiaryOpacity}"/>
                                 </StackPanel>
                             </Grid>
-                            <TextBlock Text="{x:Bind Description, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{x:Bind Description, Mode=OneWay}" FontSize="12" Opacity="{ThemeResource NoteCardSecondaryOpacity}" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                         <Button Grid.Column="2" x:Uid="ArchiveNoteMenuButton" Style="{StaticResource SidebarIconButtonStyle}" Width="24" Height="28" Opacity="0" Click="OnNoteMenu" GotFocus="OnCardMenuFocus" LostFocus="OnCardMenuFocus" Tag="{x:Bind Note, Mode=OneWay}"><FontIcon Glyph="&#xE712;" FontSize="14"/></Button>
                     </Grid>
