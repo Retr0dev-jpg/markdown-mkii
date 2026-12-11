@@ -306,7 +306,7 @@ public sealed partial class EditorPage
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Editor", "Sincronizzazione inversa non riuscita", ex);
+            DiagnosticsService.LogError("Editor", "Editor could not follow the preview", ex);
         }
     }
 
@@ -352,7 +352,7 @@ public sealed partial class EditorPage
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Editor", "Sincronizzazione scorrimento non riuscita", ex);
+            DiagnosticsService.LogError("Editor", "Preview could not follow the editor", ex);
         }
     }
 

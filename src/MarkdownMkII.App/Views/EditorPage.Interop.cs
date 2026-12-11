@@ -40,7 +40,7 @@ public sealed partial class EditorPage
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Editor", "Condivisione non disponibile", ex);
+            DiagnosticsService.LogError("Editor", "Share is not available", ex);
         }
     }
 
@@ -61,7 +61,7 @@ public sealed partial class EditorPage
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Editor", "Condivisione fallita", ex);
+            DiagnosticsService.LogError("Editor", "Share failed", ex);
             args.Request.FailWithDisplayText(Strings.T("ShareFailed"));
         }
         finally
@@ -98,7 +98,7 @@ public sealed partial class EditorPage
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Editor", "Stampa non disponibile", ex);
+            DiagnosticsService.LogError("Editor", "Print is not available", ex);
         }
     }
 

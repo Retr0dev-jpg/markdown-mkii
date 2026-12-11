@@ -76,7 +76,7 @@ public sealed partial class EditorPage
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Editor", "Apertura del collegamento non riuscita", ex);
+            DiagnosticsService.LogError("Editor", "Linked note could not be opened", ex);
         }
     }
 

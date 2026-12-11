@@ -132,7 +132,7 @@ public sealed partial class EditorPage
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Editor", "Interlinea non applicata", ex);
+            DiagnosticsService.LogError("Editor", "Line spacing could not be applied", ex);
         }
         EditorBox.IsSpellCheckEnabled = editor.SpellCheck;
         EditorBox.DisabledFormattingAccelerators = DisabledFormattingAccelerators.All;

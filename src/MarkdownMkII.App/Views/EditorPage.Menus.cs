@@ -275,6 +275,6 @@ public sealed partial class EditorPage
             ProtectedClipboard.SetContent(package, tab.Metadata?.IsProtected == true);
             if (cut) ViewModel.ApplyEdit((text, offset, count) => MarkdownEditing.InsertText(text, offset, count, string.Empty));
         }
-        catch (Exception ex) { Services.DiagnosticsService.LogError("Editor", "Copia della selezione non riuscita", ex); }
+        catch (Exception ex) { Services.DiagnosticsService.LogError("Editor", "Selection could not be copied", ex); }
     }
 }

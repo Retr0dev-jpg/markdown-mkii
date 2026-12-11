@@ -65,7 +65,7 @@ public sealed partial class EditorPage
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Editor", "Evidenziazione non applicata", ex);
+            DiagnosticsService.LogError("Editor", "Highlighting could not be applied", ex);
         }
     }
 
@@ -208,7 +208,7 @@ public sealed partial class EditorPage
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Preview", "Anteprima non aggiornata", ex);
+            DiagnosticsService.LogError("Preview", "Preview could not be refreshed", ex);
         }
         finally
         {

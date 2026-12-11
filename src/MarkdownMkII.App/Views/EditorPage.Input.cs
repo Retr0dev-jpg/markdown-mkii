@@ -23,7 +23,7 @@ public sealed partial class EditorPage
         if (tab is null || NoteSecurity.Blocking) { e.Handled = true; return; }
         DataPackageView view;
         try { view = Clipboard.GetContent(); }
-        catch (Exception ex) { DiagnosticsService.LogError("Editor", "Appunti non leggibili", ex); return; }
+        catch (Exception ex) { DiagnosticsService.LogError("Editor", "Clipboard could not be read", ex); return; }
         if (!view.Contains(StandardDataFormats.StorageItems) && !view.Contains(StandardDataFormats.Bitmap) && !view.Contains(StandardDataFormats.Text))
             return;
         e.Handled = true;
@@ -75,7 +75,7 @@ public sealed partial class EditorPage
                 }
                 catch (Exception ex)
                 {
-                    DiagnosticsService.LogError("Editor", "Incolla HTML non convertito", ex);
+                    DiagnosticsService.LogError("Editor", "Pasted HTML could not be converted", ex);
                 }
             }
 
@@ -84,7 +84,7 @@ public sealed partial class EditorPage
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Editor", "Incolla come testo semplice non riuscito", ex);
+            DiagnosticsService.LogError("Editor", "Paste failed", ex);
         }
     }
 
@@ -112,7 +112,7 @@ public sealed partial class EditorPage
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Editor", "Apertura del file trascinato non riuscita", ex);
+            DiagnosticsService.LogError("Editor", "Dropped file could not be opened", ex);
         }
         return true;
     }
@@ -216,7 +216,7 @@ public sealed partial class EditorPage
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Editor", "Trascinamento non riuscito", ex);
+            DiagnosticsService.LogError("Editor", "Drop failed", ex);
         }
     }
 
