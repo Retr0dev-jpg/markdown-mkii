@@ -316,4 +316,16 @@ public class PlantUmlConversionTests
     {
         Assert.False(PlantUmlParser.TryParse("@startjson\n{\"a\": \"\uD800\"}\n@endjson", out _));
     }
+
+    [Theory]
+    [InlineData("[1, true, \"a\", {\"b\": 1}]", "1|true|a|[3]|b: 1", "[3]>b: 1")]
+    [InlineData("[{\"a\": 1}, {\"b\": 2}]", "[0]|a: 1|[1]|b: 2", "[0]>a: 1 [1]>b: 2")]
+    [InlineData("<style>\njsonDiagram { node { BackGroundColor Khaki } }\n</style>\n#highlight \"a\"\n{\"a\": {\"b\": 1}}", "a|b: 1", "a>b: 1")]
+    public void Json_Roots_Are_Read_Whole(string body, string labels, string edges)
+    {
+        var diagram = Parse("@startjson\n" + body + "\n@endjson");
+        Assert.Equal(labels, string.Join("|", diagram.Nodes.Select(node => node.Label)));
+        var label = diagram.Nodes.ToDictionary(node => node.Id, node => node.Label);
+        Assert.Equal(edges, string.Join(" ", diagram.Edges.Select(edge => label[edge.From] + ">" + label[edge.To])));
+    }
 }

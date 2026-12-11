@@ -1,4 +1,6 @@
-﻿using System.Text.Json;
+﻿using System.Globalization;
+using System.Text;
+using System.Text.Json;
 
 namespace MarkdownMkII.Core.Text;
 
@@ -7,16 +9,10 @@ public static partial class PlantUmlParser
     private static bool TryParseJson(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
-        var json = ExtractJson(code);
-        if (json is null)
-        {
-            return false;
-        }
-
         JsonDocument doc;
         try
         {
-            doc = JsonDocument.Parse(json);
+            doc = JsonDocument.Parse(JsonBody(code), new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
         }
         catch (Exception ex) when (ex is JsonException or ArgumentException)
         {
@@ -37,6 +33,14 @@ public static partial class PlantUmlParser
                     WalkJson(prop.Value, null, prop.Name, nodes, edges, ref index);
                 }
             }
+            else if (root.ValueKind == JsonValueKind.Array)
+            {
+                var itemIndex = 0;
+                foreach (var item in root.EnumerateArray())
+                {
+                    WalkJson(item, null, ItemLabel(item, itemIndex++), nodes, edges, ref index);
+                }
+            }
             else
             {
                 WalkJson(root, null, JsonPrimitive(root), nodes, edges, ref index);
@@ -52,24 +56,35 @@ public static partial class PlantUmlParser
         }
     }
 
-    private static string? ExtractJson(string code)
+    /// <summary>The JSON value of a @startjson block: what is left without the directives, #highlight lines and style blocks.</summary>
+    private static string JsonBody(string code)
     {
-        var startObj = code.IndexOf('{');
-        var endObj = code.LastIndexOf('}');
-        if (startObj >= 0 && endObj > startObj)
+        var body = new StringBuilder();
+        var inStyle = false;
+        foreach (var raw in Split(code))
         {
-            return code[startObj..(endObj + 1)];
+            var line = raw.Trim();
+            if (inStyle || line.StartsWith("<style>", StringComparison.OrdinalIgnoreCase))
+            {
+                inStyle = !line.Contains("</style>", StringComparison.OrdinalIgnoreCase);
+                continue;
+            }
+
+            if (!line.StartsWith("@start", StringComparison.OrdinalIgnoreCase) &&
+                !line.StartsWith("@end", StringComparison.OrdinalIgnoreCase) &&
+                !line.StartsWith("#highlight", StringComparison.OrdinalIgnoreCase))
+            {
+                body.Append(raw).Append('\n');
+            }
         }
 
-        var startArr = code.IndexOf('[');
-        var endArr = code.LastIndexOf(']');
-        if (startArr >= 0 && endArr > startArr)
-        {
-            return code[startArr..(endArr + 1)];
-        }
-
-        return null;
+        return body.ToString();
     }
+
+    private static string ItemLabel(JsonElement item, int index)
+        => item.ValueKind is JsonValueKind.Object or JsonValueKind.Array
+            ? "[" + index.ToString(CultureInfo.InvariantCulture) + "]"
+            : JsonPrimitive(item);
 
     private static void WalkJson(
         JsonElement element,
@@ -118,11 +133,7 @@ public static partial class PlantUmlParser
             var itemIndex = 0;
             foreach (var item in element.EnumerateArray())
             {
-                var itemLabel = item.ValueKind is JsonValueKind.Object or JsonValueKind.Array
-                    ? "[" + itemIndex.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]"
-                    : JsonPrimitive(item);
-                WalkJson(item, id, itemLabel, nodes, edges, ref index);
-                itemIndex++;
+                WalkJson(item, id, ItemLabel(item, itemIndex++), nodes, edges, ref index);
             }
 
             return;
