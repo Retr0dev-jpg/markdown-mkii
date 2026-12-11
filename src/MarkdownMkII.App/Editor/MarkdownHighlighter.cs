@@ -4,6 +4,8 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
+using Windows.UI.ViewManagement;
+using PreviewPalette = MarkdownMkII.Preview.PreviewPalette;
 
 namespace MarkdownMkII.Editor;
 
@@ -41,6 +43,8 @@ public sealed class MarkdownHighlighter
             document.BatchDisplayUpdates();
             var isDark = box.ActualTheme == ElementTheme.Dark
                 || (box.ActualTheme == ElementTheme.Default && Application.Current.RequestedTheme == ApplicationTheme.Dark);
+            // Contrast themes define every color; fixed span colors could vanish on their backgrounds.
+            var highContrast = PreviewPalette.IsHighContrast;
             var range = document.GetRange(0, Math.Max(0, text.Length));
             // Read resolved control brushes so explicit and system themes use the same native colors.
             if (box.Foreground is SolidColorBrush foreground)
@@ -50,9 +54,11 @@ public sealed class MarkdownHighlighter
                 range.CharacterFormat.BackgroundColor = background.Color;
             range.CharacterFormat.Hidden = FormatEffect.Off;
 
-            var spans = syntax is null
-                ? MarkdownSpanClassifier.Classify(text, largeFile)
-                : MarkdownSpanClassifier.Classify(syntax, text, largeFile);
+            var spans = highContrast
+                ? []
+                : syntax is null
+                    ? MarkdownSpanClassifier.Classify(text, largeFile)
+                    : MarkdownSpanClassifier.Classify(syntax, text, largeFile);
             foreach (var span in spans)
             {
                 if (span.Start < 0 || span.Length <= 0)
@@ -73,7 +79,9 @@ public sealed class MarkdownHighlighter
 
             if (findMatches is { Count: > 0 })
             {
-                var highlight = isDark ? Color.FromArgb(255, 180, 140, 24) : Color.FromArgb(255, 255, 213, 79);
+                var highlight = highContrast
+                    ? PreviewPalette.SystemColor(UIElementType.Highlight)
+                    : isDark ? Color.FromArgb(255, 180, 140, 24) : Color.FromArgb(255, 255, 213, 79);
                 var limit = Math.Min(findMatches.Count, 200);
                 for (var i = 0; i < limit; i++)
                 {
@@ -87,6 +95,10 @@ public sealed class MarkdownHighlighter
 
                     var marked = document.GetRange(start, end);
                     marked.CharacterFormat.BackgroundColor = highlight;
+                    if (highContrast)
+                    {
+                        marked.CharacterFormat.ForegroundColor = PreviewPalette.SystemColor(UIElementType.HighlightText);
+                    }
                 }
             }
 

@@ -1,6 +1,7 @@
 ﻿using MarkdownMkII.Core.Preview;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
+using Windows.UI.ViewManagement;
 using Color = Windows.UI.Color;
 
 namespace MarkdownMkII.Preview;
@@ -11,26 +12,47 @@ namespace MarkdownMkII.Preview;
 /// </summary>
 internal sealed class PreviewPalette
 {
+    private static readonly AccessibilitySettings Accessibility = new();
+    private static readonly UISettings System = new();
+
     private readonly Dictionary<string, Brush> brushes = new(StringComparer.Ordinal);
     private readonly Dictionary<CodeTokenKind, Brush?> tokens = [];
     private readonly string[] themeNames;
 
-    private PreviewPalette(bool dark)
+    private PreviewPalette(bool dark, bool highContrast)
     {
         IsDark = dark;
+        HighContrast = highContrast;
         // WinUI names the dark dictionary "Default".
-        themeNames = dark ? ["Dark", "Default"] : ["Light"];
+        themeNames = highContrast ? ["HighContrast"] : dark ? ["Dark", "Default"] : ["Light"];
     }
 
+    /// <summary>Dark background: picks the diagram theme and code colors.</summary>
     public bool IsDark { get; }
 
-    /// <summary>Palette of the window content, which carries the app theme.</summary>
-    public static PreviewPalette Current() => new(App.MainWindow?.Content is FrameworkElement root
-        ? root.ActualTheme == ElementTheme.Dark
-        : Application.Current.RequestedTheme == ApplicationTheme.Dark);
+    /// <summary>A Windows contrast theme: code tokens keep its text color instead of fixed colors.</summary>
+    public bool HighContrast { get; }
+
+    public static bool IsHighContrast => Accessibility.HighContrast;
+
+    /// <summary>Palette of the window content, which carries the app theme; a contrast theme overrides it.</summary>
+    public static PreviewPalette Current()
+    {
+        if (IsHighContrast)
+        {
+            var window = SystemColor(UIElementType.Window);
+            return new(0.2126 * window.R + 0.7152 * window.G + 0.0722 * window.B < 128, highContrast: true);
+        }
+
+        return new(App.MainWindow?.Content is FrameworkElement root
+            ? root.ActualTheme == ElementTheme.Dark
+            : Application.Current.RequestedTheme == ApplicationTheme.Dark, highContrast: false);
+    }
 
     /// <summary>Paper is white whatever the screen theme: dark text, light-theme code colors and diagrams.</summary>
-    public static PreviewPalette Print() => new(dark: false);
+    public static PreviewPalette Print() => new(dark: false, highContrast: false);
+
+    public static Color SystemColor(UIElementType element) => System.UIElementColor(element);
 
     public Brush Brush(string key)
     {
@@ -48,7 +70,7 @@ internal sealed class PreviewPalette
     {
         if (!tokens.TryGetValue(kind, out var brush))
         {
-            brush = TokenColor(kind, IsDark) is { } color ? new SolidColorBrush(color) : null;
+            brush = !HighContrast && TokenColor(kind, IsDark) is { } color ? new SolidColorBrush(color) : null;
             tokens[kind] = brush;
         }
 
