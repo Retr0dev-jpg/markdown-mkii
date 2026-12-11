@@ -1,6 +1,4 @@
-﻿using System.Globalization;
-using System.Security.Cryptography;
-using System.Text;
+﻿using System.Text;
 using System.Text.RegularExpressions;
 using MarkdownMkII.Core.Text;
 using Microsoft.Data.Sqlite;

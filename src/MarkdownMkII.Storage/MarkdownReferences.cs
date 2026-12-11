@@ -1,5 +1,4 @@
-﻿using Markdig;
-using Markdig.Syntax;
+﻿using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 using MarkdownMkII.Core.Markdown;
 

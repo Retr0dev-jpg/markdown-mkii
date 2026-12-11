@@ -1,9 +1,6 @@
 ﻿using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
-using Markdig;
-using Markdig.Syntax;
-using Markdig.Syntax.Inlines;
 using MarkdownMkII.Core.Markdown;
 using MarkdownMkII.Core.Services;
 using MarkdownMkII.Core.Text;
