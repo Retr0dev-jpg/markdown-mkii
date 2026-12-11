@@ -9,6 +9,16 @@ namespace MarkdownMkII.Storage;
 /// <param name="Root">The folder the user selected (or the file's own folder): links in the file may read only files inside it.</param>
 public sealed record ImportCandidate(string Path, string Title, long Size, string? Root = null);
 public sealed record ImportResult(IReadOnlyList<string> NoteIds, IReadOnlyList<string> Warnings);
+/// <summary>
+/// An export that did not write every note, which is not a file error: <see cref="Result"/> lists the notes written and
+/// those that failed, and its <see cref="BulkResult.NotExecuted"/> counts the notes a lock or unlock left out.
+/// </summary>
+public sealed class ExportIncompleteException(BulkResult result) : Exception(result.NotExecuted > 0
+    ? "The export stopped because the protected notes were locked or unlocked."
+    : "Some notes could not be exported.")
+{
+    public BulkResult Result => result;
+}
 public sealed partial class MarkdownTransfer(NoteDatabase database)
 {
     /// <summary>Larger Markdown files are not imported: the note is parsed, indexed and copied in memory several times. Same limit as opening a file.</summary>
@@ -263,9 +273,8 @@ public sealed partial class MarkdownTransfer(NoteDatabase database)
             if (note.IsLocked) throw new NoteLockedException();
         var result = await ExportDetailedAsync(selected, folder, progress, token);
         token.ThrowIfCancellationRequested();
-        if (result.FailedIds.Count > 0) throw new IOException("Some notes could not be exported.");
         // A lock or unlock in the meantime stops the export without cancelling the token.
-        if (result.NotExecuted > 0) throw new IOException("The export stopped because the protected notes were locked or unlocked.");
+        if (result.FailedIds.Count > 0 || result.NotExecuted > 0) throw new ExportIncompleteException(result);
     }
     public Task<BulkResult> ExportDetailedAsync(IEnumerable<string> ids, string folder, IProgress<BulkProgress>? progress = null, CancellationToken token = default)
     {
@@ -275,6 +284,7 @@ public sealed partial class MarkdownTransfer(NoteDatabase database)
     private async Task<BulkResult> ExportCoreAsync(IReadOnlyList<string> ids, string folder, IProgress<BulkProgress>? progress, CancellationToken token)
     {
         var completed = new List<string>(); var failed = new List<string>();
+        var deleted = 0;
         // A lock changes the session: text already decrypted must not be written after it.
         var session = database.SessionVersion;
         bool Locked() => database.SessionVersion != session || token.IsCancellationRequested;
@@ -308,7 +318,10 @@ public sealed partial class MarkdownTransfer(NoteDatabase database)
             var note = await database.GetAsync(summary.Id, token);
             if (Locked()) break;
             if (note is null)
+            {
+                deleted++;
                 continue;
+            }
             var text = note.Markdown;
             foreach (var link in MarkdownReference.Parse(text).OrderByDescending(r => r.Start))
             {
@@ -322,13 +335,9 @@ public sealed partial class MarkdownTransfer(NoteDatabase database)
                     if (!AttachmentId().IsMatch(id))
                         continue;
                     var name = await database.AttachmentNameAsync(id, note.Summary.Id);
-                    if (name is null)
+                    if (name is null || AttachmentPath(Path.Combine(folder, "attachments"), id, name) is not { } destination)
                         continue;
-                    var extension = Path.GetExtension(name);
-                    var relative = "attachments/" + id + (FileExtension().IsMatch(extension) ? extension : "");
-                    var destination = Path.Combine(folder, relative.Replace('/', Path.DirectorySeparatorChar));
-                    if (!IsUnder(Path.GetFullPath(folder), Path.GetFullPath(destination)))
-                        continue;
+                    var relative = "attachments/" + Path.GetFileName(destination);
                     Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                     if (!File.Exists(destination))
                     {
@@ -370,7 +379,23 @@ public sealed partial class MarkdownTransfer(NoteDatabase database)
             { failed.Add(summary.Id); }
             progress?.Report(new(completed.Count, 0, failed.Count, ids.Count));
         }
-        return new(completed, [], failed, ids.Count - notes.Count, notes.Count - completed.Count - failed.Count, false);
+        // A note deleted meanwhile is skipped, like one already gone: only the notes a stop left out are not executed.
+        return new(completed, [], failed, ids.Count - notes.Count + deleted, notes.Count - completed.Count - failed.Count - deleted, false);
+    }
+
+    /// <summary>
+    /// The file in <paramref name="folder"/> that receives attachment <paramref name="id"/> outside the archive, or null
+    /// for an id the app does not create. The id comes from note text and the name from the archive, so neither may shape
+    /// the path: only a plain extension is kept, and the file must stay inside the folder.
+    /// </summary>
+    public static string? AttachmentPath(string folder, string id, string name)
+    {
+        if (!AttachmentId().IsMatch(id))
+            return null;
+        var extension = Path.GetExtension(name);
+        var root = Path.GetFullPath(folder);
+        var path = Path.GetFullPath(Path.Combine(root, id + (FileExtension().IsMatch(extension) ? extension : "")));
+        return IsUnder(root, path) ? path : null;
     }
 
     // App ids are SHA-256 hex or p-<note id>-<hex>; letters, digits, '-' and '_' cannot leave a folder.

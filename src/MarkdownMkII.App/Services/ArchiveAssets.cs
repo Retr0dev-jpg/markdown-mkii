@@ -116,7 +116,7 @@ public static class ArchiveAssets
             if (NoteSecurity.Blocking) return;
             var folder = Path.Combine(AppPaths.Root, "attachment-cache");
             Directory.CreateDirectory(folder);
-            var path = Path.Combine(folder, id + Path.GetExtension(name));
+            if (MarkdownTransfer.AttachmentPath(folder, id, name) is not { } path) return;
             await AttachmentFiles.EnsureCachedCopyAsync(path, id, output => NoteArchive.Database.CopyAttachmentAsync(id, output));
             await LocalFileLauncher.OpenAsync(path);
         }

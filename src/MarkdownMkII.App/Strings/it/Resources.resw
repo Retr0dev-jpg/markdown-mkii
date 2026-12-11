@@ -533,6 +533,8 @@
   <data name="ArchiveDeleteConfirm" xml:space="preserve"><value>Eliminare definitivamente «{0}»? Viene eliminata anche la cronologia delle versioni. L’operazione non si può annullare.</value></data>
   <data name="ArchiveEmpty" xml:space="preserve"><value>Nessuna nota. Crea una nota o importa i tuoi file Markdown.</value></data>
   <data name="ArchiveExport" xml:space="preserve"><value>Esporta Markdown…</value></data>
+  <data name="ArchiveExportPartial" xml:space="preserve"><value>Note esportate: {0}. Note che non è stato possibile esportare: {1}, ad esempio perché danneggiate.</value></data>
+  <data name="ArchiveExportStopped" xml:space="preserve"><value>L’esportazione si è interrotta perché nel frattempo le note protette sono state bloccate o sbloccate. Note esportate: {0}. Note non esportate: {1}.</value></data>
   <data name="ArchiveImport" xml:space="preserve"><value>Importa note</value></data>
   <data name="ArchiveImportSelected" xml:space="preserve"><value>Importa selezionate</value></data>
   <data name="ArchiveImportWarnings" xml:space="preserve"><value>Risultato dell’importazione</value></data>

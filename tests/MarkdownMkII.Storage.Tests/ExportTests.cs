@@ -87,6 +87,30 @@ public sealed class ExportTests : IDisposable
         Assert.Contains("(attachments/" + hash + ")", exported);
     }
 
+    // The HTML export and the attachment cache used the id from the note text as a file name: a restored backup
+    // could make them write outside their folder.
+    [Theory]
+    [InlineData("C:/Users/Public/evil", "x.bat")]
+    [InlineData("../../evil", "x.png")]
+    [InlineData("..\\evil", "x.png")]
+    [InlineData("\\\\host\\share\\evil", "x.png")]
+    [InlineData("evil:stream", "x.png")]
+    [InlineData("", "x.png")]
+    public void AnAttachmentIdThatCouldNameAnotherFileHasNoPath(string id, string name)
+        => Assert.Null(MarkdownTransfer.AttachmentPath(Output, id, name));
+
+    [Fact]
+    public void AnAttachmentPathStaysInItsFolderWithAPlainExtension()
+    {
+        var hash = new string('a', 64);
+        var protectedId = "p-" + new string('b', 32) + "-" + new string('c', 64);
+
+        Assert.Equal(Path.Combine(Output, hash + ".png"), MarkdownTransfer.AttachmentPath(Output, hash, "photo.png"));
+        Assert.Equal(Path.Combine(Output, protectedId + ".pdf"), MarkdownTransfer.AttachmentPath(Output, protectedId, "Report.pdf"));
+        Assert.Equal(Path.Combine(Output, hash), MarkdownTransfer.AttachmentPath(Output, hash, "x.p:ng"));
+        Assert.Equal(Path.Combine(Output, hash), MarkdownTransfer.AttachmentPath(Output, hash, "no extension"));
+    }
+
     [Fact]
     public async Task AnExportStoppedByASessionChangeIsAnError()
     {
@@ -96,11 +120,33 @@ public sealed class ExportTests : IDisposable
         for (var i = 0; i < 3; i++)
             ids.Add((await db.CreateAsync("Note " + i, "text")).Summary.Id);
 
-        var error = await Assert.ThrowsAsync<IOException>(() => new MarkdownTransfer(db).ExportAsync(ids, Output,
+        var error = await Assert.ThrowsAsync<ExportIncompleteException>(() => new MarkdownTransfer(db).ExportAsync(ids, Output,
             new InlineProgress(_ => db.LockAsync().GetAwaiter().GetResult())));
 
         Assert.Single(Directory.GetFiles(Output, "*.md"));
+        Assert.Single(error.Result.ChangedIds);
+        Assert.Empty(error.Result.FailedIds);
+        Assert.Equal(2, error.Result.NotExecuted);
         Assert.DoesNotContain("could not be exported", error.Message);
+    }
+
+    [Fact]
+    public async Task ANoteDeletedDuringTheExportIsSkippedRatherThanReportedAsAStop()
+    {
+        var db = Database;
+        var first = await db.CreateAsync("First", "one");
+        var second = await db.CreateAsync("Second", "two");
+        var deleted = false;
+
+        await new MarkdownTransfer(db).ExportAsync([first.Summary.Id, second.Summary.Id], Output, new InlineProgress(_ =>
+        {
+            if (deleted) return;
+            deleted = true;
+            db.SetStateAsync(second.Summary.Id, false, true).GetAwaiter().GetResult();
+            db.DeletePermanentlyAsync(second.Summary.Id).GetAwaiter().GetResult();
+        }));
+
+        Assert.Equal(["First.md"], Directory.GetFiles(Output, "*.md").Select(Path.GetFileName));
     }
 
     [Fact]
@@ -116,7 +162,11 @@ public sealed class ExportTests : IDisposable
         Assert.Equal([damaged.Summary.Id], result.FailedIds);
         Assert.Equal([fine.Summary.Id], result.ChangedIds);
         Assert.True(File.Exists(Path.Combine(Output, "Fine.md")));
-        await Assert.ThrowsAsync<IOException>(() => new MarkdownTransfer(db).ExportAsync([damaged.Summary.Id, fine.Summary.Id], Path.Combine(root, "again")));
+        // Not an IOException: the app would explain it as a file in use or a full disk.
+        var error = await Assert.ThrowsAsync<ExportIncompleteException>(() => new MarkdownTransfer(db).ExportAsync([damaged.Summary.Id, fine.Summary.Id], Path.Combine(root, "again")));
+        Assert.Equal([damaged.Summary.Id], error.Result.FailedIds);
+        Assert.Equal([fine.Summary.Id], error.Result.ChangedIds);
+        Assert.Equal(0, error.Result.NotExecuted);
     }
 
     [Fact]

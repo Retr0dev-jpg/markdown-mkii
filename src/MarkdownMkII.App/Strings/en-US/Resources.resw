@@ -533,6 +533,8 @@
   <data name="ArchiveDeleteConfirm" xml:space="preserve"><value>Permanently delete “{0}”? Its version history is deleted as well. This cannot be undone.</value></data>
   <data name="ArchiveEmpty" xml:space="preserve"><value>No notes. Create a note or import your Markdown files.</value></data>
   <data name="ArchiveExport" xml:space="preserve"><value>Export Markdown…</value></data>
+  <data name="ArchiveExportPartial" xml:space="preserve"><value>Notes exported: {0}. Notes that could not be exported: {1}, for example because they are damaged.</value></data>
+  <data name="ArchiveExportStopped" xml:space="preserve"><value>The export stopped because protected notes were locked or unlocked in the meantime. Notes exported: {0}. Notes not exported: {1}.</value></data>
   <data name="ArchiveImport" xml:space="preserve"><value>Import notes</value></data>
   <data name="ArchiveImportSelected" xml:space="preserve"><value>Import selected</value></data>
   <data name="ArchiveImportWarnings" xml:space="preserve"><value>Import results</value></data>

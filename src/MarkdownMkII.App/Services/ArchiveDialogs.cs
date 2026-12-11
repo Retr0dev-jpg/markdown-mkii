@@ -474,11 +474,10 @@ public static class ArchiveDialogs
         {
             var asset = match.Target[11..].TrimStart('/').Split('#')[0];
             var name = await NoteArchive.Database.AttachmentNameAsync(asset, id);
-            if (name is null)
-                continue;
             var folder = ExportPaths.AssetFolder(destination);
+            if (name is null || MarkdownTransfer.AttachmentPath(folder, asset, name) is not { } path)
+                continue;
             Directory.CreateDirectory(folder);
-            var path = Path.Combine(folder, asset + Path.GetExtension(name));
             using (var output = File.Create(path))
                 await NoteArchive.Database.CopyAttachmentAsync(asset, output, token, id);
             markdown = markdown.Remove(match.Start, match.Length).Insert(match.Start, match.ReplaceWith(ExportPaths.AssetUrl(destination, path)));
