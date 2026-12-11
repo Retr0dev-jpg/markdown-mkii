@@ -1,5 +1,6 @@
 ﻿using MarkdownMkII.Core.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;
 
@@ -45,6 +46,9 @@ public sealed partial class EditorPage
         if (ViewModel.CurrentNote is { } tab) tab.FindQuery = FindBox.Text;
         else FindCount.Text = string.Empty;
         ApplyHighlight();
+        // A live region is announced only when the app raises this; here once per search, not on every highlight pass.
+        if (FindCount.Text.Length > 0 && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+            FrameworkElementAutomationPeer.CreatePeerForElement(FindCount)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
     private void OnFindQueryChanged()
