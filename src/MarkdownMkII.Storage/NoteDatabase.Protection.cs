@@ -558,11 +558,23 @@ public sealed partial class NoteDatabase : INoteProtection
     public async Task SetProtectionSettingsAsync(bool hideDetails, int idleMinutes)
     {
         if (idleMinutes is not (1 or 5 or 15 or 30)) throw new ArgumentOutOfRangeException(nameof(idleMinutes));
+        // Only a visibility change rewrites public copies and needs the cleanup that follows it.
+        var visibilityChanged = await Write(db =>
+        {
+            _ = Master;
+            Execute(db, "UPDATE Protection SET IdleMinutes=$minutes WHERE Id=1", ("$minutes", idleMinutes));
+            return hideDetails != this.hideDetails;
+        });
+        if (!visibilityChanged)
+        {
+            ProtectionChanged?.Invoke(this, EventArgs.Empty);
+            return;
+        }
         await SecurityMutation(db =>
         {
             _ = Master;
             this.hideDetails = hideDetails;
-            Execute(db, "UPDATE Protection SET HideDetails=$hide,IdleMinutes=$minutes WHERE Id=1", ("$hide", hideDetails), ("$minutes", idleMinutes));
+            Execute(db, "UPDATE Protection SET HideDetails=$hide WHERE Id=1", ("$hide", hideDetails));
             if (hideDetails) RemovePublicDetails(db, "Protected=1");
             else foreach (var id in ProtectedIds(db).Except(damagedNoteIds)) PutMetadata(db, id, ReadMetadata(db, id));
         });

@@ -471,6 +471,21 @@ public sealed class NoteProtectionTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task ChangingOnlyTheIdleIntervalRewritesNothingElse()
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Private", "body");
+        var metadata = Scalar(db, $"SELECT Metadata FROM Notes WHERE Id='{note.Summary.Id}'");
+        var generation = Scalar(db, "SELECT IntegrityGeneration FROM Protection");
+
+        await db.SetProtectionSettingsAsync(false, 15);
+        Assert.Equal(15, (await db.ProtectionSettingsAsync()).IdleMinutes);
+        Assert.Equal(metadata, Scalar(db, $"SELECT Metadata FROM Notes WHERE Id='{note.Summary.Id}'"));
+        Assert.Equal(generation, Scalar(db, "SELECT IntegrityGeneration FROM Protection"));
+    }
+
     private static object? Scalar(NoteDatabase db, string sql)
     {
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = db.FilePath, Pooling = false }.ToString());
