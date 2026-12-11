@@ -177,6 +177,8 @@ public sealed class PreviewRenderer
     private UIElement RenderHeading(HeadingBlockIr heading, EditorViewModel? editor)
     {
         var block = new RichTextBlock { IsTextSelectionEnabled = true };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(block,
+            (Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel)Math.Clamp(heading.Level, 1, 9));
         var paragraph = new Paragraph
         {
             FontSize = zoom * (heading.Level switch { 1 => 32, 2 => 24, 3 => 20, 4 => 18, _ => 16 }),
@@ -876,6 +878,11 @@ public sealed class PreviewRenderer
             };
             // A failed image shows its alt text (or URL) instead of an empty box.
             var alt = PreviewLinks.PlainText(image.Children);
+            if (alt.Length > 0)
+            {
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(preview, alt);
+            }
+
             void Fail() => container.Child = new TextBlock { Text = alt.Length > 0 ? alt : image.Url, TextWrapping = TextWrapping.Wrap };
             preview.ImageFailed += (_, _) => Fail();
             if (target == ImageTarget.Attachment)
