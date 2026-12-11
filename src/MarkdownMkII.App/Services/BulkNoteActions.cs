@@ -76,10 +76,10 @@ internal static class BulkNoteActions
         if (token.IsCancellationRequested || session != NoteArchive.Database.SessionVersion) return;
         if (editor.CurrentNote?.NoteId is { } current && ids.Contains(current))
         {
-            if (!await editor.FlushAsync(true)) return;
+            if (!await editor.FlushAsync(true, protectCopy: action == BulkAction.Protect)) return;
             if (action is BulkAction.Trash or BulkAction.Delete or BulkAction.Archive or BulkAction.Protect or BulkAction.Unprotect)
             {
-                await editor.CloseEditorAsync();
+                await (action == BulkAction.Protect ? editor.CloseForProtectionChangeAsync() : editor.CloseEditorAsync());
                 if (editor.CurrentNote is not null) return;
             }
         }

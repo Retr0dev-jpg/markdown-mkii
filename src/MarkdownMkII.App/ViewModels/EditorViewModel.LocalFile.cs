@@ -120,7 +120,7 @@ public partial class EditorViewModel
     private bool saveFailureOpen;
 
     /// <summary>Offers to keep the changes in a copy or to discard them; true when nothing is left unsaved.</summary>
-    private async Task<bool> ResolveSaveFailureAsync(NoteEditorViewModel tab, Exception error)
+    private async Task<bool> ResolveSaveFailureAsync(NoteEditorViewModel tab, Exception error, bool protectCopy)
     {
         if (saveFailureOpen || NoteSecurity.Blocking || tab.SavedText is null)
             return false;
@@ -138,7 +138,7 @@ public partial class EditorViewModel
                 return true;
             if (choice == SaveFailureChoice.SaveCopy)
             {
-                if (!await SaveCopyAsync(tab))
+                if (!await SaveCopyAsync(tab, protectCopy))
                     return false;
                 // A local document now edits its copy; typing during the picker is saved there next.
                 if (tab.IsLocalFile)
@@ -164,7 +164,7 @@ public partial class EditorViewModel
         }
     }
 
-    private async Task<bool> SaveCopyAsync(NoteEditorViewModel tab)
+    private async Task<bool> SaveCopyAsync(NoteEditorViewModel tab, bool protect)
     {
         var snapshot = tab.CaptureSaveSnapshot();
         if (tab.FilePath is { } path)
@@ -180,7 +180,7 @@ public partial class EditorViewModel
         }
 
         var title = tab.Title + " " + Strings.T("ArchiveCopySuffix");
-        var note = tab.Metadata?.IsProtected == true
+        var note = protect || tab.Metadata?.IsProtected == true
             ? await NoteArchive.Database.CreateProtectedAsync(title, snapshot.Text, tab.NoteId)
             : await NoteArchive.Database.CreateAsync(title, snapshot.Text);
         NoteArchive.NotifyChanged(ArchiveChangeKind.Inserted, note.Summary);

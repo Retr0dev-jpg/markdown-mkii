@@ -92,7 +92,8 @@ public partial class EditorViewModel
 
     partial void OnSaveErrorChanged(string? value) => OnPropertyChanged(nameof(SaveStatus));
     partial void OnIsSavingChanged(bool value) => OnPropertyChanged(nameof(SaveStatus));
-    public async Task<bool> FlushAsync(bool checkpoint = false)
+    /// <param name="protectCopy">The note's protection is about to change: a copy kept after a failed save is protected.</param>
+    public async Task<bool> FlushAsync(bool checkpoint = false, bool protectCopy = false)
     {
         if (HasVolatileProtectedDraft && CurrentNote is null) { SaveError = Strings.T("SecurityPendingSave"); return false; }
         var requested = checkpoint;
@@ -139,7 +140,7 @@ public partial class EditorViewModel
         catch (LocalFileConflictException)
         {
             SaveError = Strings.T("LocalFileSaveFailed");
-            return await ResolveLocalConflictAsync(requested) && await FlushAsync(requested);
+            return await ResolveLocalConflictAsync(requested) && await FlushAsync(requested, protectCopy);
         }
         catch (Exception ex)
         {
@@ -149,7 +150,7 @@ public partial class EditorViewModel
             if (saveRetry.Fail(ex))
                 DiagnosticsService.LogError(local ? "LocalFile" : "Archive", local ? "Saving the local file failed" : "Saving the note failed", ex);
             // Asked before a retry is scheduled: a retry while the save-failure dialog is open would change what it keeps or discards.
-            if (requested && await LeaveAfterFailedSaveAsync(ex))
+            if (requested && await LeaveAfterFailedSaveAsync(ex, protectCopy))
                 return true;
             // A conflict, a deleted note or a locked archive fails the same way on every retry.
             if (ex is not (NoteConflictException or NoteLockedException or KeyNotFoundException) && CurrentNote?.IsDirty == true)
@@ -165,9 +166,9 @@ public partial class EditorViewModel
     /// Switching or closing needs a save that just failed. With nothing unsaved only a history checkpoint is lost, so the
     /// editor may move on; otherwise the user can keep the changes in a copy or discard them instead of being stuck.
     /// </summary>
-    private async Task<bool> LeaveAfterFailedSaveAsync(Exception error)
+    private async Task<bool> LeaveAfterFailedSaveAsync(Exception error, bool protectCopy)
     {
-        if (CurrentNote is not { } tab || (tab.IsDirty && !await ResolveSaveFailureAsync(tab, error)))
+        if (CurrentNote is not { } tab || (tab.IsDirty && !await ResolveSaveFailureAsync(tab, error, protectCopy)))
             return false;
         SaveError = null;
         return true;
@@ -272,12 +273,20 @@ public partial class EditorViewModel
     }
 
     [RelayCommand]
-    public async Task CloseEditorAsync()
+    public Task CloseEditorAsync() => CloseEditorCoreAsync(protectCopy: false);
+
+    /// <summary>
+    /// Closes the note before its protection changes. A copy kept after a failed save is protected, so the newest
+    /// edits of a note being protected never stay in a public note.
+    /// </summary>
+    internal Task CloseForProtectionChangeAsync() => CloseEditorCoreAsync(protectCopy: true);
+
+    private async Task CloseEditorCoreAsync(bool protectCopy)
     {
         await navigationGate.WaitAsync();
         try
         {
-            if (!await FlushAsync(true))
+            if (!await FlushAsync(true, protectCopy))
             {
                 NavigateToEditor();
                 return;

@@ -384,7 +384,7 @@ public static class NoteSecurity
         if (remove && !await ConfirmPlaintextAsync(removing: true)) return;
         if (window!.Editor.CurrentNote?.NoteId == id)
         {
-            await window.Editor.CloseEditorAsync();
+            await window.Editor.CloseForProtectionChangeAsync();
             if (window.Editor.CurrentNote is not null) return;
         }
         var generation = epoch;
