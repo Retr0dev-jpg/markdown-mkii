@@ -595,30 +595,17 @@ public static class PreviewBuilder
         if (DocumentStore.IsMarkdown(path) || !Path.HasExtension(path))
         {
             var target = path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? path[..^3] : path;
+            if (target.StartsWith('/') || target.StartsWith('\\'))
+            {
+                target = LinkResolver.LocalPath(target, ctx.DocumentPath) ?? target;
+            }
+
             var resolved = WikiIndex.ResolveOrFallback(target.Replace('\\', '/'), ctx.DocumentPath, ctx.Folders);
             return LocalUrl(resolved, heading);
         }
 
-        if (string.IsNullOrWhiteSpace(ctx.DocumentPath))
-        {
-            return heading is null ? path : path + "#" + heading;
-        }
-
-        try
-        {
-            var root = Path.GetDirectoryName(ctx.DocumentPath);
-            if (string.IsNullOrEmpty(root))
-            {
-                return url;
-            }
-
-            var combined = Path.GetFullPath(Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar)));
-            return LocalUrl(combined, heading);
-        }
-        catch (Exception)
-        {
-            return url;
-        }
+        var full = LinkResolver.LocalPath(path, ctx.DocumentPath);
+        return full is not null ? LocalUrl(full, heading) : heading is null ? path : path + "#" + heading;
     }
 
     private static string LocalUrl(string path, string? heading)

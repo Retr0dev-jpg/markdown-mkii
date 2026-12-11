@@ -98,19 +98,47 @@ public static class LinkResolver
                 var query = url.IndexOf('?');
                 url = Uri.UnescapeDataString(query < 0 ? url : url[..query]);
             }
-            if (Path.IsPathRooted(url)) return File.Exists(url) ? Path.GetFullPath(url) : null;
-            if (string.IsNullOrWhiteSpace(documentPath)) return File.Exists(url) ? Path.GetFullPath(url) : null;
+            var full = LocalPath(url, documentPath);
+            return full is not null && File.Exists(full) ? full : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
 
-            var root = Path.GetDirectoryName(documentPath);
-            if (root is null)
+    /// <summary>
+    /// Full path of a decoded local target: relative to the document's folder, or for <c>/x</c> to the root of the
+    /// document's drive or share. Null when it cannot be anchored without guessing: no document (the process's current
+    /// directory is not the document's), a drive-relative path such as <c>C:x</c>, a network or device path.
+    /// </summary>
+    internal static string? LocalPath(string path, string? documentPath)
+    {
+        if (string.IsNullOrWhiteSpace(path) || LocalPaths.IsNetworkPath(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            if (Path.IsPathFullyQualified(path))
+            {
+                return Path.GetFullPath(path);
+            }
+
+            var rootRelative = path[0] is '/' or '\\';
+            if (string.IsNullOrWhiteSpace(documentPath) || (!rootRelative && Path.IsPathRooted(path)))
             {
                 return null;
             }
 
-            var combined = Path.GetFullPath(Path.Combine(root, url.Replace('/', Path.DirectorySeparatorChar)));
-            return File.Exists(combined) ? combined : null;
+            var document = Path.GetFullPath(documentPath);
+            var root = rootRelative ? Path.GetPathRoot(document) : Path.GetDirectoryName(document);
+            return string.IsNullOrEmpty(root)
+                ? null
+                : Path.GetFullPath(Path.Combine(root, path.TrimStart('/', '\\').Replace('/', Path.DirectorySeparatorChar)));
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
             return null;
         }
