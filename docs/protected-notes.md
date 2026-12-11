@@ -94,17 +94,20 @@ Backups include encrypted data, the password and recovery wrappers, the integrit
 
 **Covered by automated tests** (`tests/MarkdownMkII.Storage.Tests`: `NoteProtectionTests`, `IntegrityTests`, `CredentialsAndBulkTests`; `tests/MarkdownMkII.App.Logic.Tests`: `IntegrityAnchorStoreTests`):
 
-- Correct and wrong passwords, KDF parameters, ciphertext and AAD tampering, password change, recovery, and master-key rotation.
+- Correct and wrong passwords, KDF parameters, ciphertext and AAD tampering, password change, recovery, and master-key rotation, all through the entry points the app uses (prepare and commit, unlock, password change); recovery codes pasted with line breaks or other dashes; a damaged recovery secret.
 - Integrity:
   - a row rolled back, including with the trigger deleted;
-  - an altered fingerprint, a removed revision, the seal key removed;
+  - an altered fingerprint, a removed revision, the seal key removed, also with a garbled verifier or on a copy from before the first seal;
+  - a truncated or mistyped seal key, verifier, fingerprint, or generation, reported instead of failing unlock and recovery;
+  - outside edits queued before a password change or a recovery made while locked, and a save or credential change on top of an earlier copy, which never move the anchor back;
   - the whole file replaced with an earlier copy (detected only with the anchor);
   - an unwritten anchor, and external edits that do not block plaintext notes;
   - restore from backup, and reset;
   - DPAPI and registry round-trip of the anchor.
 - Migration and restore of schemas 1, 2, and 3, and backup consistency.
 - Absence of the trial markers in the database, FTS, WAL, and free pages after cleanup.
-- Private and shared attachments, duplication with distinct keys, a failed save with a sealed draft, and cleanup interrupted and resumed.
+- Private and shared attachments, duplication with distinct keys, a failed save with a sealed draft, and cleanup interrupted, resumed, or failing at startup.
+- Hidden details: a visibility flag or idle interval weakened in the file, damaged notes when hiding, and notes with damaged metadata that stay editable.
 
 **To try by hand** in the app started from Visual Studio with F5, because the tests use a simulated adapter and not the hardware:
 
