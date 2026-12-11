@@ -1,4 +1,5 @@
 ﻿using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using Markdig;
 using Markdig.Syntax;
@@ -34,15 +35,43 @@ public sealed partial class NoteDatabase
         if (target.Length == 0)
             return [];
         var id = target.StartsWith("note:", StringComparison.OrdinalIgnoreCase) ? target[5..].TrimStart('/') : target;
+        List<NoteSummary> Summaries(string rows, params (string, object?)[] parameters)
+        {
+            using var cmd = Command(db, $"SELECT {SummaryColumns} FROM Catalog n LEFT JOIN CatalogCategories c ON c.Id=n.CategoryId WHERE n.rowid IN({rows}) ORDER BY n.Modified DESC LIMIT 100", parameters);
+            using var r = cmd.ExecuteReader();
+            var found = new List<NoteSummary>();
+            while (r.Read())
+                found.Add(Summary(r));
+            return found;
+        }
+
         // The catalog title is the session one when present, else the public one (indexed by NotesTitle).
-        var sql = $"SELECT {SummaryColumns} FROM Catalog n LEFT JOIN CatalogCategories c ON c.Id=n.CategoryId WHERE n.rowid IN(SELECT rowid FROM main.Notes WHERE Id=$id AND Trashed=0 UNION ALL SELECT rowid FROM main.Notes WHERE Title=$title COLLATE NOCASE AND Trashed=0 AND rowid NOT IN({SessionRows}) UNION ALL SELECT x.rowid FROM session.Metadata m CROSS JOIN main.Notes x ON x.Id=m.Id WHERE m.Title=$title COLLATE NOCASE AND x.Trashed=0) ORDER BY n.Modified DESC LIMIT 100";
-        using var cmd = Command(db, sql, ("$id", id), ("$title", target));
-        using var r = cmd.ExecuteReader();
-        var result = new List<NoteSummary>();
-        while (r.Read())
-            result.Add(Summary(r));
-        return result;
+        var result = Summaries($"SELECT rowid FROM main.Notes WHERE Id=$id AND Trashed=0 UNION ALL SELECT rowid FROM main.Notes WHERE Title=$title COLLATE NOCASE AND Trashed=0 AND rowid NOT IN({SessionRows}) UNION ALL SELECT x.rowid FROM session.Metadata m CROSS JOIN main.Notes x ON x.Id=m.Id WHERE m.Title=$title COLLATE NOCASE AND x.Trashed=0",
+            ("$id", id), ("$title", target));
+        if (result.Count > 0 || target.All(char.IsAscii))
+            return result;
+        // NOCASE folds only A-Z, so "étude" misses "Étude". LIKE, with non-ASCII letters as wildcards, narrows
+        // the title index cheaply before the app's own folding compares.
+        return Summaries($"SELECT rowid FROM main.Notes INDEXED BY NotesTitle WHERE Trashed=0 AND Title LIKE $shape ESCAPE '\\' AND normalize_label(Title)=$key AND rowid NOT IN({SessionRows}) UNION ALL SELECT x.rowid FROM session.Metadata m CROSS JOIN main.Notes x ON x.Id=m.Id WHERE m.Title LIKE $shape ESCAPE '\\' AND normalize_label(m.Title)=$key AND x.Trashed=0",
+            ("$shape", LikeShape(CleanLabel(target))), ("$key", Normalize(target)));
     }, token);
+
+    private static string LikeShape(string value)
+    {
+        var shape = new StringBuilder(value.Length);
+        foreach (var rune in value.EnumerateRunes())
+        {
+            if (!rune.IsAscii)
+                shape.Append('_');
+            else
+            {
+                if (rune.Value is '%' or '_' or '\\') shape.Append('\\');
+                shape.Append((char)rune.Value);
+            }
+        }
+
+        return shape.ToString();
+    }
     public Task<IReadOnlyList<(string Id, string Title, int Line)>> BacklinksAsync(string id, string title) => Read<IReadOnlyList<(string, string, int)>>(db =>
     {
         // One indexed lookup per kind of target (LinksTarget, LinksTargetNoCase), then the linking notes by id.

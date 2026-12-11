@@ -21,6 +21,39 @@ public sealed class LinkIndexTests : IDisposable
     }
 
     [Fact]
+    public async Task TitlesResolveIgnoringCaseInEveryAlphabet()
+    {
+        var db = Database;
+        var etude = await db.CreateAsync("Étude", "body");
+        var uber = await db.CreateAsync("Über 100% Plan_A", "body");
+        await db.ConfigureProtectionAsync("test passphrase for notes");
+        var secret = await db.CreateProtectedAsync("Ñandú", "hidden");
+
+        Assert.Equal(etude.Summary.Id, Assert.Single(await db.ResolveAsync("étude")).Id);
+        Assert.Equal(etude.Summary.Id, Assert.Single(await db.ResolveAsync("ÉTUDE")).Id);
+        Assert.Equal(uber.Summary.Id, Assert.Single(await db.ResolveAsync("über  100% plan_a")).Id);
+        Assert.Equal(secret.Summary.Id, Assert.Single(await db.ResolveAsync("ñandÚ")).Id);
+        Assert.Empty(await db.ResolveAsync("etude"));
+        Assert.Empty(await db.ResolveAsync("über 100x plan_a"));
+    }
+
+    [Fact]
+    public async Task ImportedWikiLinksFindTitlesThatDifferInTheCaseOfAnAccentedLetter()
+    {
+        Directory.CreateDirectory(root);
+        var db = Database;
+        var target = await db.CreateAsync("Étude", "body");
+        var source = Path.Combine(root, "source.md");
+        await File.WriteAllTextAsync(source, "See [[étude]].\n");
+
+        var result = await new MarkdownTransfer(db).ImportAsync(await MarkdownTransfer.InspectAsync([source]));
+
+        Assert.Empty(result.Warnings);
+        var note = (await db.GetAsync(Assert.Single(result.NoteIds)))!;
+        Assert.Equal("note://" + target.Summary.Id, Assert.Single(NoteDatabase.ExtractLinks(note.Markdown)).Target);
+    }
+
+    [Fact]
     public async Task ANoteWithAnEmptyTitleHasNoBacklinksFromAnchors()
     {
         var db = Database;
