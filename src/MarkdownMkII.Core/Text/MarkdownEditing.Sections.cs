@@ -313,7 +313,13 @@ public static partial class MarkdownEditing
         var lines = Lines(map);
         lines[line] = title;
         lines.Insert(line + 1, underline);
-        return RebuildLines(lines, text, map.OffsetOfLine(line), title.Length);
+        // A setext heading takes in the paragraph lines right above it.
+        if (line > 0 && !string.IsNullOrWhiteSpace(lines[line - 1]))
+        {
+            lines.Insert(line++, string.Empty);
+        }
+
+        return RebuildLines(lines, text, RebuiltLineStart(lines, line, text), title.Length);
     }
 
     public static EditResult? FromSetextHeading(string text, int start)

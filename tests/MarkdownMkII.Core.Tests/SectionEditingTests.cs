@@ -48,4 +48,15 @@ public class SectionEditingTests
         Assert.Null(MarkdownEditing.UnwrapDetails("```\n<details>\nx\n</details>\n```\n", 15));
         Assert.Null(MarkdownEditing.UnwrapDetails("Use `<details>` and `</details>` here", 8));
     }
+
+    [Fact]
+    public void ToSetextHeading_Keeps_The_Paragraph_Above_Out_Of_The_Heading()
+    {
+        var setext = MarkdownEditing.ToSetextHeading("Intro text\n# Title\n", "Intro text\n".Length)!.Value;
+
+        Assert.Equal("Intro text\n\nTitle\n=====\n", setext.Text);
+        Assert.Equal("Title", setext.Text.Substring(setext.SelectionStart, setext.SelectionLength));
+        Assert.Equal("Title", Assert.Single(TocExtractor.Extract(setext.Text)).Title);
+        Assert.Equal("Intro\n\nTitle\n=====\n", MarkdownEditing.ToSetextHeading("Intro\n\n# Title\n", 8)!.Value.Text);
+    }
 }
