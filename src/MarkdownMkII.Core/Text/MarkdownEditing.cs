@@ -775,6 +775,14 @@ public static partial class MarkdownEditing
 
         var map = new LineMap(text);
         var (first, last) = SelectedLines(map, start, length);
+        // After a final newline LineMap reports one more, empty line: it is not content to move.
+        var lastLine = text[^1] is '\r' or '\n' ? map.LineCount - 2 : map.LineCount - 1;
+        if (first > lastLine)
+        {
+            return new EditResult(text, start, length);
+        }
+
+        last = Math.Min(last, lastLine);
         if (direction < 0)
         {
             if (first == 0)
@@ -794,7 +802,7 @@ public static partial class MarkdownEditing
             return RebuildLines(lines, text, start - delta, length);
         }
 
-        if (last >= map.LineCount - 1)
+        if (last >= lastLine)
         {
             return new EditResult(text, start, length);
         }
