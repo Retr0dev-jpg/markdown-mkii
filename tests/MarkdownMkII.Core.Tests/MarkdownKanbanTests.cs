@@ -71,4 +71,12 @@ public class MarkdownKanbanTests
         const string text = "Todo\n----\n- [ ] a\n\nDone\n----\n- [x] b\n";
         Assert.Equal("Todo\n----\n\nDone\n----\n- [ ] a\n- [x] b\n", MarkdownKanban.Move(text, 2, 1).Text);
     }
+
+    [Fact]
+    public void Extract_Reuses_An_Outline_The_Caller_Already_Has()
+    {
+        const string text = "# Todo\n- [ ] a\n# Done\n- [x] b\n";
+        var columns = MarkdownKanban.Extract(text, TocExtractor.Extract(text));
+        Assert.Equal(MarkdownKanban.Extract(text).Select(column => (column.Name, column.Cards.Count)), columns.Select(column => (column.Name, column.Cards.Count)));
+    }
 }
