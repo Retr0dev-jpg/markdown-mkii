@@ -1131,6 +1131,9 @@
   <data name="ArchiveRestoreBackup" xml:space="preserve"><value>Ripristina backup</value></data>
   <data name="ArchiveRestoreDescription" xml:space="preserve"><value>Il backup sostituirà l’archivio e le preferenze. Prima verrà conservata una copia dei dati attuali.</value></data>
   <data name="ArchiveRestoreDone" xml:space="preserve"><value>Archivio ripristinato. La copia precedente è nei dettagli tecnici dell’archivio.</value></data>
+  <data name="ArchiveRestoreInvalid" xml:space="preserve"><value>Questo file non è un backup valido, oppure è stato creato da una versione più recente di Markdown MkII. L’archivio non è stato modificato.</value></data>
+  <data name="ArchiveRestoreFailed" xml:space="preserve"><value>Non è stato possibile ripristinare il backup. L’archivio non è stato modificato.</value></data>
+  <data name="ArchiveRestoreRollbackFailed" xml:space="preserve"><value>Il ripristino non è riuscito e non è stato possibile rimettere l’archivio precedente. Ripristina da Impostazioni la copia salvata prima del ripristino: {0}</value></data>
   <data name="ArchiveSaveFailed" xml:space="preserve"><value>Salvataggio non riuscito</value></data>
   <data name="ArchiveSaving" xml:space="preserve"><value>Salvataggio…</value></data>
   <data name="ArchiveSearchNotes" xml:space="preserve"><value>Cerca note…</value></data>

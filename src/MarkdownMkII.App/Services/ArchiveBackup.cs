@@ -78,7 +78,9 @@ public static class ArchiveBackup
         var database = Path.Combine(AppPaths.Root, "restore-" + Guid.NewGuid().ToString("N") + ".db");
         var rollback = database + ".previous";
         var previousSettings = JsonSerializer.Deserialize<AppSettings>(JsonSerializer.Serialize(SettingsService.Instance.Current, SettingsService.JsonOptions), SettingsService.JsonOptions)!;
-        var replaced = false;
+        string? safety = null;
+        var replacing = false;
+        var keepRollback = false;
         try
         {
             AppSettings settings;
@@ -91,40 +93,61 @@ public static class ArchiveBackup
                 await Task.Run(() => archive.ExtractToFile(database));
             }
 
-            var safety = Path.Combine(AppPaths.Root, "before-restore-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")[..6] + ".mkii-backup");
+            safety = Path.Combine(AppPaths.Root, "before-restore-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N")[..6] + ".mkii-backup");
             await CreateAtAsync(safety);
             await editor.CloseEditorAsync();
             if (editor.CurrentNote is not null)
                 return;
             await NoteArchive.Database.BackupAsync(rollback);
             await NoteSecurity.LockAsync();
-            replaced = true;
+            replacing = true;
             await NoteArchive.Database.RestoreAsync(database);
             await SettingsService.Instance.RestorePreferencesAsync(settings);
-            await WindowsHelloProtection.DisableAsync();
-            await NoteSecurity.RefreshSettingsAsync(notify: true);
-            NoteArchive.NotifyChanged();
-            await ArchiveDialogs.MessageAsync(Strings.T("ArchiveRestoreBackup"), Strings.T("ArchiveRestoreDone"));
         }
         catch (Exception ex)
         {
-            if (replaced)
-            {
-                await NoteArchive.Database.RestoreAsync(rollback);
-                await SettingsService.Instance.RestorePreferencesAsync(previousSettings);
-                await NoteSecurity.RefreshSettingsAsync(notify: true);
-                NoteArchive.NotifyChanged();
-            }
-
-            DiagnosticsService.LogError("Archive", "Ripristino archivio fallito", ex);
-            await ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"), ex.Message);
+            DiagnosticsService.LogError("Archive", "Archive restore failed", ex);
+            var invalid = ex is InvalidDataException or JsonException;
+            // NoteDatabase.RestoreAsync throws InvalidDataException only while validating, before it changes the archive.
+            if (replacing && !invalid) keepRollback = !await TryRollBackAsync(rollback, previousSettings);
+            await ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"), keepRollback
+                ? Strings.Format(Strings.DefaultMap, "ArchiveRestoreRollbackFailed", safety!)
+                : Strings.T(invalid ? "ArchiveRestoreInvalid" : "ArchiveRestoreFailed"));
+            return;
         }
         finally
         {
-            if (File.Exists(database))
-                File.Delete(database);
-            if (File.Exists(rollback))
-                File.Delete(rollback);
+            // A rollback that failed keeps its source for manual recovery.
+            FileCleanup.Delete(keepRollback ? [database] : [database, rollback]);
         }
+
+        // The backup is in place; these steps only refresh state, so a failure here never reverts it.
+        try { await WindowsHelloProtection.DisableAsync(); }
+        catch (Exception ex) { DiagnosticsService.LogError("Archive", "Windows Hello not turned off after a restore", ex); }
+        await RefreshAfterRestoreAsync();
+        await ArchiveDialogs.MessageAsync(Strings.T("ArchiveRestoreBackup"), Strings.T("ArchiveRestoreDone"));
+    }
+
+    private static async Task<bool> TryRollBackAsync(string rollback, AppSettings previousSettings)
+    {
+        try
+        {
+            await NoteArchive.Database.RestoreAsync(rollback);
+            await SettingsService.Instance.RestorePreferencesAsync(previousSettings);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            DiagnosticsService.LogError("Archive", "Previous archive not put back after a failed restore", ex);
+            return false;
+        }
+        finally { await RefreshAfterRestoreAsync(); }
+    }
+
+    private static async Task RefreshAfterRestoreAsync()
+    {
+        try { await NoteSecurity.RefreshSettingsAsync(notify: true); }
+        catch (Exception ex) { DiagnosticsService.LogError("Archive", "Protection settings not reloaded after a restore", ex); }
+        NoteArchive.NotifyChanged();
     }
 }
