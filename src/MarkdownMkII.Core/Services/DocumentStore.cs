@@ -124,6 +124,11 @@ public sealed class DocumentStore
         }
     }
 
+    /// <summary>
+    /// True when the file on disk is no longer the version last read or written: its write time differs from
+    /// <paramref name="knownUtc"/>, which must be a stamp read from the file system. A restored or copied version
+    /// keeps an older stamp, so any difference counts, not only a later one.
+    /// </summary>
     public static bool IsNewerOnDisk(string path, DateTimeOffset knownUtc)
     {
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
@@ -133,7 +138,7 @@ public sealed class DocumentStore
 
         try
         {
-            return File.GetLastWriteTimeUtc(path) > knownUtc + TimeSpan.FromMilliseconds(750);
+            return File.GetLastWriteTimeUtc(path) != knownUtc.UtcDateTime;
         }
         catch
         {

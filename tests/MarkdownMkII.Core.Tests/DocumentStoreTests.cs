@@ -20,7 +20,7 @@ public class DocumentStoreTests
             Assert.Equal(TextEncodingKind.Utf8, loaded.Profile.Encoding);
             Assert.True(DocumentStore.IsMarkdown(path));
             var stamp = loaded.LastWriteTimeUtc;
-            Assert.False(DocumentStore.IsNewerOnDisk(path, stamp + TimeSpan.FromHours(1)));
+            Assert.False(DocumentStore.IsNewerOnDisk(path, stamp));
             File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(2));
             Assert.True(DocumentStore.IsNewerOnDisk(path, stamp));
             await store.SaveAsync(path, "ciao\nmondo", new TextFileProfile(TextEncodingKind.Utf16Be, NewlineKind.Crlf));
@@ -78,6 +78,33 @@ public class DocumentStoreTests
 
             byte[] expected = [.. original, (byte)'!'];
             Assert.Equal(expected, await File.ReadAllBytesAsync(path));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ChangesWithAnOlderOrNearbyWriteTimeAreDetected()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "mkii-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "note.md");
+            var store = new DocumentStore();
+            await store.SaveAsync(path, "today");
+            var loaded = await store.LoadAsync(path);
+            Assert.False(DocumentStore.IsNewerOnDisk(path, loaded.LastWriteTimeUtc));
+
+            // A version restored from history or copied over the file keeps its older stamp.
+            File.SetLastWriteTimeUtc(path, loaded.LastWriteTimeUtc.UtcDateTime.AddDays(-1));
+            Assert.True(DocumentStore.IsNewerOnDisk(path, loaded.LastWriteTimeUtc));
+
+            // A formatter that rewrites the file right after a save.
+            File.SetLastWriteTimeUtc(path, loaded.LastWriteTimeUtc.UtcDateTime.AddMilliseconds(300));
+            Assert.True(DocumentStore.IsNewerOnDisk(path, loaded.LastWriteTimeUtc));
         }
         finally
         {
