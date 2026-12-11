@@ -10,6 +10,27 @@
     Drop="OnDrop"
     NavigationCacheMode="Disabled">
 
+    <Page.Resources>
+        <!-- For elements built in code: ThemeResource follows the app theme set on the window, Application.Current.Resources does not. -->
+        <Style x:Key="KanbanCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="10" />
+        </Style>
+        <Style x:Key="HeadingRailMarkStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+            <Setter Property="Opacity" Value="0.4" />
+            <Setter Property="CornerRadius" Value="1" />
+        </Style>
+        <Style x:Key="HeadingRailCurrentMarkStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+            <Setter Property="Opacity" Value="0.95" />
+            <Setter Property="CornerRadius" Value="1" />
+        </Style>
+    </Page.Resources>
+
 <Grid x:Name="EditorRoot" PointerMoved="OnRootPointerMoved" SizeChanged="OnToolbarAvailableSizeChanged">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
@@ -122,6 +143,8 @@
                                 PreviewKeyDown="OnEditorPreviewKeyDown"
                                 PointerWheelChanged="OnEditorWheel"
                                 Paste="OnEditorPaste"
+                                CopyingToClipboard="OnEditorCopying"
+                                CuttingToClipboard="OnEditorCutting"
                                 SelectionFlyout="{x:Null}"
                                 SelectionHighlightColorWhenNotFocused="{ThemeResource TextControlSelectionHighlightColor}"
                                 Loaded="OnEditorLoaded">
@@ -260,16 +283,12 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="StatusPath" Opacity="0.7" TextTrimming="CharacterEllipsis" Tapped="OnStatusPathTapped" />
             <TextBlock x:Name="StatusLine" Grid.Column="1" Opacity="0.7" Tapped="OnStatusLineTapped" />
-            <TextBlock x:Name="StatusHeading" Visibility="Collapsed" Grid.Column="2" Opacity="0.7" MaxWidth="280" TextTrimming="CharacterEllipsis" />
-            <TextBlock x:Name="StatusWords" Grid.Column="3" Opacity="0.7" />
-            <TextBlock x:Name="StatusChars" Visibility="Collapsed" Grid.Column="4" Opacity="0.7" />
-            <TextBlock x:Name="StatusRead" Grid.Column="5" Opacity="0.7" />
-            <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="6"><TextBlock x:Name="StatusEncoding" Opacity="0.7" VerticalAlignment="Center"/><Button x:Name="RetrySaveButton" x:Uid="ArchiveRetryButton" Click="OnRetrySave" Visibility="Collapsed" Padding="8,2" MinHeight="24"/></StackPanel>
+            <TextBlock x:Name="StatusWords" Grid.Column="2" Opacity="0.7" />
+            <TextBlock x:Name="StatusRead" Grid.Column="3" Opacity="0.7" />
+            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6"><TextBlock x:Name="StatusEncoding" Opacity="0.7" VerticalAlignment="Center"/><Button x:Name="RetrySaveButton" x:Uid="ArchiveRetryButton" Click="OnRetrySave" Visibility="Collapsed" Padding="8,2" MinHeight="24"/></StackPanel>
         </Grid>
         <Border x:Name="MinimapPanel" Grid.Column="1" Grid.RowSpan="4"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1,0,0,0"
@@ -277,7 +296,7 @@
             <Grid Margin="7,18,7,18">
                 <Canvas x:Name="MinimapCanvas" Background="Transparent" AutomationProperties.AccessibilityView="Raw"
                         PointerPressed="OnMinimapPressed" PointerMoved="OnMinimapMoved"
-                        PointerReleased="OnMinimapReleased" PointerCanceled="OnMinimapReleased"
+                        PointerReleased="OnMinimapReleased" PointerCanceled="OnMinimapReleased" PointerCaptureLost="OnMinimapReleased"
                         SizeChanged="OnMinimapSizeChanged" />
                 <Border x:Name="MinimapViewport" IsHitTestVisible="False" VerticalAlignment="Top"
                         BorderBrush="{ThemeResource ControlStrongStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="3"

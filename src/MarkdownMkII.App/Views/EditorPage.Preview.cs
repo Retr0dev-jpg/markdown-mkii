@@ -3,7 +3,9 @@ using MarkdownMkII.Core.Preview;
 using MarkdownMkII.Core.Text;
 using MarkdownMkII.Services;
 using MarkdownMkII.Services.Localization;
+using MarkdownMkII.ViewModels;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
@@ -20,8 +22,7 @@ public sealed partial class EditorPage
 
         if (composing)
         {
-            highlightTimer.Stop();
-            highlightTimer.Start();
+            ScheduleHighlight();
             return;
         }
 
@@ -34,18 +35,29 @@ public sealed partial class EditorPage
                 return;
             }
 
+            // Folded ranges come from the outline: one parsed before the latest keystrokes hides the wrong lines.
+            if (ViewModel.CurrentNote.FoldedHeadings.Count > 0 && ViewModel.CurrentNote.Parsed?.Text != ViewModel.CurrentNote.Text)
+            {
+                ViewModel.CurrentNote.Reparse();
+            }
+
+            // This pass also covers any highlight scheduled until now.
+            highlightTimer.Stop();
             var hidden = HeadingFold.HiddenRanges(
                 ViewModel.CurrentNote.Text,
                 ViewModel.CurrentNote.Outline,
                 ViewModel.CurrentNote.FoldedHeadings);
+            // One search serves both the match count and the match highlighting.
+            var matches = FindBar.Visibility == Visibility.Visible && !string.IsNullOrEmpty(FindBox.Text)
+                ? FindReplace.FindAll(ViewModel.CurrentNote.Text, FindBox.Text, CurrentFindOptions())
+                : null;
+            FindCount.Text = matches is null ? string.Empty : Strings.Format(Strings.DefaultMap, "FindCount", matches.Count);
             highlighter.Apply(
                 EditorBox,
                 ViewModel.CurrentNote.Text,
                 MarkdownMkII.Core.DocumentParser.IsLarge(ViewModel.CurrentNote.Text),
                 ViewModel.CurrentNote.Parsed?.Text == ViewModel.CurrentNote.Text ? ViewModel.CurrentNote.Parsed.Syntax : null,
-                FindBar.Visibility == Visibility.Visible && !string.IsNullOrEmpty(FindBox.Text)
-                    ? FindReplace.FindAll(ViewModel.CurrentNote.Text, FindBox.Text, CurrentFindOptions())
-                    : null,
+                matches,
                 hidden);
             gutterHidden = GutterLayout.HiddenOffsets(hidden);
             // Batched formatting (BatchDisplayUpdates) can move rows; place the numbers on the final layout.
@@ -53,8 +65,14 @@ public sealed partial class EditorPage
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Editor", "Evidenziazione non applicata", ex);
+            DiagnosticsService.LogError("Editor", "Highlighting could not be applied", ex);
         }
+    }
+
+    private void ScheduleHighlight()
+    {
+        highlightTimer.Stop();
+        highlightTimer.Start();
     }
 
     private bool previewRefreshPending;
@@ -90,9 +108,9 @@ public sealed partial class EditorPage
         if (tab.ViewMode == MarkdownMkII.Core.Models.EditorViewMode.Editor)
         {
             // Keep the outline current without building a hidden native visual
-            // tree (especially expensive for multi-megabyte paragraphs).
+            // tree (especially expensive for multi-megabyte paragraphs). A reparse rebinds it through Outline.
             if (tab.Parsed?.Text != tab.Text) tab.Reparse();
-            BindOutline();
+            else BindOutline();
             TagsLine.Text = tab.Metadata?.Tags.Count > 0
                 ? string.Join("  ", tab.Metadata.Tags.Select(tag => "#" + tag)) : string.Empty;
             UpdateStatus();
@@ -104,13 +122,16 @@ public sealed partial class EditorPage
         {
             var session = NoteArchive.Database.SessionVersion;
             var text = tab.Text;
+            var previous = tab.NoteResources;
             if (tab.NoteId is { } noteId) tab.NoteResources = await ArchiveAssets.PreviewContextAsync(noteId, text);
             if (!IsLoaded) return;
             if (NoteSecurity.Blocking || session != NoteArchive.Database.SessionVersion || !ReferenceEquals(ViewModel.CurrentNote, tab) || tab.Text != text || tab.ViewMode == MarkdownMkII.Core.Models.EditorViewMode.Editor)
             {
                 parseTimer.Stop(); parseTimer.Start(); return;
             }
-            tab.Reparse();
+            // The last parse still holds unless the text or an embedded note changed since; a reparse rebinds the outline.
+            var reparse = tab.Parsed?.Text != tab.Text || !SameEmbeds(previous, tab.NoteResources);
+            if (reparse) tab.Reparse();
             var offset = PreviewScroller.VerticalOffset;
             if (tab.DiffMode)
             {
@@ -120,7 +141,7 @@ public sealed partial class EditorPage
 
                     PreviewHost.Content = other is null
                         ? new TextBlock { Text = Strings.T("CompareFailed"), Opacity = 0.7 }
-                        : RenderDiff(TextDiff.Lines(tab.Text, other));
+                        : RenderDiff(DiffPreview.Rows(previous: other, current: tab.Text));
                 }
                 catch (IOException)
                 {
@@ -164,19 +185,20 @@ public sealed partial class EditorPage
                 }
             }
 
-            BindOutline();
+            if (!reparse) BindOutline();
             TagsLine.Text = tab.Metadata?.Tags.Count > 0
                 ? string.Join("  ", tab.Metadata.Tags.Select(tag => "#" + tag))
                 : string.Empty;
             UpdateStatus();
-            _ = RefreshOutgoingAsync();
+            if (OutlinePanel.Visibility == Visibility.Visible) _ = SafeTask.RunAsync("Editor", RefreshOutgoingAsync);
+            // The new blocks have no layout yet: without it the sync reads every block at the top and scrolls there.
+            PreviewScroller.UpdateLayout();
             if (SettingsService.Instance.Preview.SyncScroll)
             {
                 SyncPreviewToEditor();
             }
             else
             {
-                PreviewScroller.UpdateLayout();
                 PreviewScroller.ChangeView(null, offset, null, true);
             }
         }
@@ -186,7 +208,7 @@ public sealed partial class EditorPage
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Preview", "Anteprima non aggiornata", ex);
+            DiagnosticsService.LogError("Preview", "Preview could not be refreshed", ex);
         }
         finally
         {
@@ -199,6 +221,11 @@ public sealed partial class EditorPage
             }
         }
     }
+
+    private static bool SameEmbeds(NotePreviewContext? before, NotePreviewContext? after)
+        => ReferenceEquals(before, after) || before is not null && after is not null && before.CurrentId == after.CurrentId &&
+           before.Embedded.Count == after.Embedded.Count &&
+           before.Embedded.All(pair => after.Embedded.TryGetValue(pair.Key, out var note) && note == pair.Value);
 
     private Func<int, bool> gutterHidden = static _ => false;
     private int gutterHint;
@@ -298,32 +325,18 @@ public sealed partial class EditorPage
         var tab = ViewModel.CurrentNote;
         if (tab is null)
         {
-            StatusPath.Text = string.Empty;
-            StatusWords.Text = string.Empty;
-            StatusChars.Text = string.Empty;
-            StatusRead.Text = string.Empty;
-            StatusLine.Text = string.Empty;
-            StatusHeading.Text = string.Empty;
-            StatusEncoding.Text = string.Empty;
-            shownCaret = (-1, -1); shownCrumb = (-1, null);
+            ClearStatus();
             return;
         }
 
         var selection = GetSelection();
-        var length = selection.Length;
-        var stats = tab.Metrics.Statistics.IsCompletedSuccessfully ? tab.Metrics.Statistics.Result : tab.Stats;
         QueueSelectionStatistics(tab, selection);
         StatusPath.Text = tab.FilePath is { } filePath ? filePath + " · " + Strings.T("LocalFileBadge") : tab.Title;
         ToolTipService.SetToolTip(StatusPath, tab.FilePath);
         UpdateCaretStatus(tab, selection.Start);
-        // Selection statistics own these fields. Save-state notifications must not
-        // overwrite a completed selection count with the cached document totals.
-        if (length == 0)
-        {
-            StatusWords.Text = stats.Words + " " + Strings.T("Words");
-            StatusChars.Text = stats.Characters + " " + Strings.T("Characters");
-        }
-        StatusRead.Text = "~" + Math.Max(1, (int)Math.Ceiling(stats.ReadingTime.TotalMinutes)) + " min";
+        // The debounced selection statistics own the counts once a note shows them; reading Metrics.Statistics
+        // here would start a full count on every keystroke.
+        if (!ReferenceEquals(statisticsShownFor, tab)) ShowStatistics(tab, tab.Stats, selected: false);
         StatusEncoding.Text = ViewModel.SaveStatus;
         RetrySaveButton.Visibility = ViewModel.SaveError is null ? Visibility.Collapsed : Visibility.Visible;
         var issues = tab.Parsed?.Diagnostics.Count ?? 0;
@@ -331,10 +344,25 @@ public sealed partial class EditorPage
         {
             StatusEncoding.Text += " · " + Strings.Format(Strings.DefaultMap, "IssueCount", issues);
         }
-        if (tab.IsLargeFile)
-        {
-            StatusRead.Text += " · " + Strings.T("LargeFile");
-        }
+    }
+
+    private void ShowStatistics(NoteEditorViewModel tab, DocumentStats stats, bool selected)
+    {
+        statisticsShownFor = tab;
+        StatusWords.Text = (selected ? stats.SelectedWords + "/" : "") + stats.Words + " " + Strings.T("Words");
+        StatusRead.Text = Strings.Format(Strings.DefaultMap, "ReadingTime", Math.Max(1, (int)Math.Ceiling(stats.ReadingTime.TotalMinutes)))
+            + (tab.IsLargeFile ? " · " + Strings.T("LargeFile") : "");
+    }
+
+    private void ClearStatus()
+    {
+        StatusPath.Text = string.Empty;
+        ToolTipService.SetToolTip(StatusPath, null);
+        StatusWords.Text = string.Empty;
+        StatusRead.Text = string.Empty;
+        StatusLine.Text = string.Empty;
+        StatusEncoding.Text = string.Empty;
+        shownCaret = (-1, -1); statisticsShownFor = null;
     }
 
     private UIElement RenderKanban(IReadOnlyList<KanbanColumn> columns)
@@ -350,36 +378,28 @@ public sealed partial class EditorPage
             var stack = new StackPanel { Spacing = 8, Width = 220 };
             stack.Children.Add(new TextBlock
             {
-                Text = column.Name + " (" + column.Cards.Count + ")",
+                Text = Strings.Format(Strings.DefaultMap, "KanbanColumnTitle", column.Name, column.Cards.Count),
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
             });
             foreach (var card in column.Cards)
             {
                 var line = card.Line;
                 var body = new StackPanel { Spacing = 4 };
-                body.Children.Add(new TextBlock
-                {
-                    Text = (card.Done ? "☑ " : "☐ ") + card.Title,
-                    TextWrapping = TextWrapping.Wrap
-                });
+                // A check box makes the done state reachable from the keyboard and by screen readers.
+                var done = new CheckBox { Content = new TextBlock { Text = card.Title, TextWrapping = TextWrapping.Wrap }, IsChecked = card.Done };
+                AutomationProperties.SetName(done, card.Title);
+                done.Click += (_, _) => ViewModel.CycleKanbanCard(line);
+                body.Children.Add(done);
                 var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                var left = new Button { Content = "←" };
-                var right = new Button { Content = "→" };
-                left.Click += (_, _) => ViewModel.MoveKanbanCard(line, -1);
-                right.Click += (_, _) => ViewModel.MoveKanbanCard(line, 1);
-                actions.Children.Add(left);
-                actions.Children.Add(right);
+                actions.Children.Add(KanbanMoveButton("←", Strings.Format(Strings.DefaultMap, "KanbanMoveLeft", card.Title), () => ViewModel.MoveKanbanCard(line, -1)));
+                actions.Children.Add(KanbanMoveButton("→", Strings.Format(Strings.DefaultMap, "KanbanMoveRight", card.Title), () => ViewModel.MoveKanbanCard(line, 1)));
                 body.Children.Add(actions);
-                var border = new Border
+                var border = new Border { Style = (Style)Resources["KanbanCardStyle"], Child = body };
+                // Tapping the card outside its controls still toggles it; the controls handle their own taps.
+                border.Tapped += (_, args) =>
                 {
-                    Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-                    BorderBrush = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"],
-                    BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(8),
-                    Padding = new Thickness(10),
-                    Child = body
+                    if (!WithinButton(args.OriginalSource as DependencyObject, border)) ViewModel.CycleKanbanCard(line);
                 };
-                border.Tapped += (_, _) => ViewModel.CycleKanbanCard(line);
                 stack.Children.Add(border);
             }
 
@@ -394,13 +414,43 @@ public sealed partial class EditorPage
         };
     }
 
+    private static Button KanbanMoveButton(string arrow, string name, Action move)
+    {
+        var button = new Button { Content = arrow };
+        AutomationProperties.SetName(button, name);
+        ToolTipService.SetToolTip(button, name);
+        button.Click += (_, _) => move();
+        return button;
+    }
+
+    private static bool WithinButton(DependencyObject? source, DependencyObject container)
+    {
+        for (var node = source; node is not null && !ReferenceEquals(node, container); node = VisualTreeHelper.GetParent(node))
+        {
+            if (node is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase) return true;
+        }
+
+        return false;
+    }
+
     private static UIElement RenderDiff(IReadOnlyList<DiffLine> lines)
     {
+        if (lines.Count == 0)
+        {
+            return new TextBlock { Text = Strings.T("DiffNoChanges"), Opacity = 0.7 };
+        }
+
         var stack = new StackPanel { Spacing = 2 };
         var limit = Math.Min(lines.Count, 400);
         for (var i = 0; i < limit; i++)
         {
             var line = lines[i];
+            if (line.Kind == DiffPreview.Gap)
+            {
+                stack.Children.Add(new TextBlock { Text = "…", Opacity = 0.7, Padding = new Thickness(8, 2, 8, 2) });
+                continue;
+            }
+
             var color = line.Kind switch
             {
                 '+' => Windows.UI.Color.FromArgb(40, 16, 124, 16),

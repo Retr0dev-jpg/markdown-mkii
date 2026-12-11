@@ -6,7 +6,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Printing;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics.Printing;
-using Windows.Storage;
 using WinRT.Interop;
 
 namespace MarkdownMkII.Views;
@@ -19,9 +18,9 @@ public sealed partial class EditorPage
     private long printSession;
     public async void Share()
     {
-        if (ViewModel.CurrentNote?.NoteId is not { } id || !await NoteSecurity.AuthorizeExportAsync([id])) return;
         try
         {
+            if (ViewModel.CurrentNote?.NoteId is not { } id || !await NoteSecurity.AuthorizeExportAsync([id])) return;
             if (App.MainWindow is null || ViewModel.CurrentNote is null)
             {
                 return;
@@ -41,7 +40,7 @@ public sealed partial class EditorPage
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Editor", "Condivisione non disponibile", ex);
+            DiagnosticsService.LogError("Editor", "Share is not available", ex);
         }
     }
 
@@ -62,7 +61,7 @@ public sealed partial class EditorPage
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Editor", "Condivisione fallita", ex);
+            DiagnosticsService.LogError("Editor", "Share failed", ex);
             args.Request.FailWithDisplayText(Strings.T("ShareFailed"));
         }
         finally
@@ -73,9 +72,9 @@ public sealed partial class EditorPage
 
     public async void Print()
     {
-        if (ViewModel.CurrentNote?.NoteId is not { } id || !await NoteSecurity.AuthorizeExportAsync([id])) return;
         try
         {
+            if (ViewModel.CurrentNote?.NoteId is not { } id || !await NoteSecurity.AuthorizeExportAsync([id])) return;
             if (App.MainWindow is null || ViewModel.CurrentNote?.Preview is null)
             {
                 return;
@@ -99,7 +98,7 @@ public sealed partial class EditorPage
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Editor", "Stampa non disponibile", ex);
+            DiagnosticsService.LogError("Editor", "Print is not available", ex);
         }
     }
 
@@ -136,15 +135,19 @@ public sealed partial class EditorPage
 
     private IReadOnlyList<UIElement> BuildPrintPages()
     {
-        if (NoteSecurity.Blocking || ViewModel.CurrentNote?.NoteId != printNoteId || printSession != NoteArchive.Database.SessionVersion || ViewModel.CurrentNote?.Preview is null)
+        if (NoteSecurity.Blocking || ViewModel.CurrentNote is not { } tab || tab.NoteId != printNoteId || printSession != NoteArchive.Database.SessionVersion)
         {
             return [new TextBlock { Text = string.Empty }];
         }
 
-        return previewRenderer.RenderPages(
-            ViewModel.CurrentNote.Preview,
-            editor: null,
-            SettingsService.Instance.Preview.Zoom);
+        // Without Live preview typing does not reparse: print the text as it is now.
+        if (tab.Parsed?.Text != tab.Text) tab.Reparse();
+        if (tab.Preview is null)
+        {
+            return [new TextBlock { Text = string.Empty }];
+        }
+
+        return previewRenderer.RenderPages(tab.Preview, editor: null, SettingsService.Instance.Preview.Zoom);
     }
 
     private void OnPaginate(object sender, PaginateEventArgs e)

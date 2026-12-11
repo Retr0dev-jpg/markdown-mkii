@@ -1,4 +1,5 @@
 ﻿using MarkdownMkII.Services;
+using MarkdownMkII.Services.Interop;
 using MarkdownMkII.Core.Models;
 using MarkdownMkII.Core.Text;
 using MarkdownMkII.Editor;
@@ -7,9 +8,7 @@ using MarkdownMkII.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Input;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.System;
 
 namespace MarkdownMkII.Views;
 
@@ -133,10 +132,10 @@ public sealed partial class EditorPage
 
         yield return ActionItem("EditorMenuCut", () => CopySelection(cut: true), context.HasSelection, "Ctrl+X", Symbol.Cut);
         yield return ActionItem("EditorMenuCopy", () => CopySelection(cut: false), context.HasSelection, "Ctrl+C", Symbol.Copy);
-        yield return ActionItem("EditorMenuPaste", async () =>
+        yield return ActionItem("EditorMenuPaste", () => _ = SafeTask.RunAsync("Editor", async () =>
         {
             if (ReferenceEquals(tab, ViewModel.CurrentNote)) await PasteIntoEditorAsync(tab, Clipboard.GetContent());
-        }, CanPasteIntoEditor(), "Ctrl+V", Symbol.Paste);
+        }), CanPasteIntoEditor(), "Ctrl+V", Symbol.Paste);
         yield return ActionItem("EditorMenuSelectAll", () => { SetSelection(0, tab.Text.Length); FocusEditor(); }, tab.Text.Length > 0, "Ctrl+A");
         yield return new MenuFlyoutSeparator();
         yield return CommandItem("undo", Symbol.Undo);
@@ -186,8 +185,7 @@ public sealed partial class EditorPage
         new MenuFlyoutSeparator(),
         CommandItem("table"), CommandItem("fence"), CommandItem("callout"), CommandItem("rule"),
         CommandsGroup("EditorMenuMathDiagrams", "math", "mathBlock", "mermaid"),
-        Group("EditorMenuStructure", [CommandItem("toc"), CommandItem("timestamp"),
-            ActionItem("CmdFrontMatter.Label", () => ViewModel.FrontMatterCommand.Execute(null), ViewModel.CurrentNote is not null)])
+        Group("EditorMenuStructure", [CommandItem("toc"), CommandItem("timestamp"), CommandItem("frontMatter")])
     ];
 
     private IEnumerable<MenuFlyoutItemBase> TableItems() =>
@@ -217,8 +215,8 @@ public sealed partial class EditorPage
         CommandItem("new", Symbol.Add), CommandItem("open", Symbol.OpenFile), CommandItem("quickOpen", Symbol.Find),
         new MenuFlyoutSeparator(),
         CommandItem("rename"), CommandItem("duplicateNote"), FavoriteItem(),
-        ActionItem("ArchiveCategory", async () => { if (ViewModel.CurrentNote?.NoteId is { } id) await ArchiveDialogs.CategoryAsync(id); }, ViewModel.CurrentNote?.NoteId is not null),
-        ActionItem("ArchiveTags", async () => { if (ViewModel.CurrentNote?.NoteId is { } id) await ArchiveDialogs.TagsAsync(id); }, ViewModel.CurrentNote?.NoteId is not null),
+        ActionItem("ArchiveCategory", () => _ = ArchiveDialogs.RunAsync(async () => { if (ViewModel.CurrentNote?.NoteId is { } id) await ArchiveDialogs.CategoryAsync(id); }), ViewModel.CurrentNote?.NoteId is not null),
+        ActionItem("ArchiveTags", () => _ = ArchiveDialogs.RunAsync(async () => { if (ViewModel.CurrentNote?.NoteId is { } id) await ArchiveDialogs.TagsAsync(id); }), ViewModel.CurrentNote?.NoteId is not null),
         new MenuFlyoutSeparator(),
         CommandsGroup("EditorMenuExportShare", "exportMd", "export", "print", "share", "copyMd", "copyHtml"),
         CommandItem(ViewModel.CurrentNote?.Metadata?.IsProtected == true ? "unprotectNote" : "protectNote"),
@@ -246,7 +244,10 @@ public sealed partial class EditorPage
         yield return CommandsGroup("EditorMenuReading", "focus", "immersive", "slides", "kanban", "diff", "zoomIn", "zoomOut");
         yield return CommandsGroup("EditorMenuSections", "foldHeading", "foldAll", "unfoldAll");
         yield return CommandItem("refreshPreview");
-        yield return ActionItem("WorkspaceLibrary.Label", () => OnOpenLibrary(this, new RoutedEventArgs()), icon: Symbol.Library);
+        // Back to the library is the close command under the name the View menu has always used.
+        var library = CommandItem("close", Symbol.Library);
+        library.Text = Strings.T("WorkspaceLibrary.Label");
+        yield return library;
     }
 
     private static bool CanPasteIntoEditor()
@@ -271,9 +272,9 @@ public sealed partial class EditorPage
             if (!await NoteSecurity.ConfirmCopyAsync(tab) || !ReferenceEquals(tab, ViewModel.CurrentNote)) return;
             var package = new DataPackage();
             package.SetText(tab.Text.Substring(start, length));
-            Clipboard.SetContent(package);
+            ProtectedClipboard.SetContent(package, tab.Metadata?.IsProtected == true);
             if (cut) ViewModel.ApplyEdit((text, offset, count) => MarkdownEditing.InsertText(text, offset, count, string.Empty));
         }
-        catch (Exception ex) { Services.DiagnosticsService.LogError("Editor", "Copia della selezione non riuscita", ex); }
+        catch (Exception ex) { Services.DiagnosticsService.LogError("Editor", "Selection could not be copied", ex); }
     }
 }

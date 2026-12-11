@@ -1,19 +1,20 @@
-﻿using MarkdownMkII.Core.Models;
-using MarkdownMkII.Core.Services;
+﻿using MarkdownMkII.Core.Editor;
+using MarkdownMkII.Core.Models;
 using MarkdownMkII.Services;
 using MarkdownMkII.ViewModels;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
-using System.Runtime.InteropServices.WindowsRuntime;
-using Path = System.IO.Path;
 
 namespace MarkdownMkII.Views;
 
 public sealed partial class EditorPage
 {
+    private object? outlineParse;
+
     public void ApplyText(string text, int selectionStart, int selectionLength)
     {
-        if (NoteSecurity.Blocking || App.MainWindow is not MainWindow { IsClosed: false }) return;
+        // An unloaded page was cleared; Loaded reloads the model, which already holds the edit.
+        if (!IsLoaded || NoteSecurity.Blocking || App.MainWindow is not MainWindow { IsClosed: false }) return;
         isApplyingText = true;
         try
         {
@@ -28,7 +29,7 @@ public sealed partial class EditorPage
             if (SettingsService.Instance.Preview.LivePreview) { parseTimer.Stop(); parseTimer.Start(); }
             else RefreshPreview(force: true);
             RebuildLineNumbers();
-            RebuildMinimap();
+            ScheduleMinimap();
             UpdateStatus();
         }
         finally
@@ -38,16 +39,10 @@ public sealed partial class EditorPage
     }
 
     // Replacing only the changed span keeps the viewport, IME state and RichEdit layout intact.
-    // Story offsets match model offsets because RichEdit stores each line break as a single CR.
     private void ReplaceChangedRange(string current, string text)
     {
-        var prefix = 0;
-        var limit = Math.Min(current.Length, text.Length);
-        while (prefix < limit && current[prefix] == text[prefix]) prefix++;
-        var suffix = 0;
-        while (suffix < limit - prefix && current[^(suffix + 1)] == text[^(suffix + 1)]) suffix++;
-        var range = EditorBox.Document.GetRange(prefix, current.Length - suffix);
-        range.SetText(TextSetOptions.None, text.Substring(prefix, text.Length - suffix - prefix));
+        var (start, length, replacement) = EditorTextSync.ChangedRange(current, text);
+        EditorBox.Document.GetRange(start, start + length).SetText(TextSetOptions.None, replacement);
         EditorBox.Document.GetText(TextGetOptions.None, out var raw);
         if (ReadEditorText(raw) != text)
             EditorBox.Document.SetText(TextSetOptions.None, text);
@@ -59,7 +54,6 @@ public sealed partial class EditorPage
         isApplyingText = true;
         try { LoadCurrentNoteCore(); }
         finally { isApplyingText = false; }
-        UpdateFindCount();
     }
 
     private void LoadCurrentNoteCore()
@@ -76,6 +70,7 @@ public sealed partial class EditorPage
         }
 
         boundTab = ViewModel.CurrentNote;
+        outlineParse = boundTab?.Parsed;
         if (boundTab is not null)
         {
             boundTab.PropertyChanged += OnTabPropertyChanged;
@@ -94,6 +89,7 @@ public sealed partial class EditorPage
             GraphList.ItemsSource = null;
             GraphHost.Content = null;
             TagsLine.Text = string.Empty;
+            FindCount.Text = string.Empty;
             LineNumbers.Children.Clear();
             UpdateStatus();
             ApplyViewMode(EditorViewMode.Editor);
@@ -112,9 +108,7 @@ public sealed partial class EditorPage
         ApplyViewMode(tab.ViewMode);
         FindBar.Visibility = tab.FindBarOpen ? Visibility.Visible : Visibility.Collapsed;
         UpdateCurrentLineHighlight();
-        _ = RefreshBacklinksAsync();
-        _ = RefreshOutgoingAsync();
-        _ = RefreshGraphAsync();
+        RefreshLinkPanels();
     }
 
     private void OnTabPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -140,7 +134,11 @@ public sealed partial class EditorPage
         else if (e.PropertyName is nameof(NoteEditorViewModel.Outline))
         {
             BindOutline();
-            ApplyHighlight();
+            // A command highlights right after its reparse (ApplyText) and typing after its pause; a fold shows at once.
+            var reparsed = !ReferenceEquals(outlineParse, boundTab.Parsed);
+            outlineParse = boundTab.Parsed;
+            if (reparsed) ScheduleHighlight();
+            else ApplyHighlight();
         }
         else if (e.PropertyName is nameof(NoteEditorViewModel.SlideIndex) or nameof(NoteEditorViewModel.KanbanMode) or nameof(NoteEditorViewModel.DiffMode) or nameof(NoteEditorViewModel.DiffAgainstText) or nameof(NoteEditorViewModel.FocusMode))
         {
@@ -172,20 +170,13 @@ public sealed partial class EditorPage
             parseTimer.Start();
         }
 
-        highlightTimer.Stop();
-        highlightTimer.Start();
+        ScheduleHighlight();
         RebuildLineNumbers();
-        RebuildMinimap();
+        ScheduleMinimap();
         UpdateStatus();
     }
 
-    private static string ReadEditorText(string text)
-    {
-        text = text.TrimEnd('\0');
-        if (text.EndsWith('\r')) text = text[..^1];
-        // RichEdit stores Shift+Enter as a vertical tab and page breaks as form feeds; Markdown has neither.
-        return DocumentStore.NormalizeNewlines(text).Replace('\v', '\n').Replace('\f', '\n');
-    }
+    private static string ReadEditorText(string text) => EditorTextSync.FromStory(text);
 
     private void OnEditorSelectionChanged(object sender, RoutedEventArgs e)
     {

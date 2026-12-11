@@ -67,10 +67,55 @@ public static class EditorChecks
             if (Math.Abs(bandTop - expected) > 1) failures.Add($"Current-line band at {bandTop:0.#}, caret line {caretLine + 1} at {expected:0.#}.");
         }
 
+        // After dragging either splitter the work area must still follow the window, and a hidden outline takes no room.
+        dynamic workGrid = Field(page, "WorkGrid");
+        foreach (var column in workGrid.ColumnDefinitions)
+        {
+            if (column.Width.GridUnitType.ToString() != "Star") failures.Add($"The work area is fixed at {column.ActualWidth:0} px.");
+            break;
+        }
+        dynamic outlinePanel = Field(page, "OutlinePanel");
+        dynamic outlineColumn = Field(page, "OutlineColumn");
+        if (outlinePanel.Visibility.ToString() != "Visible" && outlineColumn.ActualWidth > 0)
+            failures.Add($"The hidden outline still takes {outlineColumn.ActualWidth:0} px.");
+
         if (failures.Count != 0)
             throw new InvalidOperationException(string.Join(Environment.NewLine, failures));
         return $"PASS: {count} line numbers from line {first + 1} match the text at offset {offset:0}; " +
-            $"current-line band {(bandShown ? "aligned" : "hidden")}.";
+            $"current-line band {(bandShown ? "aligned" : "hidden")}; panes follow the window.";
+    }
+
+    /// <summary>
+    /// Invoke after leaving an open note for Settings or Info. The view model can still hold the old page,
+    /// which must have dropped the note's text, preview and panels, so a lock while away leaves nothing behind.
+    /// </summary>
+    public static string RunAfterLeaving()
+    {
+        var app = AppDomain.CurrentDomain.GetAssemblies().Single(assembly => assembly.GetName().Name == "MarkdownMkII.App");
+        var window = app.GetType("MarkdownMkII.App", throwOnError: true)!.GetProperty("MainWindow")!.GetValue(null)
+            ?? throw new InvalidOperationException("The main window is not open.");
+        dynamic frame = Field(window, "ContentFrame");
+        object? shown = frame.Content;
+        if (shown?.GetType().Name == "EditorPage") throw new InvalidOperationException("Open Settings or Info first.");
+        var viewModel = Field(window, "Editor");
+        var host = viewModel.GetType().GetField("host", Members)!.GetValue(viewModel);
+        if (host is null) return "PASS: the view model holds no editor page.";
+
+        dynamic page = host;
+        object document = page.EditorBox.Document;
+        var getText = document.GetType().GetMethod("GetText")!;
+        var arguments = new object?[] { Enum.ToObject(getText.GetParameters()[0].ParameterType, 0), null };
+        getText.Invoke(document, arguments);
+        var failures = new List<string>();
+        if (((string?)arguments[1])?.TrimEnd('\r', '\0').Length > 0) failures.Add("The editor still holds text.");
+        if (page.PreviewHost.Content is not null) failures.Add("The preview is still drawn.");
+        if (page.OutlineList.ItemsSource is not null || page.OutgoingList.ItemsSource is not null || page.BacklinksList.ItemsSource is not null)
+            failures.Add("The outline panels still list rows.");
+        if (page.MinimapCanvas.Children.Count > 0 || page.LineNumbers.Children.Count > 0) failures.Add("The minimap or the gutter is still drawn.");
+        if (((string)page.StatusPath.Text).Length > 0) failures.Add("The status bar still shows the note.");
+        if (failures.Count != 0)
+            throw new InvalidOperationException(string.Join(Environment.NewLine, failures));
+        return "PASS: the page the view model holds is empty.";
     }
 
     private static object Field(object target, string name)

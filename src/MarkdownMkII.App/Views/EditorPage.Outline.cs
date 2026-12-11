@@ -1,8 +1,8 @@
-﻿using MarkdownMkII.Core.Markdown;
-using MarkdownMkII.Core.Text;
+﻿using MarkdownMkII.Core.Text;
 using MarkdownMkII.Preview;
 using MarkdownMkII.Services;
 using MarkdownMkII.Services.Localization;
+using MarkdownMkII.ViewModels;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -16,7 +16,7 @@ public sealed partial class EditorPage
 {
     private void OnOutlineClick(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is not OutlineRow row || ViewModel.CurrentNote is null)
+        if (e.ClickedItem is not OutlineRow row || ViewModel.CurrentNote is not { } tab || CurrentHeadingLine(tab, row) is not { } line)
         {
             return;
         }
@@ -25,14 +25,23 @@ public sealed partial class EditorPage
             .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
         if (control)
         {
-            ViewModel.ToggleFoldHeadingAt(row.Line);
+            ViewModel.ToggleFoldHeadingAt(line);
             return;
         }
 
-        // The outline may come from a parse that predates the latest keystrokes.
-        var offset = ViewModel.CurrentNote.Metrics.Lines.OffsetOfLine(row.Line);
-        SetSelection(offset, 0);
+        SetSelection(tab.Metrics.Lines.OffsetOfLine(line), 0);
         FocusEditor();
+    }
+
+    /// <summary>
+    /// The row's heading line in the current text. The list comes from the last parse, which can predate the
+    /// latest keystrokes (always so without Live preview): then the same heading is looked up in a fresh parse.
+    /// </summary>
+    private static int? CurrentHeadingLine(NoteEditorViewModel tab, OutlineRow row)
+    {
+        if (tab.Parsed?.Text == tab.Text) return row.Line;
+        tab.Reparse();
+        return tab.Outline.Where(node => node.Id == row.Id).MinBy(node => Math.Abs(node.SourceLine - row.Line))?.SourceLine;
     }
 
     private async void OnOutgoingClick(object sender, ItemClickEventArgs e)
@@ -67,7 +76,7 @@ public sealed partial class EditorPage
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Editor", "Apertura del collegamento non riuscita", ex);
+            DiagnosticsService.LogError("Editor", "Linked note could not be opened", ex);
         }
     }
 
@@ -78,7 +87,7 @@ public sealed partial class EditorPage
             return;
         }
 
-        await ViewModel.OpenTargetAsync(row.Path);
+        await SafeTask.RunAsync("Editor", () => ViewModel.OpenTargetAsync(row.Path));
     }
 
     private void BindOutline()
@@ -106,12 +115,13 @@ public sealed partial class EditorPage
             .Select(node => new OutlineRow(
                 node.Level,
                 node.Title,
+                node.Id,
                 node.SourceLine,
                 tab.FoldedHeadings.Contains(node.SourceLine),
                 HeadingFold.HasBody(node)))
             .ToList();
         RebuildHeadingRail();
-        RebuildMinimap();
+        ScheduleMinimap();
     }
 
     private void RebuildHeadingRail()
@@ -135,17 +145,13 @@ public sealed partial class EditorPage
             var map = tab.Metrics.Lines;
             var current = map.LineOfOffset(Math.Clamp(GetSelection().Start, 0, tab.Text.Length));
             var marks = HeadingRail.Plan(tab.Outline, map.LineCount, HeadingRailCanvas.ActualHeight, current);
-            var accent = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
-            var muted = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"];
             foreach (var mark in marks)
             {
                 var bar = new Border
                 {
                     Width = mark.Level <= 1 ? 10 : 6,
                     Height = Math.Max(3, mark.Height),
-                    Background = mark.Current ? accent : muted,
-                    Opacity = mark.Current ? 0.95 : 0.4,
-                    CornerRadius = new CornerRadius(1),
+                    Style = HeadingRailMarkStyle(mark.Current),
                     Tag = mark.Line
                 };
                 ToolTipService.SetToolTip(bar, mark.Title);
@@ -159,6 +165,8 @@ public sealed partial class EditorPage
             isRebuildingChrome = false;
         }
     }
+
+    private Style HeadingRailMarkStyle(bool current) => (Style)Resources[current ? "HeadingRailCurrentMarkStyle" : "HeadingRailMarkStyle"];
 
     private void OnHeadingRailSizeChanged(object sender, SizeChangedEventArgs e) => RebuildHeadingRail();
 
@@ -214,41 +222,60 @@ public sealed partial class EditorPage
             current = VisualTreeHelper.GetParent(current);
         }
 
-        if (row is null)
+        if (row is null || ViewModel.CurrentNote is not { } tab || CurrentHeadingLine(tab, row) is not { } line)
         {
             return;
         }
 
+        void AtHeading(Action action)
+        {
+            if (!ReferenceEquals(tab, ViewModel.CurrentNote)) return;
+            SetSelection(tab.Metrics.Lines.OffsetOfLine(line), 0);
+            action();
+        }
+
         var flyout = new MenuFlyout();
         var fold = new MenuFlyoutItem { Text = Strings.T("CmdFoldHeading.Label") };
-        var line = row.Line;
         fold.Click += (_, _) => ViewModel.ToggleFoldHeadingAt(line);
         flyout.Items.Add(fold);
         var up = new MenuFlyoutItem { Text = Strings.T("CmdMoveHeadingUp.Label") };
-        up.Click += (_, _) =>
-        {
-            var offset = ViewModel.CurrentNote?.Parsed?.Lines.OffsetOfLine(line) ?? 0;
-            SetSelection(offset, 0);
-            ViewModel.MoveHeadingUp();
-        };
+        up.Click += (_, _) => AtHeading(ViewModel.MoveHeadingUp);
         flyout.Items.Add(up);
         var down = new MenuFlyoutItem { Text = Strings.T("CmdMoveHeadingDown.Label") };
-        down.Click += (_, _) =>
-        {
-            var offset = ViewModel.CurrentNote?.Parsed?.Lines.OffsetOfLine(line) ?? 0;
-            SetSelection(offset, 0);
-            ViewModel.MoveHeadingDown();
-        };
+        down.Click += (_, _) => AtHeading(ViewModel.MoveHeadingDown);
         flyout.Items.Add(down);
         var copy = new MenuFlyoutItem { Text = Strings.T("CmdCopyHeading.Label") };
-        copy.Click += (_, _) =>
-        {
-            var offset = ViewModel.CurrentNote?.Parsed?.Lines.OffsetOfLine(line) ?? 0;
-            SetSelection(offset, 0);
-            ViewModel.CopyHeadingLink();
-        };
+        copy.Click += (_, _) => AtHeading(ViewModel.CopyHeadingLink);
         flyout.Items.Add(copy);
         flyout.ShowAt(source, e.GetPosition(source));
+    }
+
+    // Link target -> the one note it resolves to, or null; emptied whenever another note changes and on lock.
+    private readonly Dictionary<string, (string Id, string Title)?> resolvedLinks = new(StringComparer.Ordinal);
+
+    private async Task<(string Id, string Title)?> ResolveLinkAsync(string target)
+    {
+        if (resolvedLinks.TryGetValue(target, out var known)) return known;
+        var matches = await NoteArchive.Database.ResolveAsync(target);
+        (string Id, string Title)? note = matches.Count == 1 ? (matches[0].Id, matches[0].Title) : null;
+        resolvedLinks[target] = note;
+        return note;
+    }
+
+    // The panels live in the outline column: they are refreshed only while it is shown.
+    private void RefreshLinkPanels()
+    {
+        if (OutlinePanel.Visibility == Visibility.Visible)
+        {
+            _ = SafeTask.RunAsync("Editor", RefreshBacklinksAsync);
+            _ = SafeTask.RunAsync("Editor", RefreshOutgoingAsync);
+            _ = SafeTask.RunAsync("Editor", RefreshGraphAsync);
+            return;
+        }
+
+        graphRefreshVersion++; outgoingRefreshVersion++; backlinksRefreshVersion++;
+        BacklinksList.ItemsSource = null; OutgoingList.ItemsSource = null;
+        GraphList.ItemsSource = null; GraphHost.Content = null;
     }
 
     private async Task RefreshGraphAsync()
@@ -257,28 +284,33 @@ public sealed partial class EditorPage
         var tab = ViewModel.CurrentNote;
         if (tab?.NoteId is not { } id) { GraphHost.Content = null; GraphList.ItemsSource = null; return; }
         var incoming = await NoteArchive.Database.BacklinksAsync(id, tab.Title);
+        if (version != graphRefreshVersion) return;
         var nodes = new Dictionary<string,string> { [id] = tab.Title };
         var edges = new List<(string,string)>();
         foreach (var link in incoming.Take(30)) { nodes[link.Id] = link.Title; edges.Add((link.Id,id)); }
         foreach (var link in MarkdownMkII.Storage.NoteDatabase.ExtractLinks(tab.Text).Take(30))
         {
-            var matches = await NoteArchive.Database.ResolveAsync(link.Target);
-            if (matches.Count != 1) continue;
-            nodes[matches[0].Id] = matches[0].Title; edges.Add((id,matches[0].Id));
+            var target = await ResolveLinkAsync(link.Target);
+            if (version != graphRefreshVersion) return;
+            if (target is not { } note) continue;
+            nodes[note.Id] = note.Title; edges.Add((id,note.Id));
         }
-        if (version != graphRefreshVersion || !ReferenceEquals(tab,ViewModel.CurrentNote)) return;
+        if (!ReferenceEquals(tab,ViewModel.CurrentNote)) return;
         GraphList.ItemsSource = nodes.Select(n => new BacklinkRow(n.Key,1,n.Value)).ToArray();
-        GraphHost.Content = NoteGraphView.Render(nodes,edges,target => _ = ViewModel.OpenNoteAsync(target));
+        GraphHost.Content = NoteGraphView.Render(nodes,edges,target => _ = SafeTask.RunAsync("Editor", () => ViewModel.OpenNoteAsync(target)));
     }
     private void OnLibraryChanged(object? sender, ArchiveChangedEventArgs e)
     {
         if (!IsLoaded || NoteSecurity.Blocking || ViewModel.CurrentNote is null) return;
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (!IsLoaded || NoteSecurity.Blocking) return;
-            if (BacklinksList.ActualHeight > 0 && BacklinksList.Visibility == Visibility.Visible) _ = RefreshBacklinksAsync();
-            if (OutgoingList.ActualHeight > 0 && OutgoingList.Visibility == Visibility.Visible) _ = RefreshOutgoingAsync();
-            if (GraphHost.ActualHeight > 0 && GraphHost.Visibility == Visibility.Visible) _ = RefreshGraphAsync();
+            if (!IsLoaded || NoteSecurity.Blocking || ViewModel.CurrentNote is not { } tab) return;
+            // Saving the open note changes neither other notes' links to it nor where its own links lead.
+            var ownSave = e.Kind == ArchiveChangeKind.Content && e.Ids.Count == 1 && e.Ids[0] == tab.NoteId;
+            if (!ownSave) resolvedLinks.Clear();
+            if (!ownSave && BacklinksList.ActualHeight > 0 && BacklinksList.Visibility == Visibility.Visible) _ = SafeTask.RunAsync("Editor", RefreshBacklinksAsync);
+            if (OutgoingList.ActualHeight > 0 && OutgoingList.Visibility == Visibility.Visible) _ = SafeTask.RunAsync("Editor", RefreshOutgoingAsync);
+            if (GraphHost.ActualHeight > 0 && GraphHost.Visibility == Visibility.Visible) _ = SafeTask.RunAsync("Editor", RefreshGraphAsync);
         });
     }
     private async Task RefreshOutgoingAsync()
@@ -289,10 +321,12 @@ public sealed partial class EditorPage
         var rows = new List<BacklinkRow>();
         foreach (var link in MarkdownMkII.Storage.NoteDatabase.ExtractLinks(tab.Text).Take(100))
         {
-            var matches = await NoteArchive.Database.ResolveAsync(link.Target);
-            if (matches.Count == 1) rows.Add(new(matches[0].Id,1,matches[0].Title));
+            var target = await ResolveLinkAsync(link.Target);
+            // A newer refresh has started: stop querying for this one.
+            if (version != outgoingRefreshVersion) return;
+            if (target is { } note) rows.Add(new(note.Id,1,note.Title));
         }
-        if (version == outgoingRefreshVersion && ReferenceEquals(tab,ViewModel.CurrentNote)) OutgoingList.ItemsSource = rows;
+        if (ReferenceEquals(tab,ViewModel.CurrentNote)) OutgoingList.ItemsSource = rows;
     }
     private async Task RefreshBacklinksAsync()
     {
@@ -304,7 +338,7 @@ public sealed partial class EditorPage
             BacklinksList.ItemsSource = hits.Select(h => new BacklinkRow(h.Id,h.Line+1,h.Title)).ToArray();
     }
 
-    private sealed record OutlineRow(int Level, string Title, int Line, bool Folded, bool HasBody)
+    private sealed record OutlineRow(int Level, string Title, string Id, int Line, bool Folded, bool HasBody)
     {
         public string Display
         {

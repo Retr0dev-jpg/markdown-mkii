@@ -1,9 +1,5 @@
-﻿using MarkdownMkII.Core.Text;
-using MarkdownMkII.Services;
-using MarkdownMkII.Services.Localization;
+﻿using MarkdownMkII.Services;
 using MarkdownMkII.ViewModels;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace MarkdownMkII.Views;
@@ -15,7 +11,7 @@ public sealed partial class EditorPage
     private (string Text, int Start, int Length)? statisticsSelection;
     private int currentHeadingLine = -1;
     private (int Line, int Column) shownCaret = (-1, -1);
-    private (int Line, IReadOnlyList<OutlineNode>? Outline) shownCrumb = (-1, null);
+    private NoteEditorViewModel? statisticsShownFor;
 
     private void QueueSelectionChrome() => QueueFrame(FrameWork.Selection);
 
@@ -39,12 +35,6 @@ public sealed partial class EditorPage
             shownCaret = caret;
             StatusLine.Text = $"{caret.Line + 1}:{caret.Column + 1}";
         }
-        if (line != shownCrumb.Line || !ReferenceEquals(tab.Outline, shownCrumb.Outline))
-        {
-            shownCrumb = (line, tab.Outline);
-            var crumb = TocExtractor.Breadcrumb(tab.Outline, line);
-            StatusHeading.Text = crumb.Count == 0 ? string.Empty : string.Join(" › ", crumb);
-        }
         return line;
     }
 
@@ -55,9 +45,7 @@ public sealed partial class EditorPage
         currentHeadingLine = heading;
         foreach (var item in HeadingRailCanvas.Children.OfType<Border>())
         {
-            var active = item.Tag is int source && source == heading;
-            item.Background = (Brush)Application.Current.Resources[active ? "AccentFillColorDefaultBrush" : "DividerStrokeColorDefaultBrush"];
-            item.Opacity = active ? 0.95 : 0.4;
+            item.Style = HeadingRailMarkStyle(item.Tag is int source && source == heading);
         }
     }
 
@@ -85,11 +73,10 @@ public sealed partial class EditorPage
         {
             var stats = await tab.Metrics.SelectionAsync(selected.Start, selected.Length, request.Token);
             if (request.IsCancellationRequested || !IsLoaded || NoteSecurity.Blocking || !ReferenceEquals(tab, ViewModel.CurrentNote) || !ReferenceEquals(tab.Text, selected.Text) || GetSelection() != (selected.Start, selected.Length)) return;
-            StatusWords.Text = (selected.Length > 0 ? stats.SelectedWords + "/" : "") + stats.Words + " " + Strings.T("Words");
-            StatusChars.Text = (selected.Length > 0 ? stats.SelectedCharacters + "/" : "") + stats.Characters + " " + Strings.T("Characters");
-            StatusRead.Text = "~" + Math.Max(1, (int)Math.Ceiling(stats.ReadingTime.TotalMinutes)) + " min" + (tab.IsLargeFile ? " · " + Strings.T("LargeFile") : "");
+            ShowStatistics(tab, stats, selected.Length > 0);
         }
         catch (OperationCanceledException) { }
+        catch (Exception ex) { DiagnosticsService.LogError("Editor", "Selection statistics failed", ex); }
     }
 
     private void ClearSelectionWork()
@@ -97,6 +84,7 @@ public sealed partial class EditorPage
         ClearFrameWork();
         selectionStatsTimer?.Stop(); selectionStatsRequest?.Cancel();
         statisticsSelection = null; currentHeadingLine = -1;
-        shownCaret = (-1, -1); shownCrumb = (-1, null);
+        resolvedLinks.Clear();
+        shownCaret = (-1, -1); statisticsShownFor = null;
     }
 }
