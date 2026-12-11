@@ -1,9 +1,19 @@
-﻿using MarkdownMkII.Services.Localization;
+﻿using MarkdownMkII.Core.Models;
+using MarkdownMkII.Services.Localization;
 
 namespace MarkdownMkII.App.Logic.Tests;
 
 public sealed class LanguagePreferenceTests
 {
+    /// <summary>Settings reset any other stored language to Match system, so the picker must offer exactly these.</summary>
+    [Fact]
+    public void ThePickerOffersTheLanguagesSettingsKeep()
+    {
+        Assert.Equal(AppSettingsNormalizer.SupportedLanguages, LocalizationService.SupportedTags.Select(language => language.Tag));
+        Assert.Equal(LocalizationService.SupportedTags.Length, LocalizationService.SupportedTags.Select(language => language.Resource).Distinct().Count());
+        Assert.All(LocalizationService.SupportedTags, language => Assert.StartsWith("Language", language.Resource, StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("", new[] { "it-IT" }, "it")]
     [InlineData("", new[] { "en-GB", "it-IT" }, "en-US")]

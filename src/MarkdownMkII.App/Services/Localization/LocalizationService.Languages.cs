@@ -1,10 +1,23 @@
-﻿namespace MarkdownMkII.Services.Localization;
+﻿using MarkdownMkII.Core.Models;
+
+namespace MarkdownMkII.Services.Localization;
 
 public static partial class LocalizationService
 {
     private const string DefaultLanguage = "it";
-    private static readonly (string Tag, string Resource)[] SupportedTags =
-        [(string.Empty, "LanguageSystemDefault"), ("it", "LanguageItalian"), ("en-US", "LanguageEnglish")];
+
+    /// <summary>The languages a stored preference may hold, as the settings normalizer keeps them, with the key of each name.</summary>
+    internal static readonly (string Tag, string Resource)[] SupportedTags =
+        [.. AppSettingsNormalizer.SupportedLanguages.Select(tag => (tag, NameKey(tag)))];
+
+    // A language added without a name shows its tag instead of failing at startup; LanguagePreferenceTests flags it.
+    private static string NameKey(string tag) => tag switch
+    {
+        "" => "LanguageSystemDefault",
+        "it" => "LanguageItalian",
+        "en-US" => "LanguageEnglish",
+        _ => tag
+    };
 
     /// <summary>
     /// The interface language to apply for a stored preference. "Follow Windows" is resolved here from the
