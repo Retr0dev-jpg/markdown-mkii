@@ -159,4 +159,23 @@ public class FrontMatterTests
         FrontMatter.TrySplit(FrontMatter.EnsureId(string.Empty, "12345678"), out var fields, out _);
         Assert.Equal("12345678", FrontMatter.Id(fields));
     }
+
+    [Fact]
+    public void Keys_Yaml_Would_Misread_Are_Quoted_And_Found_Again()
+    {
+        var once = FrontMatter.Upsert("Body\n", "#status", "x");
+        Assert.Equal("---\n\"#status\": x\n---\nBody\n", once);
+        var twice = FrontMatter.Upsert(once, "#status", "y");
+        Assert.Equal("---\n\"#status\": y\n---\nBody\n", twice);
+        FrontMatter.TrySplit(twice, out var fields, out _);
+        Assert.Equal("y", fields["#status"]);
+
+        var keys = FrontMatter.Upsert(FrontMatter.Upsert(FrontMatter.Upsert(FrontMatter.Upsert(string.Empty, "- a", "1"), "[x]", "2"), "a: b", "3"), "plain", "4");
+        Assert.Equal("---\n\"- a\": 1\n\"[x]\": 2\n\"a: b\": 3\nplain: 4\n---\n", keys);
+        FrontMatter.TrySplit(keys, out var parsed, out _);
+        Assert.Equal(["- a", "[x]", "a: b", "plain"], parsed.Keys);
+
+        Assert.Equal("---\n\"#new\": x\n---\nBody", FrontMatter.RenameKey("---\nold: x\n---\nBody", "old", "#new"));
+        Assert.Equal("---\nb: 2\n---\n", FrontMatter.RemoveKey("---\n\"a: b\": 1\nb: 2\n---\n", "a: b"));
+    }
 }

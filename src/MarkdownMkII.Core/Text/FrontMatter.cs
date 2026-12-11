@@ -61,7 +61,7 @@ public static partial class FrontMatter
 
         if (!TryLocate(markdown, out var start, out var end, out _))
         {
-            return "---\n" + key + ": " + formatted + "\n---\n" + markdown;
+            return "---\n" + FormatKey(key) + ": " + formatted + "\n---\n" + markdown;
         }
 
         var entries = Entries(markdown[start..end]);
@@ -69,7 +69,9 @@ public static partial class FrontMatter
         if (index >= 0)
         {
             var existing = entries[index];
-            entries[index] = existing with { Lines = [existing.Key + ": " + formatted] };
+            // Keep the key exactly as written, quotes included.
+            var keyText = existing.Lines[0][..KeyColon(existing.Lines[0])];
+            entries[index] = existing with { Lines = [keyText + ": " + formatted] };
         }
         else
         {
@@ -79,7 +81,7 @@ public static partial class FrontMatter
                 insertAt--;
             }
 
-            entries.Insert(insertAt, new Entry(key, [key + ": " + formatted]));
+            entries.Insert(insertAt, new Entry(key, [FormatKey(key) + ": " + formatted]));
         }
 
         return Replace(markdown, start, end, entries);
@@ -190,7 +192,17 @@ public static partial class FrontMatter
             return -1;
         }
 
-        for (var i = 1; i < line.Length; i++)
+        var from = 1;
+        if (line[0] is '"' or '\'')
+        {
+            from = ClosingQuote(line, 0) + 1;
+            if (from == 0)
+            {
+                return -1;
+            }
+        }
+
+        for (var i = from; i < line.Length; i++)
         {
             if (line[i] == ':' && (i + 1 == line.Length || line[i + 1] is ' ' or '\t'))
             {
@@ -297,6 +309,10 @@ public static partial class FrontMatter
         return -1;
     }
 
+    /// <summary>Quotes a key that would otherwise read back as a comment, a list item or another key.</summary>
+    private static string FormatKey(string key)
+        => NeedsQuotes(key) || TopLevelKey(key + ": x") != key ? Quote(key) : key;
+
     private static bool KeyEquals(string? a, string b) => a is not null && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
     private static string Replace(string markdown, int start, int end, List<Entry> entries)
@@ -323,12 +339,14 @@ public static partial class FrontMatter
             return value;
         }
 
-        var needsQuotes = value != value.Trim() || value.Contains(": ", StringComparison.Ordinal) || value.EndsWith(':') ||
-            value.Contains(" #", StringComparison.Ordinal) || value.Contains('\n') || value.Contains('\r') ||
-            value[0] is '#' or '&' or '*' or '!' or '|' or '>' or '\'' or '"' or '%' or '@' or '`' or '{' or '[' or ',' ||
-            value == "-" || value.StartsWith("- ", StringComparison.Ordinal) || value.StartsWith("? ", StringComparison.Ordinal);
-        return needsQuotes ? Quote(value) : value;
+        return NeedsQuotes(value) ? Quote(value) : value;
     }
+
+    private static bool NeedsQuotes(string value)
+        => value != value.Trim() || value.Contains(": ", StringComparison.Ordinal) || value.EndsWith(':') ||
+           value.Contains(" #", StringComparison.Ordinal) || value.Contains('\n') || value.Contains('\r') ||
+           value[0] is '#' or '&' or '*' or '!' or '|' or '>' or '\'' or '"' or '%' or '@' or '`' or '{' or '[' or ',' ||
+           value == "-" || value.StartsWith("- ", StringComparison.Ordinal) || value.StartsWith("? ", StringComparison.Ordinal);
 
     private static string Quote(string value)
         => "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", "\\n") + "\"";
@@ -748,7 +766,7 @@ public static partial class FrontMatter
         }
 
         var lines = entries[index].Lines.ToList();
-        lines[0] = newKey + lines[0][KeyColon(lines[0])..];
+        lines[0] = FormatKey(newKey) + lines[0][KeyColon(lines[0])..];
         entries[index] = new Entry(newKey, lines);
         return Replace(markdown, start, end, entries);
     }
