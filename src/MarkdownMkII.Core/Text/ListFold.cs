@@ -20,17 +20,17 @@ public static class ListFold
                 continue;
             }
 
+            // Blank lines belong to the item only when indented content follows them.
             var end = line;
             for (var i = line + 1; i < map.LineCount; i++)
             {
                 var raw = map.LineText(i);
                 if (raw.Trim().Length == 0)
                 {
-                    end = i;
                     continue;
                 }
 
-                if (LeadingWhitespace(raw) > indent)
+                if (Indentation(raw) > indent)
                 {
                     end = i;
                     continue;
@@ -123,38 +123,74 @@ public static class ListFold
 
     private static bool TryListItem(string line, out int indent)
     {
-        indent = LeadingWhitespace(line);
-        var trimmed = line.TrimStart();
-        if (trimmed.Length == 0)
+        indent = Indentation(line);
+        var trimmed = line.TrimStart(' ', '\t');
+        if (trimmed.Length == 0 || IsThematicBreak(trimmed))
         {
             return false;
         }
 
-        if (trimmed.StartsWith("- ", StringComparison.Ordinal) ||
-            trimmed.StartsWith("* ", StringComparison.Ordinal) ||
-            trimmed.StartsWith("+ ", StringComparison.Ordinal))
+        var marker = 0;
+        if (trimmed[0] is '-' or '*' or '+')
         {
-            return true;
+            marker = 1;
+        }
+        else
+        {
+            while (marker < trimmed.Length && marker < 9 && char.IsAsciiDigit(trimmed[marker]))
+            {
+                marker++;
+            }
+
+            if (marker == 0 || marker == trimmed.Length || trimmed[marker] is not ('.' or ')'))
+            {
+                return false;
+            }
+
+            marker++;
         }
 
-        var i = 0;
-        while (i < trimmed.Length && char.IsDigit(trimmed[i]))
-        {
-            i++;
-        }
-
-        return i > 0 && i < trimmed.Length && trimmed[i] == '.' &&
-               i + 1 < trimmed.Length && trimmed[i + 1] == ' ';
+        return marker == trimmed.Length || trimmed[marker] is ' ' or '\t';
     }
 
-    private static int LeadingWhitespace(string line)
+    private static bool IsThematicBreak(string trimmed)
     {
-        var i = 0;
-        while (i < line.Length && (line[i] == ' ' || line[i] == '\t'))
+        var count = 0;
+        foreach (var ch in trimmed)
         {
-            i++;
+            if (ch == trimmed[0])
+            {
+                count++;
+            }
+            else if (ch is not (' ' or '\t'))
+            {
+                return false;
+            }
         }
 
-        return i;
+        return trimmed[0] is '-' or '*' or '_' && count >= 3;
+    }
+
+    /// <summary>Leading whitespace in columns; a tab advances to the next multiple of four.</summary>
+    private static int Indentation(string line)
+    {
+        var columns = 0;
+        foreach (var ch in line)
+        {
+            if (ch == ' ')
+            {
+                columns++;
+            }
+            else if (ch == '\t')
+            {
+                columns += 4 - (columns % 4);
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return columns;
     }
 }
