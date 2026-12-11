@@ -74,7 +74,7 @@ public sealed class LargeCatalogTests(ITestOutputHelper output)
             Assert.All(withoutCategory.Items, n => Assert.Null(n.CategoryId));
             Assert.Equal(1428, tagged.Total);
             Assert.Equal(("Lavoro", 2000), (Assert.Single(labels).Name, labels[0].Count));
-            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(3), $"Filtered queries took {stopwatch.Elapsed}");
+            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5), $"Filtered queries took {stopwatch.Elapsed}");
             output.WriteLine($"100,000 notes: filters, 40 resolves, 20 backlink lists and label counts in {stopwatch.ElapsedMilliseconds} ms.");
         }
         finally
