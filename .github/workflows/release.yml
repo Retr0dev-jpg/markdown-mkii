@@ -3,8 +3,9 @@ name: Build and Latest Release
 on:
   push:
     branches: [main]
-    # Documentation alone does not change the app: no new version, update download, or Store submission.
-    paths-ignore: ["**/*.md", "docs/**", "LICENSE"]
+    # Documentation, tests, and workflow or Dependabot changes alone do not change the app: no new version, update
+    # download, or Store submission. After a change to the workflows alone, release with Run workflow.
+    paths-ignore: ["**/*.md", "docs/**", "LICENSE", "tests/**", ".github/**"]
   workflow_dispatch:
 
 permissions:
