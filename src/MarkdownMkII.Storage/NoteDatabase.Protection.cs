@@ -205,10 +205,15 @@ public sealed partial class NoteDatabase : INoteProtection
             ("$key", NoteCipher.Encrypt(recovery, master, Context("vault", "recovery"))),
             ("$secret", NoteCipher.Encrypt(master, recovery, Context("vault", "recovery-secret"))));
 
+    // NULL marks an archive from before recovery escrow. Any other value must open, or a damaged escrow
+    // would silently turn a password change into one that keeps the master key.
     private byte[]? RecoverySecret(SqliteConnection db, byte[] master)
-        => Scalar(db, "SELECT RecoverySecret FROM Protection WHERE Id=1") is byte[] escrow
-            ? TryUnwrap(master, escrow, Context("vault", "recovery-secret"))
-            : null;
+    {
+        var escrow = Scalar(db, "SELECT RecoverySecret FROM Protection WHERE Id=1");
+        if (escrow is null or DBNull) return null;
+        return (escrow is byte[] wrapped ? TryUnwrap(master, wrapped, Context("vault", "recovery-secret")) : null)
+            ?? throw new CryptographicException("The recovery secret is damaged; renew the recovery code.");
+    }
 
     /// <summary>
     /// Wraps every note key and the integrity key under a fresh master key and returns it. The caller

@@ -198,6 +198,31 @@ public sealed class NoteProtectionTests : IDisposable
     }
 
     [Fact]
+    public async Task DamagedRecoveryEscrowFailsThePasswordChangeInsteadOfSkippingRotation()
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Private", "secret");
+        Execute(db, "UPDATE Protection SET RecoverySecret=zeroblob(64) WHERE Id=1");
+        await Assert.ThrowsAnyAsync<CryptographicException>(() => db.TryChangePasswordAsync(Password, NewPassword));
+        Execute(db, "UPDATE Protection SET RecoverySecret='text' WHERE Id=1");
+        await Assert.ThrowsAnyAsync<CryptographicException>(() => db.TryChangePasswordAsync(Password, NewPassword));
+
+        // Renewing the code rewrites the escrow, after which the change rotates the master key again.
+        await db.RenewRecoveryCodeAsync(Password);
+        var device = await db.WrapForDeviceAsync(Password, key => key.ToArray());
+        try
+        {
+            await db.ChangePasswordAsync(Password, NewPassword);
+            await db.LockAsync();
+            await Assert.ThrowsAnyAsync<CryptographicException>(() => db.UnlockWithDeviceAsync(() => device.ToArray()));
+            await db.UnlockAsync(NewPassword);
+            Assert.Equal("secret", (await db.GetAsync(note.Summary.Id))!.Markdown);
+        }
+        finally { CryptographicOperations.ZeroMemory(device); }
+    }
+
+    [Fact]
     public async Task ProtectionScrubsPlaintextHistoryAssetsAndHiddenMetadata()
     {
         var db = Database;
