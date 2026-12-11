@@ -9,9 +9,12 @@ namespace MarkdownMkII.ViewModels;
 public partial class EditorViewModel
 {
     private SealedNoteDraft? protectedDraft = LoadStoredDraft();
-    public bool HasProtectedDraft => protectedDraft is not null;
+    // A protected tab that a lock could neither save nor seal. It is kept out of CurrentNote, so no view,
+    // command or copy reaches its text while locked, and it returns to the editor after the next unlock.
+    private NoteEditorViewModel? unsealedNote;
+    public bool HasProtectedDraft => protectedDraft is not null || unsealedNote is not null;
     /// <summary>A pending draft that only lives in memory; one stored on disk survives closing the app.</summary>
-    public bool HasVolatileProtectedDraft => protectedDraft is not null && !File.Exists(DraftPath);
+    public bool HasVolatileProtectedDraft => unsealedNote is not null || protectedDraft is not null && !File.Exists(DraftPath);
 
     // The sealed draft is AES-GCM ciphertext under the note key; persisting it lets an unsaved protected
     // edit survive a crash or a forced close. No key material is written.
@@ -76,19 +79,28 @@ public partial class EditorViewModel
         {
             if (CurrentNote is { Metadata.IsProtected: true, NoteId: not null } tab)
             {
-                if (!await FlushAsync(true))
+                var secured = false;
+                try
                 {
-                    protectedDraft = await NoteArchive.Database.SealDraftAsync(tab.NoteId, tab.Text, tab.Version);
-                    try { StoreDraft(protectedDraft); }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    if (!await FlushAsync(true))
                     {
-                        // The draft still lives in memory; only crash survival is lost.
-                        DiagnosticsService.LogError("Security", "Bozza protetta non salvata su disco", ex);
+                        protectedDraft = await NoteArchive.Database.SealDraftAsync(tab.NoteId, tab.Text, tab.Version);
+                        try { StoreDraft(protectedDraft); }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                        {
+                            // The draft still lives in memory; only crash survival is lost.
+                            DiagnosticsService.LogError("Security", "Protected draft not stored on disk", ex);
+                        }
                     }
+                    secured = true;
                 }
-                CurrentNote = null;
-                tab.ClearSensitiveState();
-                if (App.MainWindow is MainWindow window) window.ShowEmptyWorkspace();
+                finally
+                {
+                    CurrentNote = null;
+                    if (secured) tab.ClearSensitiveState();
+                    else unsealedNote = tab;
+                    if (App.MainWindow is MainWindow window) window.ShowEmptyWorkspace();
+                }
             }
             else if (CurrentNote is { } ordinary)
             {
@@ -112,6 +124,8 @@ public partial class EditorViewModel
             var previous = CurrentNote;
             CurrentNote = null;
             previous?.ClearSensitiveState();
+            unsealedNote?.ClearSensitiveState();
+            unsealedNote = null;
             ForgetDraft();
             SaveError = null;
             if (App.MainWindow is MainWindow window) window.ShowEmptyWorkspace();
@@ -122,6 +136,7 @@ public partial class EditorViewModel
 
     internal async Task RestoreProtectedDraftAsync()
     {
+        await RestoreUnsealedNoteAsync();
         if (protectedDraft is not { } draft || !NoteArchive.Database.IsUnlocked) return;
         var lost = false;
         await navigationGate.WaitAsync();
@@ -173,6 +188,24 @@ public partial class EditorViewModel
         catch { SaveError = Strings.T("SecurityPendingSave"); }
         finally { navigationGate.Release(); }
         if (lost) await ArchiveDialogs.MessageAsync(Strings.T("SecurityTitle"), Strings.T("SecurityDraftLost"));
+    }
+
+    private async Task RestoreUnsealedNoteAsync()
+    {
+        if (unsealedNote is null || !NoteArchive.Database.IsUnlocked || NoteSecurity.Blocking) return;
+        await navigationGate.WaitAsync();
+        try
+        {
+            if (unsealedNote is not { } tab || !NoteArchive.Database.IsUnlocked || NoteSecurity.Blocking) return;
+            if (CurrentNote is not null && !await FlushAsync(true)) return;
+            var previous = CurrentNote;
+            unsealedNote = null;
+            CurrentNote = tab;
+            if (previous?.Metadata?.IsProtected == true) previous.ClearSensitiveState();
+            NavigateToEditor();
+            await FlushAsync(true);
+        }
+        finally { navigationGate.Release(); }
     }
 
     private string? storedDraftNoteId;

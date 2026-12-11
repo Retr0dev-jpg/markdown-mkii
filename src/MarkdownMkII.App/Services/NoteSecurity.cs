@@ -360,8 +360,8 @@ public static class NoteSecurity
         finally { locking = null; }
     }
     // Locking must always complete: keys are wiped even if sealing fails, and the UI is released as soon
-    // as no key remains in memory. Text that could not be sealed stays in the editor model, unsaved and
-    // hidden, until the next unlock.
+    // as no key remains in memory. A tab that could not be sealed is held by the view model outside the
+    // editor, unsaved, until the next unlock.
     private static async Task LockCoreAsync()
     {
         epoch++;
@@ -418,7 +418,7 @@ public static class NoteSecurity
     public static async Task<bool> ConfirmCopyAsync(NoteEditorViewModel? tab)
     {
         if (tab?.Metadata?.IsProtected != true || tab.NoteId is not { } id) return true;
-        if (Blocking) return false;
+        if (Blocking || !NoteArchive.Database.IsUnlocked) return false;
         var session = NoteArchive.Database.SessionVersion;
         if (copyConsent == (id, session)) return true;
         if (!await ConfirmPlaintextAsync()) return false;

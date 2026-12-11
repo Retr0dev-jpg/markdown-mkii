@@ -59,9 +59,10 @@ public sealed partial class EditorPage
     private void OnSecurityChanged(object? sender, EventArgs e)
     {
         if (NoteSecurity.Blocking || App.MainWindow is not MainWindow { IsClosed: false }) return;
+        // The surface stays hidden and read-only rather than showing a protected note of a locked archive.
+        if (ViewModel.CurrentNote?.Metadata?.IsProtected == true && !NoteArchive.Database.IsUnlocked) return;
         Visibility = Microsoft.UI.Xaml.Visibility.Visible;
         EditorBox.IsReadOnly = false;
-        if (ViewModel.CurrentNote?.Metadata?.IsProtected == true && !NoteArchive.Database.IsUnlocked) return;
         if (!ReferenceEquals(boundTab, ViewModel.CurrentNote)) LoadCurrentNote();
         else
         {
