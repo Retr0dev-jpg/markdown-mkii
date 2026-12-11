@@ -81,6 +81,28 @@ public sealed class LocalLinkResolutionTests : IDisposable
         Assert.Equal(note, LinkResolver.TryResolveLocal(url, Document));
     }
 
+    [Theory]
+    [InlineData("![p](data:image/png;base64,iVBORw0KGgo=)", "data:image/png;base64,iVBORw0KGgo=")]
+    [InlineData("[x](javascript:alert(1))", "javascript:alert(1)")]
+    [InlineData("[t](tel:+3912345)", "tel:+3912345")]
+    [InlineData("[s](ms-settings:display)", "ms-settings:display")]
+    [InlineData("[z](zotero://select/items/ABC)", "zotero://select/items/ABC")]
+    public void Urls_With_A_Scheme_Pass_Through_Unchanged(string markdown, string expected)
+    {
+        Assert.Equal(expected, SingleLink(PreviewBuilder.Build(markdown, Document)).Url);
+        Assert.Equal(expected, SingleLink(PreviewBuilder.Build(markdown, notes: new NotePreviewContext("n1", new Dictionary<string, EmbeddedNote>()))).Url);
+        Assert.Null(LinkResolver.TryResolveLocal(expected, Document));
+    }
+
+    [Fact]
+    public void A_Drive_Letter_Is_Not_A_Scheme()
+    {
+        var note = Path.Combine(root, "a.md");
+        File.WriteAllText(note, "# A");
+        Assert.Equal(note, SingleLink(PreviewBuilder.Build("[a](<" + note.Replace('\\', '/') + ">)", Document)).Url);
+        Assert.Equal(note, LinkResolver.TryResolveLocal(note, Document));
+    }
+
     private static LinkInline SingleLink(PreviewDocument preview)
         => Assert.IsType<LinkInline>(Assert.Single(Assert.IsType<ParagraphBlockIr>(Assert.Single(preview.Blocks)).Inlines));
 }

@@ -23,6 +23,26 @@ public static class LinkResolver
         return (url[..hash], fragment);
     }
 
+    /// <summary>True for <c>name:...</c> with a name of two or more characters, so a drive letter (<c>C:</c>) is not a scheme.</summary>
+    internal static bool HasScheme(string url)
+    {
+        var colon = url.IndexOf(':');
+        if (colon < 2 || !char.IsAsciiLetter(url[0]))
+        {
+            return false;
+        }
+
+        for (var i = 1; i < colon; i++)
+        {
+            if (!char.IsAsciiLetterOrDigit(url[i]) && url[i] is not ('+' or '-' or '.'))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     public static bool IsRemote(string url)
         => url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
            url.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
@@ -83,16 +103,26 @@ public static class LinkResolver
     private static string? TryResolveLocalPath(string url, string? documentPath)
     {
         // Even File.Exists on a network or device path opens a session with that host.
-        if (string.IsNullOrWhiteSpace(url) || IsRemote(url) || url.StartsWith('#') || url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase) ||
-            LocalPaths.IsNetworkPath(url))
+        if (string.IsNullOrWhiteSpace(url) || url.StartsWith('#') || LocalPaths.IsNetworkPath(url))
         {
             return null;
         }
 
         try
         {
-            if (url.StartsWith("file:", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(url, UriKind.Absolute, out var fileUri))
+            if (url.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!Uri.TryCreate(url, UriKind.Absolute, out var fileUri))
+                {
+                    return null;
+                }
+
                 url = fileUri.LocalPath;
+            }
+            else if (HasScheme(url))
+            {
+                return null;
+            }
             else
             {
                 var query = url.IndexOf('?');

@@ -583,8 +583,9 @@ public static class PreviewBuilder
         }
 
         url ??= string.Empty;
-        // A network target stays as written: the renderer treats it like a remote resource.
-        if (url.Length == 0 || url.StartsWith('#') || IsHttpOrMail(url) || LocalPaths.IsNetworkPath(url))
+        // URLs with a scheme (http:, mailto:, file:, data:, ...) and network targets stay as written: the renderer
+        // decides what to do with them, and a network target is treated like a remote resource.
+        if (url.Length == 0 || url.StartsWith('#') || LinkResolver.HasScheme(url) || LocalPaths.IsNetworkPath(url))
         {
             return url;
         }
@@ -614,12 +615,6 @@ public static class PreviewBuilder
         var url = path.Contains('#') && Path.IsPathFullyQualified(path) ? LinkResolver.ToFileUri(path) : path;
         return heading is null ? url : url + "#" + heading;
     }
-
-    private static bool IsHttpOrMail(string url)
-        => url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
-           url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
-           url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase) ||
-           url.StartsWith("file:", StringComparison.OrdinalIgnoreCase);
 
     private static int Line(MarkdownObject obj) => obj.Line;
 
