@@ -952,6 +952,7 @@
   <data name="FactoryResetCard.Header" xml:space="preserve"><value>Reset completo dell’app</value></data>
   <data name="FactoryResetCard.Description" xml:space="preserve"><value>Elimina definitivamente tutte le note, gli allegati, la cronologia, la protezione e le preferenze.</value></data>
   <data name="FactoryResetButton.Content" xml:space="preserve"><value>Elimina tutto…</value></data>
+  <data name="FactoryResetConfirm" xml:space="preserve"><value>Elimina tutto</value></data>
   <data name="FactoryResetTitle" xml:space="preserve"><value>Reset completo</value></data>
   <data name="FactoryResetBody" xml:space="preserve"><value>Verranno eliminati in modo definitivo: tutte le note (anche protette, archiviate e nel cestino), gli allegati, la cronologia delle versioni, la password, il codice di recupero, lo sblocco con Windows Hello, i backup automatici creati prima dei ripristini, il registro diagnostico e le preferenze. La lingua resta invariata. I backup salvati altrove e i file esportati non vengono toccati.</value></data>
   <data name="FactoryResetPendingDraft" xml:space="preserve"><value>Una modifica a una nota protetta non è ancora stata salvata. Il reset elimina anche questa e il backup non la include: per salvarla, sblocca prima le note.</value></data>

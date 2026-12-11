@@ -66,7 +66,7 @@ public static class ArchiveReset
         {
             Title = Strings.T("FactoryResetTitle"),
             Content = panel,
-            PrimaryButtonText = Strings.T("FactoryResetButton.Content"),
+            PrimaryButtonText = Strings.T("FactoryResetConfirm"),
             CloseButtonText = Strings.T("Cancel"),
             DefaultButton = ContentDialogButton.Close,
             IsPrimaryButtonEnabled = false,
