@@ -169,7 +169,8 @@ public static partial class ExportHtmlService
         return MarkdownHrefRegex().Replace(html, match =>
         {
             var target = WebUtility.HtmlDecode(match.Groups[1].Value).Replace('\\', '/');
-            if (LinkResolver.IsRemote(target) || target.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase))
+            // Only links relative to the note: a scheme (file:, ftp:, a drive letter), a rooted path or a fragment stays.
+            if (SchemeRegex().IsMatch(target) || target.StartsWith('/') || target.StartsWith('#'))
             {
                 return match.Value;
             }
@@ -181,4 +182,7 @@ public static partial class ExportHtmlService
 
     [GeneratedRegex(@"href=""([^""]+)\.md(#[^""]*)?""", RegexOptions.IgnoreCase)]
     private static partial Regex MarkdownHrefRegex();
+
+    [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9+.\-]*:")]
+    private static partial Regex SchemeRegex();
 }

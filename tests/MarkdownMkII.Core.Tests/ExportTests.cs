@@ -31,4 +31,13 @@ public class ExportTests
         Assert.Contains("tok-keyword", html);
         Assert.Contains("language-csharp", html);
     }
+
+    [Theory]
+    [InlineData("href=\"file:///C:/docs/spec.md\"", "href=\"file:///C:/docs/spec.md\"")]
+    [InlineData("href=\"ftp://host/a.md\"", "href=\"ftp://host/a.md\"")]
+    [InlineData("href=\"#x.md\"", "href=\"#x.md\"")]
+    [InlineData("href=\"/root/a.md\"", "href=\"/root/a.md\"")]
+    [InlineData("href=\"sub/a.md#h\"", "href=\"sub/a.html#h\"")]
+    public void Only_Relative_Markdown_Links_Are_Rewritten(string href, string expected)
+        => Assert.Equal(expected, ExportHtmlService.RewriteMarkdownHrefs(href));
 }
