@@ -126,7 +126,7 @@ public static class ListFold
         return marker == trimmed.Length || trimmed[marker] is ' ' or '\t';
     }
 
-    private static bool IsThematicBreak(string trimmed)
+    internal static bool IsThematicBreak(ReadOnlySpan<char> trimmed)
     {
         var count = 0;
         foreach (var ch in trimmed)
