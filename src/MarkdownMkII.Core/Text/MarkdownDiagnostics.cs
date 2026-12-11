@@ -190,13 +190,15 @@ public static class MarkdownDiagnostics
             }
             else if (self is not null)
             {
-                var resolved = Markdown.WikiIndex.Resolve(hit.Target, documentPath);
-                if (resolved is null)
+                // Resolved as the preview resolves it: a link may name any existing file, an embed only a text file.
+                var media = Markdown.WikiIndex.IsMediaTarget(hit.Target);
+                var resolved = Markdown.WikiIndex.ResolveWikilink(hit.Target, documentPath);
+                if (resolved is null || (hit.IsEmbed && !media && !Markdown.WikiIndex.IsEmbeddable(resolved)))
                 {
                     issues.Add(new MarkdownIssue(map.LineOfOffset(hit.Start), "wiki", hit.Target));
                 }
                 // A media fragment such as #page=3 or #t=60 is not a heading, and the file is not Markdown.
-                else if (hit.Heading is not null && !Markdown.WikiIndex.IsMediaTarget(hit.Target))
+                else if (hit.Heading is not null && !media)
                 {
                     found = string.Equals(resolved, self, StringComparison.OrdinalIgnoreCase)
                         ? headings.Contains(hit.Heading)

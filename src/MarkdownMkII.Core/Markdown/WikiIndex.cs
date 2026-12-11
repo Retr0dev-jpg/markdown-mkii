@@ -45,6 +45,44 @@ public static class WikiIndex
         return note is not null && File.Exists(note) ? note : null;
     }
 
+    /// <summary>
+    /// Existing file a local link or embed names, or null. The file as written wins (LICENSE, notes.txt); a .md or
+    /// extensionless target then resolves as a note, and <c>[[notes.txt]]</c>, which the wikilink parser turns into
+    /// notes.txt.md, finally falls back to the file it names.
+    /// </summary>
+    internal static string? ResolveDocument(string path, string? documentPath)
+    {
+        if (path.Length == 0 || LocalPaths.IsNetworkPath(path))
+        {
+            return null;
+        }
+
+        if (LinkResolver.LocalPath(path, documentPath) is { } full && File.Exists(full))
+        {
+            return full;
+        }
+
+        var markdownFile = path.EndsWith(".md", StringComparison.OrdinalIgnoreCase);
+        if (!markdownFile && Path.HasExtension(path))
+        {
+            return null;
+        }
+
+        var stem = markdownFile ? path[..^3] : path;
+        if (stem.Length > 0 && Resolve(stem, documentPath) is { } note)
+        {
+            return note;
+        }
+
+        return markdownFile && LinkResolver.LocalPath(stem, documentPath) is { } literal && File.Exists(literal) ? literal : null;
+    }
+
+    /// <summary>The file a wikilink target names, found the way the preview finds it.</summary>
+    internal static string? ResolveWikilink(string target, string? documentPath)
+        => IsMediaTarget(target)
+            ? Resolve(target, documentPath)
+            : ResolveDocument(target.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? target : target + ".md", documentPath);
+
     public static bool IsImageTarget(string target)
     {
         var ext = Path.GetExtension(target ?? string.Empty);

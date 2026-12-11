@@ -165,6 +165,29 @@ public class DiagnosticsTests
             issues);
     }
 
+    // The preview links these files as written, so the diagnostics must not call them missing; an embed shows only text.
+    [Fact]
+    public void Wikilinks_Resolve_Like_The_Preview()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "mkii-diag-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            foreach (var file in new[] { "LICENSE", "notes.txt", "README.markdown", "report.docx", "other.md" })
+            {
+                File.WriteAllText(Path.Combine(folder, file), "# Top\n");
+            }
+
+            var fromRoot = "/" + Path.GetRelativePath(Path.GetPathRoot(folder)!, folder).Replace('\\', '/') + "/other";
+            var issues = MarkdownDiagnostics.Analyze(
+                "[[LICENSE]] [[notes.txt#Top]] [[README.markdown]] [[report.docx]] [[other]] [[" + fromRoot + "]] [[gone]]\n\n" +
+                "![[notes.txt]] ![[LICENSE]] ![[report.docx]]\n",
+                Path.Combine(folder, "doc.md"));
+            Assert.Equal([new MarkdownIssue(0, "wiki", "gone"), new MarkdownIssue(2, "wiki", "report.docx")], issues);
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
     [Fact]
     public void Media_Fragments_And_Huge_Notes_Are_Not_Read_For_Headings()
     {
