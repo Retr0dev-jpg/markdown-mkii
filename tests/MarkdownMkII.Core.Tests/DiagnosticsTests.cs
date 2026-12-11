@@ -131,6 +131,15 @@ public class DiagnosticsTests
     }
 
     [Fact]
+    public void Web_Data_And_Script_Images_Are_Not_Reported_Missing()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "mkii-diag-" + Guid.NewGuid().ToString("N"), "doc.md");
+        var issues = MarkdownDiagnostics.Analyze(
+            "![a](https://example.com/a.png) ![b](data:image/png;base64,AAAA) ![c](javascript:alert(1)) ![d](gone.png)\n", path);
+        Assert.Equal(["gone.png"], issues.Where(issue => issue.Code == "image").Select(issue => issue.Subject));
+    }
+
+    [Fact]
     public void Archive_Note_Checks_Links_To_Its_Own_Headings()
     {
         var issues = MarkdownDiagnostics.Analyze("# Introduction\n\nSee [[#Introdution]], [[#Introduction]] and [[Other#X]].\n");
