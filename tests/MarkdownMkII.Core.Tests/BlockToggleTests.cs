@@ -29,6 +29,22 @@ public class BlockToggleTests
         Assert.Equal(new EditResult("## ", 3, 0), MarkdownEditing.ToggleHeading("", 0, 0, 2));
     }
 
+    [Theory]
+    [InlineData("- a\n  - b\n- c", true, "1. a\n   1. b\n2. c", 2)]
+    [InlineData("1. a\n   1. b\n   2. c\n2. d", false, "- a\n   - b\n   - c\n- d", 2)]
+    [InlineData("a\n  b\n  c\nd", true, "1. a\n   1. b\n   2. c\n2. d", 2)]
+    [InlineData("  - b\n  - c", true, "  1. b\n  2. c", 1)]
+    public void ListTogglesKeepNesting(string text, bool ordered, string expected, int lists)
+    {
+        var result = MarkdownEditing.ToggleList(text, 0, text.Length, ordered).Text;
+        Assert.Equal(expected, result);
+        Assert.Equal(lists, System.Text.RegularExpressions.Regex.Count(DocumentParser.ToHtml(result), "<ol|<ul"));
+    }
+
+    [Fact]
+    public void TaskToggleKeepsNesting()
+        => Assert.Equal("- [ ] a\n  - [ ] b\n- [ ] c", MarkdownEditing.ToggleTaskItem("- a\n  - b\n- c", 0, 13).Text);
+
     [Fact]
     public void ListToggleOnAnEmptyLineStartsAList()
     {

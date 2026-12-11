@@ -273,13 +273,49 @@ public static partial class MarkdownEditing
 
         var content = NonBlankLines(map, first, last);
         var allListed = content.Count > 0 && content.All(line => IsListLine(line, ordered));
-        var number = 1;
+        var nesting = new ListNesting();
         return TransformLines(text, first, last, line =>
         {
             if (KeepBlank(line, content)) return line;
-            var stripped = StripList(line);
-            return allListed ? stripped : ordered ? $"{number++}. {stripped}" : "- " + stripped;
+            return allListed ? StripList(line) : nesting.Mark(line, number => ordered ? $"{number}. " : "- ");
         }, start, length);
+    }
+
+    /// <summary>
+    /// Adds list markers after each line's indentation, keeping nesting: a line indented deeper than the previous
+    /// item is its child, moved to that item's content column when the new marker is wider, and numbering restarts
+    /// at every level.
+    /// </summary>
+    private sealed class ListNesting
+    {
+        private readonly List<(int Indent, string NewIndent, int Next, int Content)> levels = [];
+
+        /// <param name="contentWidth">Columns of the marker that belong to the list syntax, when not all of them do.</param>
+        public string Mark(string line, Func<int, string> marker, int? contentWidth = null)
+        {
+            var stripped = StripList(line);
+            var indent = stripped.Length - stripped.TrimStart().Length;
+            while (levels.Count > 0 && levels[^1].Indent > indent)
+            {
+                levels.RemoveAt(levels.Count - 1);
+            }
+
+            string newIndent;
+            var number = 1;
+            if (levels.Count > 0 && levels[^1].Indent == indent)
+            {
+                (_, newIndent, number, _) = levels[^1];
+                levels.RemoveAt(levels.Count - 1);
+            }
+            else
+            {
+                newIndent = levels.Count > 0 && indent < levels[^1].Content ? new string(' ', levels[^1].Content) : stripped[..indent];
+            }
+
+            var text = marker(number);
+            levels.Add((indent, newIndent, number + 1, newIndent.Length + (contentWidth ?? text.Length)));
+            return newIndent + text + stripped[indent..];
+        }
     }
 
     public static EditResult ToggleQuote(string text, int start, int length)
@@ -361,6 +397,7 @@ public static partial class MarkdownEditing
 
         var content = NonBlankLines(map, firstLine, lastLine);
         var allTasks = content.Count > 0 && content.All(IsTaskLine);
+        var nesting = new ListNesting();
         return TransformLines(text, firstLine, lastLine, lineText =>
         {
             if (KeepBlank(lineText, content))
@@ -373,7 +410,8 @@ public static partial class MarkdownEditing
                 return StripList(lineText);
             }
 
-            return "- [ ] " + StripList(lineText);
+            // The checkbox is part of the item content: children stay two columns in.
+            return nesting.Mark(lineText, _ => "- [ ] ", 2);
         }, start, length);
     }
 
