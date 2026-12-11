@@ -5,7 +5,7 @@ How to build, test, and try the app without touching your own notes.
 ## Requirements
 
 - Windows 10 1809 or later, x64.
-- [.NET SDK 10](https://dotnet.microsoft.com/download).
+- [.NET SDK 10](https://dotnet.microsoft.com/download), in the feature band that `global.json` pins (10.0.4xx; any patch of it works). CI installs the SDK from the same file, so a new SDK release changes neither the compiler (`LangVersion` is `preview` in the app) nor the warnings until `global.json` changes. `AnalysisLevel` is pinned in `Directory.Build.props` for the same reason.
 - For debugging: Visual Studio with the WinUI app workload (Windows App SDK).
 
 ## Build and run
