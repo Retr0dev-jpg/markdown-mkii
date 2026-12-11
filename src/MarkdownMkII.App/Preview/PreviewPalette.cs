@@ -1,4 +1,5 @@
 ﻿using MarkdownMkII.Core.Preview;
+using MarkdownMkII.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI.ViewManagement;
@@ -12,8 +13,9 @@ namespace MarkdownMkII.Preview;
 /// </summary>
 internal sealed class PreviewPalette
 {
-    private static readonly AccessibilitySettings Accessibility = new();
-    private static readonly UISettings System = new();
+    private static AccessibilitySettings? accessibility;
+    private static UISettings? system;
+    private static bool failureLogged;
 
     private readonly Dictionary<string, Brush> brushes = new(StringComparer.Ordinal);
     private readonly Dictionary<CodeTokenKind, Brush?> tokens = [];
@@ -23,7 +25,7 @@ internal sealed class PreviewPalette
     {
         IsDark = dark;
         HighContrast = highContrast;
-        TextScale = System.TextScaleFactor;
+        TextScale = Read(() => (system ??= new UISettings()).TextScaleFactor, 1.0, "Text scale not read");
         // WinUI names the dark dictionary "Default".
         themeNames = highContrast ? ["HighContrast"] : dark ? ["Dark", "Default"] : ["Light"];
     }
@@ -40,7 +42,7 @@ internal sealed class PreviewPalette
     /// </summary>
     public double TextScale { get; }
 
-    public static bool IsHighContrast => Accessibility.HighContrast;
+    public static bool IsHighContrast => Read(() => (accessibility ??= new AccessibilitySettings()).HighContrast, false, "Contrast setting not read");
 
     /// <summary>Palette of the window content, which carries the app theme; a contrast theme overrides it.</summary>
     public static PreviewPalette Current()
@@ -59,13 +61,16 @@ internal sealed class PreviewPalette
     /// <summary>Paper is white whatever the screen theme: dark text, light-theme code colors and diagrams.</summary>
     public static PreviewPalette Print() => new(dark: false, highContrast: false);
 
-    public static Color SystemColor(UIElementType element) => System.UIElementColor(element);
+    public static Color SystemColor(UIElementType element) =>
+        Read(() => (system ??= new UISettings()).UIElementColor(element), Microsoft.UI.Colors.Black, "System color not read");
 
     public Brush Brush(string key)
     {
         if (!brushes.TryGetValue(key, out var brush))
         {
-            brush = Find(Application.Current.Resources, key) as Brush ?? (Brush)Application.Current.Resources[key];
+            // The application dictionary, which follows the Windows theme, is the fallback.
+            brush = Read(() => Find(Application.Current.Resources, key), null, "Theme brush lookup failed") as Brush ??
+                    (Brush)Application.Current.Resources[key];
             brushes[key] = brush;
         }
 
@@ -94,6 +99,25 @@ internal sealed class PreviewPalette
         CodeTokenKind.Punctuation => dark ? Color.FromArgb(255, 200, 200, 200) : Color.FromArgb(255, 80, 80, 80),
         _ => null
     };
+
+    /// <summary>Display settings refine the colors; if Windows cannot provide one, the preview still renders.</summary>
+    private static T Read<T>(Func<T> read, T fallback, string failure)
+    {
+        try
+        {
+            return read();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (!failureLogged)
+            {
+                failureLogged = true;
+                DiagnosticsService.LogError("Preview", failure, ex);
+            }
+
+            return fallback;
+        }
+    }
 
     private object? Find(ResourceDictionary dictionary, string key)
     {
