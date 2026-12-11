@@ -97,7 +97,7 @@ public sealed partial class ShortcutSettings : UserControl
         try
         {
             ShortcutService.Capturing = true;
-            var result = await dialog.ShowAsync();
+            var result = await ArchiveDialogs.ShowAsync(dialog);
             if (result == ContentDialogResult.Primary && selected is { } gesture)
                 await ShortcutService.AssignAsync(command.Id, gesture.ToString());
             else if (result == ContentDialogResult.Secondary)

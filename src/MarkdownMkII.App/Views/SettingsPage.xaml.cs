@@ -67,7 +67,7 @@ public sealed partial class SettingsPage : Page
             RequestedTheme = ActualTheme,
             XamlRoot = XamlRoot
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        if (await MarkdownMkII.Services.ArchiveDialogs.ShowAsync(dialog) == ContentDialogResult.Primary)
         {
             await ViewModel.ResetCommand.ExecuteAsync(null);
         }

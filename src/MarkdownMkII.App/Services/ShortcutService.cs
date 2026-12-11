@@ -68,7 +68,7 @@ public static class ShortcutService
     {
         if (Capturing || NoteSecurity.Blocking)
             return false;
-        if (App.MainWindow?.Content.XamlRoot is { } root && Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(root).Any(p => ContainsDialog(p.Child)))
+        if (ArchiveDialogs.IsDialogOpen())
             return false;
         var gesture = Current(key);
         if (gesture.Key == 0)
@@ -78,17 +78,5 @@ public static class ShortcutService
             return false;
         _ = ExecuteAsync(command);
         return true;
-    }
-
-    private static bool ContainsDialog(Microsoft.UI.Xaml.DependencyObject? element)
-    {
-        if (element is null)
-            return false;
-        if (element is Microsoft.UI.Xaml.Controls.ContentDialog)
-            return true;
-        for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(element); i++)
-            if (ContainsDialog(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(element, i)))
-                return true;
-        return false;
     }
 }

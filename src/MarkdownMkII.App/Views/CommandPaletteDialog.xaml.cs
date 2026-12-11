@@ -37,7 +37,7 @@ public sealed partial class CommandPaletteDialog : ContentDialog
             RequestedTheme = root.ActualTheme
         };
         ((Grid)dialog.Content).Width = Math.Max(280, Math.Min(500, root.ActualWidth - 100));
-        await dialog.ShowAsync();
+        await ArchiveDialogs.ShowAsync(dialog);
         previous?.Focus(FocusState.Programmatic);
         if (dialog.chosen is { } command)
             await ShortcutService.ExecuteAsync(command);

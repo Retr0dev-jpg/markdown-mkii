@@ -82,8 +82,10 @@ public partial class App : Application
             }
 
             var paths = fileArgs.Files.OfType<Windows.Storage.StorageFile>().Select(f => f.Path).ToArray();
-            // A cold start delivers the file before the window content has loaded.
+            // A cold start delivers the file before the window content has loaded. Explorer can also hand
+            // over files while a dialog is open; they wait for it, since only one dialog can be shown at a time.
             await main.ContentLoaded;
+            await ArchiveDialogs.DialogsClosedAsync();
             if (main.IsClosed) return;
             if (paths is [var single] && DocumentStore.IsMarkdown(single)) await main.Editor.OpenLocalFileAsync(single);
             else await ArchiveDialogs.ImportAsync(paths);
