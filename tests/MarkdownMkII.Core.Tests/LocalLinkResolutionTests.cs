@@ -1,4 +1,5 @@
-﻿using MarkdownMkII.Core.Preview;
+﻿using MarkdownMkII.Core.Markdown;
+using MarkdownMkII.Core.Preview;
 
 namespace MarkdownMkII.Core.Tests;
 
@@ -53,6 +54,46 @@ public sealed class LocalLinkResolutionTests : IDisposable
         File.WriteAllText(Path.Combine(root, "pic.png"), "png");
         Assert.Null(LinkResolver.TryResolveLocal(Path.GetPathRoot(root)!.TrimEnd('\\') + "pic.png", Document));
         Assert.Equal(Path.Combine(root, "pic.png"), LinkResolver.TryResolveLocal("/" + Path.GetRelativePath(Path.GetPathRoot(root)!, root).Replace('\\', '/') + "/pic.png", Document));
+    }
+
+    [Fact]
+    public void Drive_Relative_Wikilink_Targets_Are_Not_Looked_Up_In_The_Current_Directory()
+    {
+        var name = "mkii-cwd-" + Guid.NewGuid().ToString("N");
+        var note = Path.Combine(Environment.CurrentDirectory, name + ".md");
+        var picture = Path.Combine(Environment.CurrentDirectory, name + ".png");
+        File.WriteAllText(note, "# Note");
+        File.WriteAllBytes(picture, [0x89]);
+        try
+        {
+            // "C:name" names the current directory of drive C:, which is not the document's folder.
+            var drive = Path.GetPathRoot(Environment.CurrentDirectory)!.TrimEnd('\\', '/');
+            Assert.Null(WikiIndex.Resolve(drive + name, Document));
+            Assert.Null(WikiIndex.Resolve(drive + name + ".png", Document));
+            Assert.Null(WikiIndex.ResolveMedia(drive + name + ".png", Document));
+        }
+        finally
+        {
+            File.Delete(note);
+            File.Delete(picture);
+        }
+    }
+
+    [Fact]
+    public void Root_Relative_Wikilink_Targets_Use_The_Drive_Of_The_Document()
+    {
+        File.WriteAllText(Path.Combine(root, "note.md"), "# Note");
+        File.WriteAllBytes(Path.Combine(root, "pic.png"), [0x89]);
+        var fromRoot = "/" + Path.GetRelativePath(Path.GetPathRoot(root)!, root).Replace('\\', '/') + "/";
+
+        Assert.Equal(Path.Combine(root, "note.md"), WikiIndex.Resolve(fromRoot + "note", Document));
+        Assert.Equal(Path.Combine(root, "pic.png"), WikiIndex.ResolveMedia(fromRoot + "pic.png", Document));
+
+        // On another drive the same path names another file, never the one on the process's current drive.
+        Assert.Null(WikiIndex.Resolve(fromRoot + "note", @"Z:\repo\README.md"));
+        Assert.Null(WikiIndex.ResolveMedia(fromRoot + "pic.png", @"Z:\repo\README.md"));
+        var embed = SingleLink(PreviewBuilder.Build("![[" + fromRoot + "pic.png]]", @"Z:\repo\README.md"));
+        Assert.Equal(Path.Combine(@"Z:\", Path.GetRelativePath(Path.GetPathRoot(root)!, root), "pic.png"), embed.Url);
     }
 
     [Fact]
@@ -135,6 +176,22 @@ public sealed class LocalLinkResolutionTests : IDisposable
         Assert.False(embed.Missing);
         Assert.Equal("notes.txt", embed.Target);
         Assert.Equal(Path.Combine(root, "notes.txt"), embed.Url);
+    }
+
+    [Theory]
+    [InlineData("report.docx", "report.docx", true)]
+    [InlineData("pic.png.md", "pic.png", true)]
+    [InlineData("LICENSE", "LICENSE", false)]
+    [InlineData("README.markdown", "README.markdown", false)]
+    public void Only_Text_Files_Can_Be_Embedded_While_Links_Open_Any_File(string target, string file, bool missing)
+    {
+        File.WriteAllBytes(Path.Combine(root, file), [0x50, 0x4B, 0x03, 0x04, 0x00, 0xFF]);
+
+        var embed = Assert.IsType<WikiEmbedInline>(Assert.Single(Assert.IsType<ParagraphBlockIr>(Assert.Single(PreviewBuilder.Build("![[" + target + "]]", Document).Blocks)).Inlines));
+
+        Assert.Equal(missing, embed.Missing);
+        Assert.Equal(missing, embed.Children.Count == 0);
+        Assert.Equal(Path.Combine(root, file), SingleLink(PreviewBuilder.Build("[[" + target + "]]", Document)).Url);
     }
 
     [Fact]

@@ -30,6 +30,13 @@ public class WikiLinkCommandTests
         Assert.Equal("```md\n[[#Old]]\n```\n\n[[#New|label]] `[[#Old]]`\n", renamed);
     }
 
+    [Theory]
+    [InlineData("![[Note]] ![[pic.png]] ![[#Section]] [[Link]] `![[Code]]` ![[Other#Part]]", new[] { "Note", "Other" })]
+    [InlineData("[[Link]] and [[Other|o]], no embed", new string[0])]
+    [InlineData("", new string[0])]
+    public void NoteEmbedsAreTheEmbedsOfOtherNotes(string text, string[] targets)
+        => Assert.Equal(targets, WikiLinks.NoteEmbeds(text).Select(hit => hit.Target));
+
     [Fact]
     public void CaretInsideCodeIsNotOnAWikilink()
     {
@@ -44,6 +51,9 @@ public class WikiLinkCommandTests
     [InlineData("[[Plan (draft)|the plan]]", "[the plan](<Plan (draft).md>)")]
     [InlineData("[[Note#^block-1|a [b c]]", "[a \\[b c](Note.md#^block-1)")]
     [InlineData("[[#Next Steps]]", "[Next Steps](#next-steps)")]
+    [InlineData("[[manual.pdf#page=12|setup]]", "[setup](manual.pdf#page=12)")]
+    [InlineData("[[clip.mp4#t=60]]", "[clip.mp4](clip.mp4#t=60)")]
+    [InlineData("[[scan.pdf#a#b/c]]", "[scan.pdf](scan.pdf#a%23b%2Fc)")]
     public void WikilinksBecomeValidMarkdownLinks(string wiki, string markdown)
         => Assert.Equal(markdown, WikiLinks.ToMarkdownLinks(wiki));
 
@@ -123,6 +133,53 @@ public class WikiLinkCommandTests
         Assert.EndsWith(links + "\n", renamed.Value.Result.Text);
     }
 
+    [Fact]
+    public void RenamingAgainKeepsTheLinkAnEarlierRenameWrote()
+    {
+        var once = MarkdownEditing.RenameHeading("## Old\n\nSee [[#Old]].\n", 0, "Q&A | FAQ")!.Value.Result.Text;
+        Assert.Equal("## Q&A | FAQ\n\nSee [[#Q&A  FAQ]].\n", once);
+        Assert.Equal("## FAQ\n\nSee [[#FAQ]].\n", MarkdownEditing.RenameHeading(once, 0, "FAQ")!.Value.Result.Text);
+    }
+
+    // The preview matches these links by anchor (Obsidian leaves ':' out of heading links), so a rename keeps them.
+    [Fact]
+    public void LinksThePreviewMatchesByAnchorFollowTheRenamedHeading()
+        => Assert.Equal(
+            "## Setup\n\nSee [[#Setup]] and [[#Setup|the steps]].\n",
+            MarkdownEditing.RenameHeading("## Step 1: Install\n\nSee [[#Step 1 Install]] and [[#step 1  install|the steps]].\n", 0, "Setup")!.Value.Result.Text);
+
+    // Repeated ids get -1, -2: a rename can give its heading, and the headings after it, other ids.
+    [Theory]
+    [InlineData(1, "Go")]
+    [InlineData(0, "Go")]
+    [InlineData(3, "Later")]
+    [InlineData(2, "Intro")]
+    [InlineData(0, "Notes")]
+    [InlineData(1, "C")]
+    public void EveryTableOfContentsLinkStaysOnItsHeading(int heading, string newTitle)
+    {
+        var text = MarkdownEditing.InsertTableOfContents("## C\n\n## C#\n\n## Notes\n\n## Notes\n", 0, "TOC").Text;
+        Assert.Contains("- [C](#c)\n- [C#](#c-1)\n- [Notes](#notes)\n- [Notes](#notes-1)\n", text);
+        var line = TocExtractor.Extract(text).Where(node => node.Title != "TOC").ElementAt(heading).SourceLine;
+
+        var renamed = MarkdownEditing.RenameHeading(text, new LineMap(text).OffsetOfLine(line), newTitle)!.Value.Result.Text;
+
+        var ids = TocExtractor.Extract(renamed).Where(node => node.Title != "TOC").Select(node => "#" + node.Id);
+        Assert.Equal(ids, Markdig.Markdown.Parse(renamed, PipelineFactory.Preview).Descendants<Markdig.Syntax.Inlines.LinkInline>().Select(link => link.Url));
+    }
+
+    [Fact]
+    public void RenamingIntoAnotherHeadingsTitleKeepsEachLinkOnItsHeading()
+    {
+        const string text = "## A\n\n## B\n\nSee [[#A]], [[#B]], [b](<#B>) and [c](#b).\n";
+        var renamed = MarkdownEditing.RenameHeading(text, 0, "B")!.Value.Result.Text;
+        Assert.Equal("## B\n\n## B\n\nSee [[#B]], [[#b-1]], [b](<#b-1>) and [c](#b-1).\n", renamed);
+
+        // Renamed after the heading with that title, the link takes the id the title cannot give.
+        const string after = "## B\n\n## A\n\nSee [[#B]], [[#A]].\n";
+        Assert.Equal("## B\n\n## B\n\nSee [[#B]], [[#b-1]].\n", MarkdownEditing.RenameHeading(after, after.IndexOf("## A", StringComparison.Ordinal), "B")!.Value.Result.Text);
+    }
+
     [Theory]
     [InlineData("See [spec](<Project Plan.md>) now", "Project", "Project Plan.md")]
     [InlineData("See [spec](spec.md \"Spec\") now", "spec.md", "spec.md")]
@@ -134,4 +191,23 @@ public class WikiLinkCommandTests
     [Fact]
     public void MarkdownLinkInCodeIsNotFollowed()
         => Assert.Null(WikiLinks.MarkdownLinkAt("Use `[x](a.md)` here", 8));
+
+    // The front matter commands write and quote such values, so F12 follows them; conversions leave front matter alone.
+    [Fact]
+    public void LinksInFrontMatterCanBeFollowed()
+    {
+        const string text = "---\nup: \"[[Project Plan]]\"\nsource: \"[spec](docs/spec.md)\"\nrelated:\n    - \"[[Other#Part|o]]\"\n---\n# Notes\n";
+
+        var up = WikiLinks.AtCaret(text, text.IndexOf("Project", StringComparison.Ordinal));
+        Assert.Equal(("Project Plan", text.IndexOf("[[Project", StringComparison.Ordinal), "[[Project Plan]]".Length), (up?.Target, up?.Start, up?.Length));
+        var related = WikiLinks.AtCaret(text, text.IndexOf("Other", StringComparison.Ordinal));
+        Assert.Equal(("Other", "Part"), (related?.Target, related?.Heading));
+        Assert.Null(WikiLinks.AtCaret(text, text.IndexOf("up:", StringComparison.Ordinal)));
+
+        var source = WikiLinks.MarkdownLinkAt(text, text.IndexOf("spec]", StringComparison.Ordinal));
+        Assert.Equal(("docs/spec.md", text.IndexOf("[spec]", StringComparison.Ordinal)), (source?.Url, source?.Start));
+
+        Assert.Empty(WikiLinks.Find(text));
+        Assert.Equal(text, WikiLinks.ToMarkdownLinks(text));
+    }
 }

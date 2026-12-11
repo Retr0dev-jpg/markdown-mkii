@@ -524,7 +524,10 @@ public static class PreviewBuilder
         }
         else
         {
-            var resolved = path.Length == 0 ? ctx.DocumentPath : CachedLocal("embed", path, ctx, () => ResolveLocalDocument(path, ctx));
+            // A link may open report.docx; an embed would show its bytes as text.
+            var resolved = path.Length == 0
+                ? ctx.DocumentPath
+                : CachedLocal("embed", path, ctx, () => WikiIndex.ResolveDocument(path, ctx.DocumentPath) is { } file && WikiIndex.IsEmbeddable(file) ? file : null);
             if (string.IsNullOrEmpty(resolved))
             {
                 return new WikiEmbedInline(target, heading, url, [], true);
@@ -583,10 +586,14 @@ public static class PreviewBuilder
         }
 
         var (lines, nodes) = state.Outline(document, markdown);
-        var node = nodes.FirstOrDefault(candidate => WikiIndex.MatchesHeading(candidate, heading));
-        return node is null
-            ? null
-            : (lines.Text[lines.OffsetOfLine(node.SourceLine)..lines.OffsetOfLine(node.SourceEndLine + 1)], "L" + node.SourceLine);
+        var index = WikiIndex.FindHeading(nodes, heading);
+        if (index < 0)
+        {
+            return null;
+        }
+
+        var node = nodes[index];
+        return (lines.Text[lines.OffsetOfLine(node.SourceLine)..lines.OffsetOfLine(node.SourceEndLine + 1)], "L" + node.SourceLine);
     }
 
     private static bool TryReadSnapshot(Dictionary<string, string> snapshots, string path, out string markdown)
@@ -680,56 +687,13 @@ public static class PreviewBuilder
         var full = LinkResolver.LocalPath(path, ctx.DocumentPath);
         if (DocumentStore.IsMarkdown(path) || !Path.HasExtension(path))
         {
-            var resolved = ResolveLocalDocument(path, ctx)
+            var resolved = WikiIndex.ResolveDocument(path, ctx.DocumentPath)
                 ?? (full is not null && Directory.Exists(full) ? full : null)
                 ?? MissingDocumentPath(path, full, ctx);
             return LocalUrl(resolved, heading);
         }
 
         return full is not null ? LocalUrl(full, heading) : heading is null ? path : path + "#" + heading;
-    }
-
-    /// <summary>
-    /// Existing file a local link or embed names, or null. The file as written wins (LICENSE, notes.txt); a .md or
-    /// extensionless target then resolves as a note, and <c>[[notes.txt]]</c>, which the wikilink parser turns into
-    /// notes.txt.md, finally falls back to the file it names.
-    /// </summary>
-    private static string? ResolveLocalDocument(string path, BuildContext ctx)
-    {
-        if (path.Length == 0 || LocalPaths.IsNetworkPath(path))
-        {
-            return null;
-        }
-
-        if (LinkResolver.LocalPath(path, ctx.DocumentPath) is { } full && File.Exists(full))
-        {
-            return full;
-        }
-
-        var markdownFile = path.EndsWith(".md", StringComparison.OrdinalIgnoreCase);
-        if (!markdownFile && Path.HasExtension(path))
-        {
-            return null;
-        }
-
-        var stem = markdownFile ? path[..^3] : path;
-        if (stem.StartsWith('/') || stem.StartsWith('\\'))
-        {
-            // Root-relative: anchored to the document's drive, never to the process's current drive.
-            if (LinkResolver.LocalPath(stem, ctx.DocumentPath) is not { } anchored)
-            {
-                return null;
-            }
-
-            stem = anchored;
-        }
-
-        if (stem.Length > 0 && WikiIndex.Resolve(stem.Replace('\\', '/'), ctx.DocumentPath) is { } note)
-        {
-            return note;
-        }
-
-        return markdownFile && LinkResolver.LocalPath(stem, ctx.DocumentPath) is { } literal && File.Exists(literal) ? literal : null;
     }
 
     // Where a missing document would be: a .md or extensionless target is a note, other Markdown files keep their name.

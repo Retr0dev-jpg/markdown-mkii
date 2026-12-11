@@ -48,6 +48,25 @@ public class WikiIndexTests
         }
     }
 
+    // Ids and anchors collide ("C" and "C#" are both "c"; emoji titles have none), so a title names its heading first.
+    [Fact]
+    public void Heading_Links_Name_A_Title_Before_A_Colliding_Id_Or_Anchor()
+    {
+        const string text = "## C\n\nplain\n\n## C#\n\nsharp\n\n## 🎉\n\nparty\n\n![[#C#]] ![[#c-1]]\n";
+        Assert.Contains("sharp", WikiIndex.ExtractHeadingSection(text, "C#"));
+        Assert.DoesNotContain("plain", WikiIndex.ExtractHeadingSection(text, "C#"));
+        Assert.False(WikiIndex.ContainsHeading(text, "✅"));
+        Assert.True(WikiIndex.ContainsHeading(text, "🎉"));
+
+        var embeds = PreviewBuilder.Build(text, Path.Combine(Path.GetTempPath(), "doc.md")).Blocks
+            .OfType<ParagraphBlockIr>().SelectMany(block => block.Inlines).OfType<WikiEmbedInline>().ToList();
+        Assert.Equal(2, embeds.Count);
+        Assert.All(embeds, embed => Assert.Equal("sharp", Assert.IsType<TextInline>(Assert.Single(Assert.IsType<ParagraphBlockIr>(embed.Children[1]).Inlines)).Text));
+
+        var issues = Text.MarkdownDiagnostics.Analyze("## 🎉\n\n[[#✅]] [[#🎉]]\n");
+        Assert.Equal(new Text.MarkdownIssue(2, "wiki-heading", "✅"), Assert.Single(issues));
+    }
+
     [Theory]
     [InlineData("Intro text\n\n## Overview\n\nBody\n", "Meeting notes")]
     [InlineData("> # Quoted title\n\ntext\n", "Meeting notes")]

@@ -39,6 +39,18 @@ public class RenderCacheTests
     }
 
     [Fact]
+    public void Cleared_Expiring_Entries_Are_Computed_Again()
+    {
+        var calls = 0;
+        var cache = new ExpiringCache<string, int>(TimeSpan.FromMinutes(1), capacity: 8);
+        cache.GetOrAdd("a", _ => ++calls);
+        cache.Clear();
+
+        Assert.Equal(0, cache.Count);
+        Assert.Equal(2, cache.GetOrAdd("a", _ => ++calls));
+    }
+
+    [Fact]
     public void Expiring_Cache_Starts_Over_When_Full()
     {
         var cache = new ExpiringCache<int, int>(TimeSpan.FromMinutes(1), capacity: 3);

@@ -165,6 +165,29 @@ public class DiagnosticsTests
             issues);
     }
 
+    // The preview links these files as written, so the diagnostics must not call them missing; an embed shows only text.
+    [Fact]
+    public void Wikilinks_Resolve_Like_The_Preview()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "mkii-diag-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            foreach (var file in new[] { "LICENSE", "notes.txt", "README.markdown", "report.docx", "other.md" })
+            {
+                File.WriteAllText(Path.Combine(folder, file), "# Top\n");
+            }
+
+            var fromRoot = "/" + Path.GetRelativePath(Path.GetPathRoot(folder)!, folder).Replace('\\', '/') + "/other";
+            var issues = MarkdownDiagnostics.Analyze(
+                "[[LICENSE]] [[notes.txt#Top]] [[README.markdown]] [[report.docx]] [[other]] [[" + fromRoot + "]] [[gone]]\n\n" +
+                "![[notes.txt]] ![[LICENSE]] ![[report.docx]]\n",
+                Path.Combine(folder, "doc.md"));
+            Assert.Equal([new MarkdownIssue(0, "wiki", "gone"), new MarkdownIssue(2, "wiki", "report.docx")], issues);
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
     [Fact]
     public void Media_Fragments_And_Huge_Notes_Are_Not_Read_For_Headings()
     {
@@ -190,17 +213,42 @@ public class DiagnosticsTests
         try
         {
             var other = Path.Combine(folder, "other.md");
-            var document = Path.Combine(folder, "doc.md");
             File.WriteAllText(other, "# A\n");
             var written = File.GetLastWriteTimeUtc(other);
-            Assert.Empty(MarkdownDiagnostics.Analyze("[[other#A]]\n", document));
+            Assert.Empty(MarkdownDiagnostics.Analyze("[[other#A]]\n", Path.Combine(folder, "doc1.md")));
 
-            // Same length and time: the cached headings answer; the edit is seen once the time moves.
+            // Same length and time: the cached headings answer; the edit is seen once the time moves. Each step uses
+            // another document, which probes its links afresh.
             File.WriteAllText(other, "# B\n");
             File.SetLastWriteTimeUtc(other, written);
-            Assert.Empty(MarkdownDiagnostics.Analyze("[[other#A]]\n", document));
+            Assert.Empty(MarkdownDiagnostics.Analyze("[[other#A]]\n", Path.Combine(folder, "doc2.md")));
             File.SetLastWriteTimeUtc(other, written.AddSeconds(5));
-            Assert.Single(MarkdownDiagnostics.Analyze("[[other#A]]\n", document));
+            Assert.Single(MarkdownDiagnostics.Analyze("[[other#A]]\n", Path.Combine(folder, "doc3.md")));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    // Reparses run after every typing pause: a document reuses what its links found for a few seconds, so a note on
+    // a mapped network drive does not cost a round trip per link per pause.
+    [Fact]
+    public void Wikilink_Targets_Are_Probed_At_Most_Every_Few_Seconds()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "mkii-diag-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "other.md"), "# A\n");
+            const string links = "[[other]] [[other#A]]\n";
+            var document = Path.Combine(folder, "doc.md");
+            Assert.Empty(MarkdownDiagnostics.Analyze(links, document));
+
+            File.Delete(Path.Combine(folder, "other.md"));
+            Assert.Empty(MarkdownDiagnostics.Analyze(links, document));
+            Assert.Equal(["wiki", "wiki"], MarkdownDiagnostics.Analyze(links, Path.Combine(folder, "fresh.md")).Select(issue => issue.Code));
+
+            // Locking forgets them with the other caches of local files.
+            Markdown.WikiIndex.ClearHeadingCache();
+            Assert.Equal(["wiki", "wiki"], MarkdownDiagnostics.Analyze(links, document).Select(issue => issue.Code));
         }
         finally { Directory.Delete(folder, recursive: true); }
     }

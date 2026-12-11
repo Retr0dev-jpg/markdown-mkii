@@ -28,4 +28,6 @@ public sealed class ExpiringCache<TKey, TValue>(TimeSpan lifetime, int capacity,
         entries[key] = (value, now + lifetimeMilliseconds);
         return value;
     }
+
+    public void Clear() => entries.Clear();
 }

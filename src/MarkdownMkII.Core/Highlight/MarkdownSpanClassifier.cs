@@ -58,6 +58,15 @@ public static class MarkdownSpanClassifier
             {
                 case YamlFrontMatterBlock yaml:
                     Add(spans, yaml.Span, MarkdownSpanKind.FrontMatter);
+                    if (!largeFile)
+                    {
+                        // Go to definition follows these links, so they are colored over the front matter.
+                        foreach (var link in WikiLinks.FrontMatterLinks(document))
+                        {
+                            Add(spans, link.Span, LinkKind(markdown, link));
+                        }
+                    }
+
                     break;
                 case HeadingBlock heading:
                     Add(spans, heading.Span, MarkdownSpanKind.Heading);
@@ -156,7 +165,7 @@ public static class MarkdownSpanClassifier
                     Add(spans, inline.Span, MarkdownSpanKind.Code);
                     break;
                 case LinkInline link:
-                    Add(spans, inline.Span, IsWikiLink(markdown, link.Span) ? MarkdownSpanKind.WikiLink : link.IsImage ? MarkdownSpanKind.Image : MarkdownSpanKind.Link);
+                    Add(spans, inline.Span, LinkKind(markdown, link));
                     break;
                 case AutolinkInline:
                     Add(spans, inline.Span, MarkdownSpanKind.Link);
@@ -167,6 +176,9 @@ public static class MarkdownSpanClassifier
             }
         }
     }
+
+    private static MarkdownSpanKind LinkKind(string markdown, LinkInline link)
+        => IsWikiLink(markdown, link.Span) ? MarkdownSpanKind.WikiLink : link.IsImage ? MarkdownSpanKind.Image : MarkdownSpanKind.Link;
 
     // The wikilink parser turns [[x]] and ![[x]] into links; code never reaches it.
     private static bool IsWikiLink(string markdown, Markdig.Syntax.SourceSpan span)

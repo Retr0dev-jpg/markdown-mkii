@@ -1,4 +1,5 @@
 ﻿using Markdig.Syntax;
+using MarkdownMkII.Core.Preview;
 using MarkdownMkII.Core.Services;
 using MarkdownMkII.Core.Text;
 
@@ -39,38 +40,48 @@ public static class WikiIndex
             target = target[..^3];
         }
 
-        if (target.Length == 0)
+        // Anchored like a link: /x on the document's drive, never a drive-relative C:x or the process's current folder.
+        var note = target.Length == 0 ? null : LinkResolver.LocalPath(target + ".md", documentPath);
+        return note is not null && File.Exists(note) ? note : null;
+    }
+
+    /// <summary>
+    /// Existing file a local link or embed names, or null. The file as written wins (LICENSE, notes.txt); a .md or
+    /// extensionless target then resolves as a note, and <c>[[notes.txt]]</c>, which the wikilink parser turns into
+    /// notes.txt.md, finally falls back to the file it names.
+    /// </summary>
+    internal static string? ResolveDocument(string path, string? documentPath)
+    {
+        if (path.Length == 0 || LocalPaths.IsNetworkPath(path))
         {
             return null;
         }
 
-        if (Path.IsPathRooted(target))
+        if (LinkResolver.LocalPath(path, documentPath) is { } full && File.Exists(full))
         {
-            var rooted = target.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? target : target + ".md";
-            return File.Exists(rooted) ? Path.GetFullPath(rooted) : null;
+            return full;
         }
 
-        if (!string.IsNullOrWhiteSpace(documentPath))
+        var markdownFile = path.EndsWith(".md", StringComparison.OrdinalIgnoreCase);
+        if (!markdownFile && Path.HasExtension(path))
         {
-            try
-            {
-                var root = Path.GetDirectoryName(documentPath);
-                if (!string.IsNullOrEmpty(root))
-                {
-                    var sibling = Path.GetFullPath(Path.Combine(root, target.Replace('/', Path.DirectorySeparatorChar) + ".md"));
-                    if (File.Exists(sibling))
-                    {
-                        return sibling;
-                    }
-                }
-            }
-            catch (Exception)
-            {
-            }
+            return null;
         }
 
-        return null;
+        var stem = markdownFile ? path[..^3] : path;
+        if (stem.Length > 0 && Resolve(stem, documentPath) is { } note)
+        {
+            return note;
+        }
+
+        return markdownFile && LinkResolver.LocalPath(stem, documentPath) is { } literal && File.Exists(literal) ? literal : null;
     }
+
+    /// <summary>The file a wikilink target names, found the way the preview finds it.</summary>
+    internal static string? ResolveWikilink(string target, string? documentPath)
+        => IsMediaTarget(target)
+            ? Resolve(target, documentPath)
+            : ResolveDocument(target.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? target : target + ".md", documentPath);
 
     public static bool IsImageTarget(string target)
     {
@@ -96,6 +107,10 @@ public static class WikiIndex
     public static bool IsMediaTarget(string target)
         => IsImageTarget(target) || MediaExtensions.Contains(Path.GetExtension(target ?? string.Empty));
 
+    /// <summary>Whether an embed can show a file as text: Markdown and .txt files, and files without an extension (LICENSE).</summary>
+    internal static bool IsEmbeddable(string path)
+        => DocumentStore.IsMarkdown(path) || !Path.HasExtension(path);
+
     public static string? ResolveMedia(string target, string? documentPath)
     {
         target = (target ?? string.Empty).Trim().Replace('\\', '/');
@@ -104,40 +119,13 @@ public static class WikiIndex
             return null;
         }
 
-        if (Path.IsPathRooted(target))
-        {
-            return File.Exists(target) ? Path.GetFullPath(target) : null;
-        }
-
-        var name = Path.GetFileName(target);
-        var candidates = new List<string>();
-        if (!string.IsNullOrWhiteSpace(documentPath))
-        {
-            try
-            {
-                var root = Path.GetDirectoryName(documentPath);
-                if (!string.IsNullOrEmpty(root))
-                {
-                    candidates.Add(Path.Combine(root, target.Replace('/', Path.DirectorySeparatorChar)));
-                    candidates.Add(Path.Combine(root, AttachmentFolderName, name));
-                }
-            }
-            catch (Exception)
-            {
-            }
-        }
-
+        // The file as written, anchored like a link; a relative target may also sit in the attachment folder.
+        string[] candidates = Path.IsPathRooted(target) ? [target] : [target, AttachmentFolderName + "/" + Path.GetFileName(target)];
         foreach (var candidate in candidates)
         {
-            try
+            if (LinkResolver.LocalPath(candidate, documentPath) is { } full && File.Exists(full))
             {
-                if (File.Exists(candidate))
-                {
-                    return Path.GetFullPath(candidate);
-                }
-            }
-            catch (Exception)
-            {
+                return full;
             }
         }
 
@@ -159,10 +147,11 @@ public static class WikiIndex
             return ExtractBlock(map, heading.TrimStart('^').Trim()) ?? markdown;
         }
 
-        var section = TocExtractor.Extract(markdown).FirstOrDefault(node => MatchesHeading(node, heading));
-        return section is null
+        var outline = TocExtractor.Extract(markdown);
+        var index = FindHeading(outline, heading);
+        return index < 0
             ? markdown
-            : map.Text[map.OffsetOfLine(section.SourceLine)..map.OffsetOfLine(section.SourceEndLine + 1)];
+            : map.Text[map.OffsetOfLine(outline[index].SourceLine)..map.OffsetOfLine(outline[index].SourceEndLine + 1)];
     }
 
     public static bool ContainsHeading(string markdown, string heading)
@@ -179,7 +168,44 @@ public static class WikiIndex
             return ExtractBlock(new LineMap(markdown), heading.TrimStart('^').Trim()) is not null;
         }
 
-        return TocExtractor.Extract(markdown).Any(node => MatchesHeading(node, heading));
+        return FindHeading(TocExtractor.Extract(markdown), heading) >= 0;
+    }
+
+    /// <summary>
+    /// Index of the heading a wikilink heading or a URL fragment names, or -1, as the preview, the warnings and heading
+    /// rename resolve it: the first heading with that title (ignoring case), else the one with that id, else the first
+    /// with the same anchor. Ids and anchors collide ("C", "C#" and "C++" are all "c"), so a title comes first, and an
+    /// empty anchor (an emoji title) names nothing. A Markdown link's fragment names an id first, as in a browser.
+    /// </summary>
+    /// <param name="alias">Another title of one heading: the title a rename reads, without the heading's block ID.</param>
+    internal static int FindHeading(IReadOnlyList<OutlineNode> outline, string heading, bool idFirst = false, (int Index, string? Title) alias = default)
+    {
+        heading = (heading ?? string.Empty).Trim();
+        if (heading.Length == 0)
+        {
+            return -1;
+        }
+
+        var anchor = MarkdownEditing.HeadingAnchor(heading);
+        bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        string? Other(int i) => i == alias.Index ? alias.Title : null;
+        bool Title(int i) => Same(outline[i].Title, heading) || (Other(i) is { } other && Same(other, heading));
+        bool Id(int i) => Same(outline[i].Id, heading);
+        bool Anchor(int i) => anchor.Length > 0 &&
+            (Same(MarkdownEditing.HeadingAnchor(outline[i].Title), anchor) || (Other(i) is { } other && Same(MarkdownEditing.HeadingAnchor(other), anchor)));
+
+        foreach (var matches in idFirst ? new Func<int, bool>[] { Id, Title, Anchor } : [Title, Id, Anchor])
+        {
+            for (var i = 0; i < outline.Count; i++)
+            {
+                if (matches(i))
+                {
+                    return i;
+                }
+            }
+        }
+
+        return -1;
     }
 
     private const long MaxHeadingFileBytes = 2_000_000;
@@ -187,8 +213,8 @@ public static class WikiIndex
     private static readonly Dictionary<string, (DateTime Written, long Length, HeadingIndex Index)> HeadingCache = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// The headings of a Markdown file found by <see cref="Resolve"/>, read again only when its time or size changes;
-    /// null for other files, files over 2 MB and files that cannot be read. Diagnostics call this on every reparse.
+    /// The headings of a Markdown file found by <see cref="ResolveWikilink"/>, read again only when its time or size
+    /// changes; null for other files, files over 2 MB and files that cannot be read.
     /// </summary>
     internal static HeadingIndex? HeadingsOf(string path)
     {
@@ -235,13 +261,30 @@ public static class WikiIndex
         }
     }
 
-    /// <summary>Forgets the cached headings of files on disk.</summary>
+    private static readonly ExpiringCache<(string Document, string Target, bool Headings), (string? Path, HeadingIndex? Headings)> RecentWikilinks =
+        new(TimeSpan.FromSeconds(3), 4096);
+
+    /// <summary>
+    /// <see cref="ResolveWikilink"/> from a local document and, when asked, the headings of the other file it finds.
+    /// Diagnostics check every link on every reparse, so each answer is reused for three seconds, like the preview's
+    /// links: on a mapped network drive each probe is a round trip.
+    /// </summary>
+    internal static (string? Path, HeadingIndex? Headings) ProbeWikilink(string target, string document, bool headings)
+        => RecentWikilinks.GetOrAdd((document, target, headings), key =>
+        {
+            var path = ResolveWikilink(key.Target, key.Document);
+            return (path, key.Headings && path is not null && !string.Equals(path, key.Document, StringComparison.OrdinalIgnoreCase) ? HeadingsOf(path) : null);
+        });
+
+    /// <summary>Forgets the cached headings and wikilink targets of files on disk.</summary>
     public static void ClearHeadingCache()
     {
         lock (HeadingCache)
         {
             HeadingCache.Clear();
         }
+
+        RecentWikilinks.Clear();
     }
 
     public static string NoteTitle(string path, string? markdown = null)
@@ -338,7 +381,7 @@ public static class WikiIndex
             heading = (heading ?? string.Empty).Trim();
             if (!heading.StartsWith('^'))
             {
-                return heading.Length > 0 && outline.Any(node => MatchesHeading(node, heading));
+                return FindHeading(outline, heading) >= 0;
             }
 
             var id = heading.TrimStart('^').Trim();
@@ -366,12 +409,6 @@ public static class WikiIndex
         title = trimmed[i..].Trim();
         return title.Length > 0;
     }
-
-    /// <summary>Whether a wikilink heading names <paramref name="node"/>: its title, id or anchor, ignoring case.</summary>
-    internal static bool MatchesHeading(OutlineNode node, string heading)
-        => string.Equals(node.Title, heading, StringComparison.OrdinalIgnoreCase) ||
-           string.Equals(node.Id, heading, StringComparison.OrdinalIgnoreCase) ||
-           string.Equals(MarkdownEditing.HeadingAnchor(node.Title), MarkdownEditing.HeadingAnchor(heading), StringComparison.OrdinalIgnoreCase);
 
     private static bool TryRead(string path, out string text)
         => WorkspaceScanner.TryReadText(path, out text);
