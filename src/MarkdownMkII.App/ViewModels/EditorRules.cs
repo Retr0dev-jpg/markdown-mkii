@@ -139,3 +139,15 @@ internal sealed record LocalOverwriteConsent(string Path, DateTime DiskWriteTime
     public bool Allows(string path, DateTime diskWriteTimeUtc)
         => string.Equals(Path, path, StringComparison.OrdinalIgnoreCase) && DiskWriteTimeUtc == diskWriteTimeUtc;
 }
+
+/// <summary>
+/// The note a copy reads from, taken before the copy is confirmed: a lock that finishes while the confirmation is
+/// open clears the tab, its metadata included, so the note's protection can no longer be read from it.
+/// </summary>
+internal readonly record struct CopySource(NoteEditorViewModel? Tab, bool IsProtected)
+{
+    public static CopySource Of(NoteEditorViewModel? tab) => new(tab, tab?.Metadata?.IsProtected == true);
+
+    /// <summary>False once a protected note was closed or the notes locked: its text must not reach the clipboard.</summary>
+    public bool CanCopy(NoteEditorViewModel? current, bool locked) => !IsProtected || (!locked && ReferenceEquals(Tab, current));
+}

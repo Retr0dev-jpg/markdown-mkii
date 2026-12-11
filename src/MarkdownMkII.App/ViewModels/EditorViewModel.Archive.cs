@@ -546,15 +546,14 @@ public partial class EditorViewModel
     {
         try
         {
-            var tab = CurrentNote;
-            if (!await NoteSecurity.ConfirmCopyAsync(tab)) return;
-            var isProtected = tab?.Metadata?.IsProtected == true;
+            var source = CopySource.Of(CurrentNote);
+            if (!await NoteSecurity.ConfirmCopyAsync(source.Tab)) return;
             // A lock while the confirmation was open closes the note; its text must not be copied afterwards.
-            if (isProtected && (NoteSecurity.Blocking || !ReferenceEquals(tab, CurrentNote))) return;
+            if (!source.CanCopy(CurrentNote, NoteSecurity.Blocking || !NoteArchive.Database.IsUnlocked)) return;
             var package = new DataPackage();
             package.SetText(text);
             if (html is not null) package.SetHtmlFormat(HtmlFormatHelper.CreateHtmlFormat(html));
-            MarkdownMkII.Services.Interop.ProtectedClipboard.SetContent(package, isProtected);
+            MarkdownMkII.Services.Interop.ProtectedClipboard.SetContent(package, source.IsProtected);
         }
         catch (Exception ex) { DiagnosticsService.LogError("Editor", "Copy to the clipboard failed", ex); }
     }
