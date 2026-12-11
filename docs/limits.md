@@ -13,6 +13,7 @@ What the app deliberately does not do, or does only in part. Extending any of th
 | Network locations | Links and images that point to another computer (`\\server\share`, `//server/...`, `file://server/...`) are never opened or loaded, not even with remote images allowed, because Windows would send your sign-in credentials to that computer. A note opened from a network share therefore shows its relative images as text. |
 | Images in the note | An image written into the note as a `data:` URL is shown only when it holds a valid image of at most 2 MB; otherwise the preview shows its alt text, or the start of the URL, never the whole URL. |
 | Large documents | At 1,000,000 characters or 10,000 lines, or above 20,000 colored spans (a very long table), highlighting is reduced. Parsing and preview can still take time. Files over 50 MB are neither opened nor imported (`DocumentStore.MaxFileBytes`). |
+| Heading numbers | **Number headings** tells its own numbers from numbers in a title by their form: one dotted part per level. In a note numbered before (every heading title that starts with a digit has a number of that form, and a top-level heading is 1), all of them are replaced, also after sections were moved or deleted, so a heading added later as `# 2024 review` loses its 2024. Otherwise only numbers at most one above the new number are replaced, and `# 2024 review` keeps it. |
 | Periodic notes | Commands exist to create daily, weekly, monthly, quarterly, and yearly notes, but there is no calendar view. |
 
 ## Archive

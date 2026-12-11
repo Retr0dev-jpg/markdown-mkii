@@ -86,33 +86,55 @@ public static partial class MarkdownEditing
         // Numbers count from the shallowest level present, so sections that start at ## get 1, 2 and not 0.1, 0.2.
         var baseLevel = levels.Where(level => level > 0).DefaultIfEmpty(1).Min();
         var counters = new int[7];
-        var rebuilt = new System.Text.StringBuilder(text.Length + 64);
+        var headings = new List<(int Line, int[] Number, string Title, int[]? Old, int OldLength)>();
         for (var line = 0; line < map.LineCount; line++)
         {
-            var raw = map.LineText(line);
             var level = levels[line];
             if (level == 0)
             {
-                rebuilt.Append(raw);
+                continue;
             }
-            else
+
+            Array.Clear(counters, level + 1, counters.Length - level - 1);
+            for (var parent = baseLevel; parent < level; parent++)
             {
-                Array.Clear(counters, level + 1, counters.Length - level - 1);
-                for (var parent = baseLevel; parent < level; parent++)
+                // A skipped level counts as present instead of producing a 0 component.
+                counters[parent] = Math.Max(counters[parent], 1);
+            }
+
+            counters[level]++;
+            var number = counters[baseLevel..(level + 1)];
+            var title = map.LineText(line).TrimStart()[level..].TrimStart();
+            headings.Add((line, number, title, LeadingNumber(title, number.Length, out var oldLength), oldLength));
+        }
+
+        // In a note numbered before, every title that starts with a digit has a number of the generated form and a top
+        // heading is 1: all those numbers are replaced, also after sections moved or were deleted. Otherwise only numbers
+        // at most one above the new ones are, so titles like "2024 review" or "3 reasons" keep their own numbers.
+        var numbered = headings.TrueForAll(heading => heading.Old is not null || heading.Title.Length == 0 || !char.IsAsciiDigit(heading.Title[0])) &&
+                       headings.Exists(heading => heading.Number.Length == 1 && heading.Old is [1]);
+        var rebuilt = new System.Text.StringBuilder(text.Length + 64);
+        var next = 0;
+        for (var line = 0; line < map.LineCount; line++)
+        {
+            var raw = map.LineText(line);
+            if (next < headings.Count && headings[next].Line == line)
+            {
+                var (_, number, title, old, oldLength) = headings[next++];
+                if (old is not null && (numbered || Enumerable.Range(0, old.Length).All(part => old[part] <= number[part] + 1)))
                 {
-                    // A skipped level counts as present instead of producing a 0 component.
-                    counters[parent] = Math.Max(counters[parent], 1);
+                    title = title[oldLength..].TrimStart();
                 }
 
-                counters[level]++;
-                var number = counters[baseLevel..(level + 1)];
-                var title = raw.TrimStart()[level..].TrimStart();
-                title = title[GeneratedNumberLength(title, number)..].TrimStart();
-                rebuilt.Append('#', level).Append(' ').AppendJoin('.', number);
+                rebuilt.Append('#', levels[line]).Append(' ').AppendJoin('.', number);
                 if (title.Length > 0)
                 {
                     rebuilt.Append(' ').Append(title);
                 }
+            }
+            else
+            {
+                rebuilt.Append(raw);
             }
 
             var span = map.LineSpan(line);
@@ -123,20 +145,21 @@ public static partial class MarkdownEditing
     }
 
     /// <summary>
-    /// Length of a number this command could have written before <paramref name="title"/>, or 0. It needs one component
-    /// per level and values at most one above <paramref name="number"/>, so titles like "2024 review" or "3 reasons" keep
-    /// their own numbers.
+    /// The number this command writes, at the start of <paramref name="title"/>: <paramref name="components"/> dotted parts
+    /// without leading zeros, an optional final dot, then a space or the end. Null when the title does not start with one.
     /// </summary>
-    private static int GeneratedNumberLength(string title, int[] number)
+    private static int[]? LeadingNumber(string title, int components, out int length)
     {
+        length = 0;
+        var values = new int[components];
         var i = 0;
-        for (var part = 0; part < number.Length; part++)
+        for (var part = 0; part < components; part++)
         {
             if (part > 0)
             {
                 if (i >= title.Length || title[i] != '.')
                 {
-                    return 0;
+                    return null;
                 }
 
                 i++;
@@ -148,10 +171,12 @@ public static partial class MarkdownEditing
                 i++;
             }
 
-            if (i == digits || title[digits] == '0' || int.Parse(title.AsSpan(digits, i - digits), System.Globalization.CultureInfo.InvariantCulture) > number[part] + 1)
+            if (i == digits || title[digits] == '0')
             {
-                return 0;
+                return null;
             }
+
+            values[part] = int.Parse(title.AsSpan(digits, i - digits), System.Globalization.CultureInfo.InvariantCulture);
         }
 
         if (i < title.Length && title[i] == '.')
@@ -159,7 +184,13 @@ public static partial class MarkdownEditing
             i++;
         }
 
-        return i == title.Length || title[i] == ' ' ? i : 0;
+        if (i < title.Length && title[i] != ' ')
+        {
+            return null;
+        }
+
+        length = i;
+        return values;
     }
 
     /// <summary>
