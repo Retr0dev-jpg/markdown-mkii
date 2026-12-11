@@ -55,7 +55,7 @@ public static class DocumentParser
             Stats = stats,
             FrontMatter = preview.FrontMatter,
             Lines = lines,
-            Diagnostics = MarkdownDiagnostics.Analyze(markdown, documentPath, folders),
+            Diagnostics = MarkdownDiagnostics.Analyze(markdown, syntax, lines, outline, documentPath, folders),
             Tags = MarkdownTags.Extract(markdown, preview.FrontMatter)
         };
     }

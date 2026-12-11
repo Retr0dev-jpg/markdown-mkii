@@ -294,9 +294,7 @@ public static class WikiIndex
                 continue;
             }
 
-            var trimmed = map.LineText(i).TrimEnd();
-            if (!trimmed.Equals(marker, StringComparison.OrdinalIgnoreCase) &&
-                !trimmed.EndsWith(" " + marker, StringComparison.OrdinalIgnoreCase))
+            if (!IsBlockMarker(map.LineText(i).TrimEnd(), marker))
             {
                 continue;
             }
@@ -317,6 +315,43 @@ public static class WikiIndex
         }
 
         return null;
+    }
+
+    private static bool IsBlockMarker(string trimmedLine, string marker)
+        => trimmedLine.Equals(marker, StringComparison.OrdinalIgnoreCase) ||
+           trimmedLine.EndsWith(" " + marker, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The headings and <c>^block</c> markers of one note, to answer many heading links with a single parse.</summary>
+    internal sealed class HeadingIndex
+    {
+        private readonly IReadOnlyList<OutlineNode> outline;
+        private readonly List<string> markerLines = [];
+
+        public HeadingIndex(IReadOnlyList<OutlineNode> outline, LineMap lines)
+        {
+            this.outline = outline;
+            var code = MarkdownFence.CodeLines(lines);
+            for (var i = 0; i < lines.LineCount; i++)
+            {
+                var trimmed = lines.LineText(i).TrimEnd();
+                if (!code[i] && (trimmed.StartsWith('^') || trimmed.Contains(" ^", StringComparison.Ordinal)))
+                {
+                    markerLines.Add(trimmed);
+                }
+            }
+        }
+
+        public bool Contains(string heading)
+        {
+            heading = (heading ?? string.Empty).Trim();
+            if (!heading.StartsWith('^'))
+            {
+                return heading.Length > 0 && outline.Any(node => MatchesHeading(node, heading));
+            }
+
+            var id = heading.TrimStart('^').Trim();
+            return id.Length > 0 && markerLines.Any(line => IsBlockMarker(line, "^" + id));
+        }
     }
 
     private static bool TryAtxHeading(string line, out int level, out string title)

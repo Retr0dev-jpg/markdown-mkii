@@ -1,4 +1,6 @@
-﻿namespace MarkdownMkII.Core.Text;
+﻿using Markdig.Syntax;
+
+namespace MarkdownMkII.Core.Text;
 
 public sealed record MarkdownIssue(int Line, string Code, string Message);
 
@@ -10,21 +12,33 @@ public static class MarkdownDiagnostics
         IEnumerable<string>? vaultFolders = null)
     {
         markdown ??= string.Empty;
+        var syntax = Markdig.Markdown.Parse(markdown, Markdown.PipelineFactory.Preview);
+        var lines = new LineMap(markdown);
+        return Analyze(markdown, syntax, lines, TocExtractor.Extract(syntax, lines.LineCount, lines), documentPath, vaultFolders);
+    }
+
+    /// <summary>Checks a document that <see cref="DocumentParser"/> has already parsed, without parsing it again.</summary>
+    internal static IReadOnlyList<MarkdownIssue> Analyze(
+        string markdown,
+        MarkdownDocument syntax,
+        LineMap map,
+        IReadOnlyList<OutlineNode> outline,
+        string? documentPath,
+        IEnumerable<string>? vaultFolders)
+    {
         if (markdown.Length == 0)
         {
             return [];
         }
 
         var issues = new List<MarkdownIssue>();
-        var map = new LineMap(markdown);
         AnalyzeFences(map, issues);
         AnalyzeEmptyLinks(markdown, map, issues);
         AnalyzeUnbalancedPairs(map, issues);
         AnalyzeTrailingWhitespace(map, issues);
-        AnalyzeWikiAndImages(markdown, map, documentPath, vaultFolders, issues);
+        AnalyzeWikiAndImages(markdown, syntax, map, new Markdown.WikiIndex.HeadingIndex(outline, map), documentPath, vaultFolders, issues);
         AnalyzeEmptyAlts(markdown, map, issues);
-        AnalyzeDuplicateHeadings(markdown, issues);
-        AnalyzeSkippedHeadings(markdown, issues);
+        AnalyzeHeadings(outline, issues);
         // Next and previous issue (F8) walk the list in text order.
         return issues.OrderBy(issue => issue.Line).ToList();
     }
@@ -127,12 +141,14 @@ public static class MarkdownDiagnostics
 
     private static void AnalyzeWikiAndImages(
         string markdown,
+        MarkdownDocument syntax,
         LineMap map,
+        Markdown.WikiIndex.HeadingIndex headings,
         string? documentPath,
         IEnumerable<string>? vaultFolders,
         List<MarkdownIssue> issues)
     {
-        foreach (var hit in Markdown.WikiLinks.Find(markdown))
+        foreach (var hit in Markdown.WikiLinks.Find(syntax))
         {
             if (string.IsNullOrWhiteSpace(documentPath) && (vaultFolders is null || !vaultFolders.Any()))
             {
@@ -154,18 +170,18 @@ public static class MarkdownDiagnostics
                 continue;
             }
 
-            string? source = null;
-            if (resolved is not null &&
+            bool? found = null;
+            if (resolved is null ? hit.Target.Length == 0 :
                 !string.IsNullOrWhiteSpace(documentPath) &&
                 string.Equals(resolved, Path.GetFullPath(documentPath), StringComparison.OrdinalIgnoreCase))
             {
-                source = markdown;
+                found = headings.Contains(heading);
             }
             else if (resolved is not null)
             {
                 try
                 {
-                    source = File.ReadAllText(resolved);
+                    found = Markdown.WikiIndex.ContainsHeading(File.ReadAllText(resolved), heading);
                 }
                 catch (IOException)
                 {
@@ -174,12 +190,8 @@ public static class MarkdownDiagnostics
                 {
                 }
             }
-            else if (hit.Target.Length == 0)
-            {
-                source = markdown;
-            }
 
-            if (source is not null && !Markdown.WikiIndex.ContainsHeading(source, heading))
+            if (found == false)
             {
                 issues.Add(new MarkdownIssue(
                     map.LineOfOffset(hit.Start),
@@ -238,27 +250,17 @@ public static class MarkdownDiagnostics
         }
     }
 
-    private static void AnalyzeDuplicateHeadings(string markdown, List<MarkdownIssue> issues)
+    private static void AnalyzeHeadings(IReadOnlyList<OutlineNode> outline, List<MarkdownIssue> issues)
     {
-        var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (var node in TocExtractor.Extract(markdown))
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var last = 0;
+        foreach (var node in outline)
         {
-            if (seen.TryGetValue(node.Title, out _))
+            if (!seen.Add(node.Title))
             {
                 issues.Add(new MarkdownIssue(node.SourceLine, "heading", "Titolo duplicato: " + node.Title));
             }
-            else
-            {
-                seen[node.Title] = node.SourceLine;
-            }
-        }
-    }
 
-    private static void AnalyzeSkippedHeadings(string markdown, List<MarkdownIssue> issues)
-    {
-        var last = 0;
-        foreach (var node in TocExtractor.Extract(markdown))
-        {
             if (last > 0 && node.Level > last + 1)
             {
                 issues.Add(new MarkdownIssue(node.SourceLine, "heading-skip", "Livello titolo saltato: " + node.Title));

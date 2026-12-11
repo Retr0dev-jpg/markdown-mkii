@@ -59,6 +59,19 @@ public class DiagnosticsTests
     }
 
     [Fact]
+    public void Parsed_Document_Reuses_Its_Outline_For_The_Same_Issues()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "mkii-diag-" + Guid.NewGuid().ToString("N"), "doc.md");
+        const string text = "# One\n\n### Skipped\n\n# One\n\nSee [[#One]], [[#Missing]], [[#^blk]] and [[#^gone]].\n\nBlock text ^blk\n";
+        var parsed = DocumentParser.Parse(text, path);
+        Assert.Equal(MarkdownDiagnostics.Analyze(text, path), parsed.Diagnostics);
+        Assert.Equal(
+            ["heading-skip", "heading", "heading", "heading"],
+            parsed.Diagnostics.Select(issue => issue.Code));
+        Assert.Equal([2, 4, 6, 6], parsed.Diagnostics.Select(issue => issue.Line));
+    }
+
+    [Fact]
     public void HeadingRail_Plans_Marks()
     {
         var outline = TocExtractor.Extract("# One\n\n## Two\n\ntext\n");
