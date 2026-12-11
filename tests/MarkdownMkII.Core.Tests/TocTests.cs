@@ -38,4 +38,12 @@ public class TocTests
         var outline = TocExtractor.Extract("# Tom &amp; Jerry\n\n# Euler $e^{i\\pi}$\n\n# See <https://x.com>\n\nLine one\nLine two\n===\n");
         Assert.Equal(["Tom & Jerry", "Euler e^{i\\pi}", "See https://x.com", "Line one Line two"], outline.Select(node => node.Title));
     }
+
+    [Fact]
+    public void Headings_In_Quotes_Stay_Inside_Them_And_Do_Not_End_Outer_Sections()
+    {
+        var outline = TocExtractor.Extract("## A\ntext\n> ## Quoted\n\nmore\n## B\n");
+        Assert.Equal([("A", 0, 4), ("Quoted", 2, 2), ("B", 5, 6)], outline.Select(node => (node.Title, node.SourceLine, node.SourceEndLine)));
+        Assert.False(HeadingFold.HasBody(outline[1]));
+    }
 }

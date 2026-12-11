@@ -19,6 +19,7 @@ public static class TocExtractor
     public static IReadOnlyList<OutlineNode> Extract(MarkdownDocument document, int lineCount = 0, LineMap? sourceLines = null)
     {
         var nodes = new List<OutlineNode>();
+        var limits = new List<int>();
         foreach (var heading in document.Descendants<HeadingBlock>())
         {
             var title = InlineText(heading.Inline);
@@ -32,10 +33,27 @@ public static class TocExtractor
             var sourceLine = sourceLines?.LineOfOffset(heading.Span.Start)
                 ?? Math.Max(0, heading.Line - (heading.IsSetext ? 1 : 0));
             nodes.Add(new OutlineNode(heading.Level, title, id, sourceLine, sourceLine));
+            limits.Add(heading.Parent is null or MarkdownDocument ? -1 : LastLine(heading.Parent, sourceLines));
         }
 
-        AssignSections(nodes, lineCount);
+        AssignSections(nodes, limits, lineCount);
         return nodes;
+    }
+
+    private static int LastLine(ContainerBlock container, LineMap? lines)
+    {
+        if (lines is null)
+        {
+            return int.MaxValue;
+        }
+
+        var end = container.Span.End;
+        foreach (var child in container.Descendants<Block>())
+        {
+            end = Math.Max(end, child.Span.End);
+        }
+
+        return lines.LineOfOffset(end);
     }
 
     public static (int StartLine, int EndLine)? RangeAt(IReadOnlyList<OutlineNode> outline, int line)
@@ -70,14 +88,24 @@ public static class TocExtractor
             .ToList();
     }
 
-    private static void AssignSections(List<OutlineNode> nodes, int lineCount)
+    /// <summary>
+    /// A section runs to the next heading of the same or a higher level. A heading inside a quote or list item
+    /// (limit at least 0) stops at the end of that block, and only top-level headings end a top-level section.
+    /// </summary>
+    private static void AssignSections(List<OutlineNode> nodes, List<int> limits, int lineCount)
     {
         for (var i = 0; i < nodes.Count; i++)
         {
-            var end = lineCount > 0 ? lineCount - 1 : nodes[i].SourceLine;
+            var nested = limits[i] >= 0;
+            var end = nested ? Math.Max(nodes[i].SourceLine, limits[i]) : lineCount > 0 ? lineCount - 1 : nodes[i].SourceLine;
             for (var j = i + 1; j < nodes.Count; j++)
             {
-                if (nodes[j].Level <= nodes[i].Level)
+                if (nested && nodes[j].SourceLine > end)
+                {
+                    break;
+                }
+
+                if (nodes[j].Level <= nodes[i].Level && (nested || limits[j] < 0))
                 {
                     end = Math.Max(nodes[i].SourceLine, nodes[j].SourceLine - 1);
                     break;
