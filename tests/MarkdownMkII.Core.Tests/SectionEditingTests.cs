@@ -68,4 +68,12 @@ public class SectionEditingTests
         Assert.Equal("C#\n===\n", MarkdownEditing.ToSetextHeading("# C#\n", 0)!.Value.Text);
         Assert.Equal("A \\#\n====\n", MarkdownEditing.ToSetextHeading("# A \\#\n", 0)!.Value.Text);
     }
+
+    [Fact]
+    public void NormalizeListMarkers_Leaves_Rules_And_Unclosed_Code_Alone()
+    {
+        Assert.Equal("Text\n\n* * *\n\n- item\n", MarkdownEditing.NormalizeListMarkers("Text\n\n* * *\n\n* item\n").Text);
+        Assert.Equal("*  *\t*\n", MarkdownEditing.NormalizeListMarkers("*  *\t*\n").Text);
+        Assert.Equal("- a\n```\n* bullet\n", MarkdownEditing.NormalizeListMarkers("* a\n```\n* bullet\n").Text);
+    }
 }

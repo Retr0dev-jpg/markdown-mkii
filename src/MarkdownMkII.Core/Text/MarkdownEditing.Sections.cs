@@ -248,6 +248,10 @@ public static partial class MarkdownEditing
     [GeneratedRegex(@"<details(?=[\s>/])[^>]*>|</details\s*>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DetailsTag();
 
+    /// <summary>A thematic break such as <c>* * *</c>, which is not a list item.</summary>
+    [GeneratedRegex(@"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$", RegexOptions.CultureInvariant)]
+    private static partial Regex ThematicBreak();
+
     /// <summary>The optional closing run of '#' of an ATX heading, which must follow a space (or be the whole title).</summary>
     [GeneratedRegex(@"(?:^|\s+)#+\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex AtxClosingSequence();
@@ -256,7 +260,8 @@ public static partial class MarkdownEditing
     {
         text ??= string.Empty;
         var map = new LineMap(text);
-        var fences = FenceFold.Ranges(text);
+        // CodeLines also covers a fence left open, which runs to the end of the note.
+        var code = MarkdownFence.CodeLines(map);
         var rebuilt = new System.Text.StringBuilder(text.Length);
         for (var line = 0; line < map.LineCount; line++)
         {
@@ -266,13 +271,7 @@ public static partial class MarkdownEditing
             }
 
             var raw = map.LineText(line);
-            if (FenceFold.At(fences, line) is { } fence && line > fence.StartLine && line < fence.EndLine)
-            {
-                rebuilt.Append(raw);
-                continue;
-            }
-
-            rebuilt.Append(NormalizeListLine(raw));
+            rebuilt.Append(code[line] || ThematicBreak().IsMatch(raw) ? raw : NormalizeListLine(raw));
         }
 
         return new EditResult(rebuilt.ToString(), 0, 0);
