@@ -817,7 +817,14 @@ public static partial class FrontMatter
                 continue;
             }
 
-            return collapsed.Length <= maxLength ? collapsed : collapsed[..maxLength].TrimEnd();
+            if (collapsed.Length <= maxLength)
+            {
+                return collapsed;
+            }
+
+            // Never cut an emoji or another surrogate pair in half.
+            var cut = char.IsHighSurrogate(collapsed[maxLength - 1]) ? maxLength - 1 : maxLength;
+            return collapsed[..cut].TrimEnd();
         }
 
         return null;

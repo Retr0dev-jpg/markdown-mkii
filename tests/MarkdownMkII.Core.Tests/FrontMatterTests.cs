@@ -178,4 +178,12 @@ public class FrontMatterTests
         Assert.Equal("---\n\"#new\": x\n---\nBody", FrontMatter.RenameKey("---\nold: x\n---\nBody", "old", "#new"));
         Assert.Equal("---\nb: 2\n---\n", FrontMatter.RemoveKey("---\n\"a: b\": 1\nb: 2\n---\n", "a: b"));
     }
+
+    [Fact]
+    public void A_Generated_Description_Never_Ends_Inside_A_Surrogate_Pair()
+    {
+        var described = FrontMatter.EnsureDescription(new string('a', 159) + "\U0001F600 tail");
+        FrontMatter.TrySplit(described, out var fields, out _);
+        Assert.Equal(new string('a', 159), fields["description"]);
+    }
 }
