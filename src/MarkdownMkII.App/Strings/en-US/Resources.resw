@@ -150,7 +150,7 @@
   <data name="CmdImmersive.Label" xml:space="preserve"><value>Full screen</value></data>
   <data name="FindPrev.Content" xml:space="preserve"><value>Previous</value></data>
   <data name="FindRegex.Content" xml:space="preserve"><value>Regex</value></data>
-  <data name="FindCount" xml:space="preserve"><value>{0} matches</value></data>
+  <data name="FindCount" xml:space="preserve"><value>Matches: {0}</value></data>
   <data name="PreviewEmpty" xml:space="preserve"><value>Empty preview</value></data>
   <data name="FrontMatter" xml:space="preserve"><value>Front matter</value></data>
   <data name="CodeFence" xml:space="preserve"><value>code</value></data>
@@ -241,7 +241,7 @@
   <data name="CmdAlignLeft.Label" xml:space="preserve"><value>Align column left</value></data>
   <data name="CmdAlignCenter.Label" xml:space="preserve"><value>Align column center</value></data>
   <data name="CmdAlignRight.Label" xml:space="preserve"><value>Align column right</value></data>
-  <data name="IssueCount" xml:space="preserve"><value>{0} warnings</value></data>
+  <data name="IssueCount" xml:space="preserve"><value>Warnings: {0}</value></data>
   <data name="CmdNewDaily.Label" xml:space="preserve"><value>Daily note</value></data>
   <data name="CmdNewFromTemplate.Label" xml:space="preserve"><value>New from template</value></data>
   <data name="CmdReplaceVault.Label" xml:space="preserve"><value>Replace in vault</value></data>
@@ -938,7 +938,7 @@
   <data name="SettingsLogFile.Description" xml:space="preserve"><value>Open the log to review app events.</value></data>
   <data name="SettingsReset.Description" xml:space="preserve"><value>Restore default preferences while keeping notes and language.</value></data>
   <data name="SecurityHelloRetired" xml:space="preserve"><value>The archive key was renewed, so Windows Hello unlock has been turned off. You can turn it on again in the security settings.</value></data>
-  <data name="SecurityDamagedNotes" xml:space="preserve"><value>{0} protected notes are damaged and cannot be opened. The other notes were unlocked normally; use a backup for the lost content.</value></data>
+  <data name="SecurityDamagedNotes" xml:space="preserve"><value>Damaged protected notes: {0}. Damaged notes cannot be opened; the other notes were unlocked normally. Use a backup to recover the lost content.</value></data>
   <data name="SecurityIntegrityTitle" xml:space="preserve"><value>Protected notes integrity check</value></data>
   <data name="SecurityIntegrityUnverifiable" xml:space="preserve"><value>The seal that protects the archive of protected notes is missing or was altered, so it is not possible to tell which notes were changed outside the app.</value></data>
   <data name="SecurityIntegrityRolledBack" xml:space="preserve"><value>The archive is older than the last state saved on this device: it was replaced with an earlier copy.</value></data>
@@ -1294,7 +1294,7 @@ STORAGE: keep this file separately from the archive. Anyone with the code can re
   <data name="BulkExit" xml:space="preserve"><value>Exit selection</value></data>
   <data name="BulkDone" xml:space="preserve"><value>Done</value></data>
   <data name="BulkActions" xml:space="preserve"><value>Actions</value></data>
-  <data name="BulkSelected" xml:space="preserve"><value>{0} selected</value></data>
+  <data name="BulkSelected" xml:space="preserve"><value>Selected: {0}</value></data>
   <data name="BulkSelectAll" xml:space="preserve"><value>Select all results</value></data>
   <data name="ArchiveSection" xml:space="preserve"><value>Section</value></data>
   <data name="ArchiveAllCategories" xml:space="preserve"><value>All categories</value></data>
@@ -1327,8 +1327,8 @@ STORAGE: keep this file separately from the archive. Anyone with the code can re
   <data name="BulkUnprotect" xml:space="preserve"><value>Remove protection</value></data>
   <data name="BulkExport" xml:space="preserve"><value>Export</value></data>
   <data name="BulkTagsHint" xml:space="preserve"><value>separate tags with commas</value></data>
-  <data name="BulkConfirm" xml:space="preserve"><value>This operation affects {0} selected notes. Continue?</value></data>
-  <data name="BulkProgress" xml:space="preserve"><value>{0} of {1} notes processed</value></data>
+  <data name="BulkConfirm" xml:space="preserve"><value>Selected notes: {0}. Continue?</value></data>
+  <data name="BulkProgress" xml:space="preserve"><value>Notes processed: {0} of {1}</value></data>
   <data name="BulkResult" xml:space="preserve"><value>Completed: {0}
 Unchanged: {1}
 Failed: {2}

@@ -150,7 +150,7 @@
   <data name="CmdImmersive.Label" xml:space="preserve"><value>Schermo intero</value></data>
   <data name="FindPrev.Content" xml:space="preserve"><value>Precedente</value></data>
   <data name="FindRegex.Content" xml:space="preserve"><value>Regex</value></data>
-  <data name="FindCount" xml:space="preserve"><value>{0} risultati</value></data>
+  <data name="FindCount" xml:space="preserve"><value>Risultati: {0}</value></data>
   <data name="PreviewEmpty" xml:space="preserve"><value>Anteprima vuota</value></data>
   <data name="FrontMatter" xml:space="preserve"><value>Front matter</value></data>
   <data name="CodeFence" xml:space="preserve"><value>codice</value></data>
@@ -241,7 +241,7 @@
   <data name="CmdAlignLeft.Label" xml:space="preserve"><value>Allinea colonna a sinistra</value></data>
   <data name="CmdAlignCenter.Label" xml:space="preserve"><value>Allinea colonna al centro</value></data>
   <data name="CmdAlignRight.Label" xml:space="preserve"><value>Allinea colonna a destra</value></data>
-  <data name="IssueCount" xml:space="preserve"><value>{0} avvisi</value></data>
+  <data name="IssueCount" xml:space="preserve"><value>Avvisi: {0}</value></data>
   <data name="CmdNewDaily.Label" xml:space="preserve"><value>Nota del giorno</value></data>
   <data name="CmdNewFromTemplate.Label" xml:space="preserve"><value>Nuovo da modello</value></data>
   <data name="CmdReplaceVault.Label" xml:space="preserve"><value>Sostituisci nel vault</value></data>
@@ -938,13 +938,13 @@
   <data name="SettingsLogFile.Description" xml:space="preserve"><value>Apri il registro per consultare gli eventi dell’app.</value></data>
   <data name="SettingsReset.Description" xml:space="preserve"><value>Ripristina le preferenze iniziali; conserva note e lingua.</value></data>
   <data name="SecurityHelloRetired" xml:space="preserve"><value>La chiave dell’archivio è stata rinnovata, quindi lo sblocco con Windows Hello è stato disattivato. Puoi riattivarlo nelle impostazioni di sicurezza.</value></data>
-  <data name="SecurityDamagedNotes" xml:space="preserve"><value>{0} note protette sono danneggiate e non possono essere aperte. Le altre note sono state sbloccate normalmente; per i contenuti persi usa un backup.</value></data>
+  <data name="SecurityDamagedNotes" xml:space="preserve"><value>Note protette danneggiate: {0}. Le note danneggiate non possono essere aperte; le altre sono state sbloccate normalmente. Per i contenuti persi usa un backup.</value></data>
   <data name="SecurityIntegrityTitle" xml:space="preserve"><value>Controllo di integrità delle note protette</value></data>
   <data name="SecurityIntegrityUnverifiable" xml:space="preserve"><value>Il sigillo che protegge l’archivio delle note protette manca o è stato alterato, quindi non è possibile stabilire quali note siano state modificate fuori dall’app.</value></data>
   <data name="SecurityIntegrityRolledBack" xml:space="preserve"><value>L’archivio è più vecchio dell’ultimo stato salvato su questo dispositivo: è stato sostituito con una copia precedente.</value></data>
   <data name="SecurityIntegrityChanged" xml:space="preserve"><value>Queste note protette sono state riportate a una versione precedente, sostituite o rimosse fuori dall’app:</value></data>
   <data name="SecurityIntegrityMissingNote" xml:space="preserve"><value>(nota rimossa o illeggibile)</value></data>
-  <data name="SecurityIntegrityMore" xml:space="preserve"><value>…e altre {0}.</value></data>
+  <data name="SecurityIntegrityMore" xml:space="preserve"><value>…altre note: {0}.</value></data>
   <data name="SecurityIntegrityAdvice" xml:space="preserve"><value>Se non l’hai fatto tu, blocca le note e ripristina un backup dalle impostazioni. Se sei stato tu a ripristinare o copiare l’archivio, accetta lo stato attuale: le modifiche alle note protette restano bloccate finché non scegli.</value></data>
   <data name="SecurityIntegrityAccept" xml:space="preserve"><value>Accetta lo stato attuale</value></data>
   <data name="SecurityIntegrityLock" xml:space="preserve"><value>Blocca le note</value></data>
@@ -1294,7 +1294,7 @@ CONSERVAZIONE: conserva questo file separatamente dall’archivio. Chi lo possie
   <data name="BulkExit" xml:space="preserve"><value>Esci dalla selezione</value></data>
   <data name="BulkDone" xml:space="preserve"><value>Fine</value></data>
   <data name="BulkActions" xml:space="preserve"><value>Azioni</value></data>
-  <data name="BulkSelected" xml:space="preserve"><value>{0} selezionate</value></data>
+  <data name="BulkSelected" xml:space="preserve"><value>Selezionate: {0}</value></data>
   <data name="BulkSelectAll" xml:space="preserve"><value>Seleziona tutti i risultati</value></data>
   <data name="ArchiveSection" xml:space="preserve"><value>Sezione</value></data>
   <data name="ArchiveAllCategories" xml:space="preserve"><value>Tutte le categorie</value></data>
@@ -1327,8 +1327,8 @@ CONSERVAZIONE: conserva questo file separatamente dall’archivio. Chi lo possie
   <data name="BulkUnprotect" xml:space="preserve"><value>Rimuovi protezione</value></data>
   <data name="BulkExport" xml:space="preserve"><value>Esporta</value></data>
   <data name="BulkTagsHint" xml:space="preserve"><value>separa i tag con virgole</value></data>
-  <data name="BulkConfirm" xml:space="preserve"><value>L’operazione riguarda {0} note selezionate. Confermi?</value></data>
-  <data name="BulkProgress" xml:space="preserve"><value>{0} di {1} note elaborate</value></data>
+  <data name="BulkConfirm" xml:space="preserve"><value>Note selezionate: {0}. Confermi?</value></data>
+  <data name="BulkProgress" xml:space="preserve"><value>Note elaborate: {0} di {1}</value></data>
   <data name="BulkResult" xml:space="preserve"><value>Completate: {0}
 Invariate: {1}
 Non riuscite: {2}
