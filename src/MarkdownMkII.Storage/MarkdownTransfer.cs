@@ -14,6 +14,9 @@ public sealed record ImportCandidate(string Path, string Title, long Size, strin
 public sealed record ImportResult(IReadOnlyList<string> NoteIds, IReadOnlyList<string> Warnings);
 public sealed class MarkdownTransfer(NoteDatabase database)
 {
+    /// <summary>Larger Markdown files are not imported: the note is parsed, indexed and copied in memory several times.</summary>
+    public const long MaxNoteFileBytes = 64L * 1024 * 1024;
+
     public static Task<IReadOnlyList<ImportCandidate>> InspectAsync(IEnumerable<string> paths, CancellationToken token = default) => Task.Run<IReadOnlyList<ImportCandidate>>(() =>
     {
         var result = new List<ImportCandidate>();
@@ -46,6 +49,12 @@ public sealed class MarkdownTransfer(NoteDatabase database)
             var root = Path.GetFullPath(item.Root ?? Path.GetDirectoryName(Path.GetFullPath(item.Path))!);
             try
             {
+                if (new FileInfo(item.Path).Length > MaxNoteFileBytes)
+                {
+                    warnings.Add(Path.GetFileName(item.Path) + ": " + new AttachmentTooLargeException(MaxNoteFileBytes).Message);
+                    continue;
+                }
+
                 var snapshot = await new DocumentStore().LoadAsync(item.Path, token);
                 var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(snapshot.Text)));
                 var previous = await database.FindImportAsync(item.Path, hash);
@@ -112,7 +121,7 @@ public sealed class MarkdownTransfer(NoteDatabase database)
                         var asset = await database.AddAttachmentAsync(input, Path.GetFileName(full), token, noteId);
                         target = "attachment://" + asset;
                     }
-                    catch (Exception ex)when (ex is IOException or UnauthorizedAccessException)
+                    catch (Exception ex)when (ex is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
                     {
                         warnings.Add(Path.GetFileName(full) + ": " + ex.Message);
                     }

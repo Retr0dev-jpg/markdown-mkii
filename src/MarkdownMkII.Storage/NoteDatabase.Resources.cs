@@ -48,26 +48,52 @@ public sealed partial class NoteDatabase
             result.Add((r.GetString(0), r.GetString(1), r.GetInt32(2)));
         return result;
     });
+    /// <summary>Largest attachment accepted: it is held in memory, encrypted in one piece and stored as one BLOB.</summary>
+    public const long MaxAttachmentBytes = 256L * 1024 * 1024;
+
     public async Task<string> AddAttachmentAsync(Stream input, string name, CancellationToken token = default, string? noteId = null)
     {
-        // Read and encrypt off the UI thread; no intermediate plaintext file is created.
-        return await Write(db =>
+        // Read before taking the archive lock, so a slow or large source does not stall saves and reads.
+        // Encryption happens off the UI thread; no intermediate plaintext file is created.
+        var bytes = await ReadAttachmentAsync(input, token).ConfigureAwait(false);
+        try
         {
-            if (noteId is not null) RequireAccess(db, noteId);
-            using var buffer = new MemoryStream();
-            input.CopyTo(buffer);
-            token.ThrowIfCancellationRequested();
-            var bytes = buffer.ToArray();
-            try
+            return await Write(db =>
             {
+                if (noteId is not null) RequireAccess(db, noteId);
                 return noteId is not null && Protected(db, noteId) ? AddProtectedAttachment(db, noteId, name, bytes) : AddPublicAttachment(db, name, bytes);
-            }
-            finally
+            }, token).ConfigureAwait(false);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(bytes);
+        }
+    }
+
+    private static async Task<byte[]> ReadAttachmentAsync(Stream input, CancellationToken token)
+    {
+        var expected = input.CanSeek ? Math.Max(0, input.Length - input.Position) : 0;
+        if (expected > MaxAttachmentBytes) throw new AttachmentTooLargeException(MaxAttachmentBytes);
+        var buffer = new MemoryStream((int)expected);
+        var chunk = new byte[81920];
+        byte[]? result = null;
+        try
+        {
+            int read;
+            while ((read = await input.ReadAsync(chunk, token).ConfigureAwait(false)) > 0)
             {
-                CryptographicOperations.ZeroMemory(bytes);
-                if (buffer.TryGetBuffer(out var backing)) CryptographicOperations.ZeroMemory(backing.AsSpan());
+                if (buffer.Length + read > MaxAttachmentBytes) throw new AttachmentTooLargeException(MaxAttachmentBytes);
+                buffer.Write(chunk, 0, read);
             }
-        }, token).ConfigureAwait(false);
+            result = buffer.Length == buffer.Capacity ? buffer.GetBuffer() : buffer.ToArray();
+            return result;
+        }
+        finally
+        {
+            // Protected attachments are plaintext here.
+            CryptographicOperations.ZeroMemory(chunk);
+            if (!ReferenceEquals(buffer.GetBuffer(), result)) CryptographicOperations.ZeroMemory(buffer.GetBuffer());
+        }
     }
 
     public Task CopyAttachmentAsync(string id, Stream destination, CancellationToken token = default, string? noteId = null) => Read(db =>

@@ -29,6 +29,10 @@ public sealed record NoteRevision(long Id, string Markdown, DateTimeOffset Creat
 public sealed record NoteLink(string Target, string Label, int Line);
 public sealed record ArchiveStats(int Notes, int Favorites, int Tags, int Categories, long Attachments);
 public sealed class NoteConflictException() : Exception("The note changed after it was loaded.");
+public sealed class AttachmentTooLargeException(long limit) : IOException($"The file is larger than the {limit / (1024 * 1024)} MB limit.")
+{
+    public long Limit => limit;
+}
 public interface INoteRepository
 {
     Task InitializeAsync();
