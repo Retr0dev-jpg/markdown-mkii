@@ -25,4 +25,11 @@ public class FormatDocumentTests
         Assert.Equal(expected, MarkdownEditing.StripTrailingWhitespace(text));
         Assert.Equal(expected.TrimEnd('\n') + "\n", MarkdownEditing.FormatDocument(text).Text);
     }
+
+    [Fact]
+    public void FormatDocumentWritesTheDocumentsOwnLineEnding()
+    {
+        Assert.Equal("a\r\n\r\n1. x\r\n2. y\r\n", MarkdownEditing.FormatDocument("a  \r\n\r\n1. x\n1. y").Text);
+        Assert.Equal("a\nb\n", MarkdownEditing.FormatDocument("a\nb\r\n").Text);
+    }
 }

@@ -31,10 +31,12 @@ public static partial class MarkdownEditing
             }
         }
 
-        var result = string.Join('\n', formatted);
-        if (result.Length > 0 && !result.EndsWith('\n'))
+        // Mixed line endings become the document's first one.
+        var newline = PreferredNewline(text);
+        var result = string.Join(newline, formatted);
+        if (result.Length > 0 && !result.EndsWith(newline, StringComparison.Ordinal))
         {
-            result += "\n";
+            result += newline;
         }
 
         return new EditResult(RenumberOrderedLists(result), 0, 0);
@@ -223,7 +225,7 @@ public static partial class MarkdownEditing
             previousBlank = false;
         }
 
-        return string.Join('\n', lines);
+        return string.Join(PreferredNewline(text), lines);
     }
 
     /// <summary>
