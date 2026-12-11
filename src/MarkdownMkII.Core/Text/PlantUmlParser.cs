@@ -92,15 +92,14 @@ public static partial class PlantUmlParser
     private static partial Regex TimingTime();
 
     /// <summary>Timing diagram as lifelines; each "X is State" becomes a message from X to itself, after the current @time.</summary>
-    private static bool TryParseTiming(string code, out GraphDiagram diagram)
+    private static bool TryParseTiming(List<string> statements, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Sequence);
         var actors = new Dictionary<string, string>(StringComparer.Ordinal);
         var messages = new List<GraphMessage>();
         string? time = null;
-        foreach (var raw in Split(code))
+        foreach (var line in statements)
         {
-            var line = raw.Trim();
             var tick = TimingTime().Match(line);
             if (tick.Success)
             {

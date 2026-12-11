@@ -409,6 +409,29 @@ public class PlantUmlConversionTests
         Assert.Contains("@100 Waiting", text);
     }
 
+    [Theory]
+    [InlineData("note right\n  Robust retry with backoff\nend note")]
+    [InlineData("note right\n  Concise version\nend note")]
+    [InlineData("legend\n  Concise version\nendlegend")]
+    [InlineData("/'\nrobust handling of errors\n'/")]
+    [InlineData("note left\n  archimate layer mapping\nend note")]
+    [InlineData("/'\nnwdiag {\n'/")]
+    public void Notes_Legends_And_Comments_Do_Not_Pick_Another_Diagram_Type(string block)
+    {
+        var diagram = Parse("@startuml\nClient -> Server : request\n" + block + "\nServer --> Client : response\n@enduml");
+        Assert.Equal(GraphKind.Sequence, diagram.Kind);
+        Assert.Equal(["Client", "Server"], diagram.Nodes.Select(node => node.Label));
+        Assert.Equal(["request", "response"], diagram.Messages!.Select(message => message.Text));
+    }
+
+    [Fact]
+    public void Timing_Notes_Add_No_Lifelines_Or_States()
+    {
+        var diagram = Parse("@startuml\nrobust \"Web\" as WB\nconcise \"User\" as WU\n@0\nWU is Idle\nnote top of WU\n  Concise version\n  This is a note\nend note\n@100\nWB is Busy\n@enduml");
+        Assert.Equal(["Web", "User"], diagram.Nodes.Select(node => node.Label));
+        Assert.Equal(["WU @0 Idle", "WB @100 Busy"], diagram.Messages!.Select(message => message.From + " " + message.Text));
+    }
+
     [Fact]
     public void Diagrams_Too_Large_For_MkMermaid_Stay_Code()
     {

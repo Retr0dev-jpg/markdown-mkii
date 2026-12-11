@@ -33,23 +33,15 @@ public static partial class PlantUmlParser
     private static bool TryParseUml(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Sequence);
-        var lines = Split(code);
-        if (lines.Any(line => NwdiagStart().IsMatch(line)))
+        var statements = Statements(Split(code), out var notes);
+        // Statements, not lines: a keyword in a note, legend or comment must not pick the reader.
+        if ((statements.Any(line => NwdiagStart().IsMatch(line)) && TryParseNwdiag(code, out diagram)) ||
+            (statements.Any(line => TimingDeclaration().IsMatch(line)) && TryParseTiming(statements, out diagram)) ||
+            (statements.Any(line => ArchimateStart().IsMatch(line)) && TryParseLines(code, ArchimateElement, out diagram)))
         {
-            return TryParseNwdiag(code, out diagram);
+            return true;
         }
 
-        if (lines.Any(line => TimingDeclaration().IsMatch(line)))
-        {
-            return TryParseTiming(code, out diagram);
-        }
-
-        if (lines.Any(line => ArchimateStart().IsMatch(line)))
-        {
-            return TryParseLines(code, ArchimateElement, out diagram);
-        }
-
-        var statements = Statements(lines, out var notes);
         return TryParseSequence(statements, out diagram) ||
                TryParseClass(statements, notes, out diagram) ||
                TryParseDescription(statements, notes, out diagram) ||
