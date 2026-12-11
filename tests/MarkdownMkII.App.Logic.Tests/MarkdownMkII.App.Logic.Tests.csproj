@@ -22,6 +22,7 @@
     <Compile Include="../../src/MarkdownMkII.App/Services/RecoveryDocument.cs" Link="Services/RecoveryDocument.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/FileCleanup.cs" Link="Services/FileCleanup.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/IdleLock.cs" Link="Services/IdleLock.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Services/PasswordThrottle.cs" Link="Services/PasswordThrottle.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/SettingsChangedEventArgs.cs" Link="Services/SettingsChangedEventArgs.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/Interop/IntegrityAnchorStore.cs" Link="Services/Interop/IntegrityAnchorStore.cs" />
   </ItemGroup>

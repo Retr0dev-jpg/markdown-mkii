@@ -133,7 +133,7 @@ public static class NoteSecurity
         catch { completion.SetResult(false); }
         finally { unlocking = null; }
     }
-    private static int failedUnlocks;
+    private static readonly PasswordThrottle passwordChecks = new();
 
     private static async Task<bool> UnlockCoreAsync()
     {
@@ -161,12 +161,13 @@ public static class NoteSecurity
                 dialog.IsSecondaryButtonEnabled = false;
                 try
                 {
-                    // Each failed attempt waits a little longer before the next one is accepted.
-                    if (failedUnlocks > 0) await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(failedUnlocks, 20) * 500));
-                    if (hello) await WindowsHelloProtection.UnlockAsync(Handle);
-                    else if (!await NoteArchive.Database.TryUnlockAsync(password.Password))
-                    { failedUnlocks++; error.Text = Strings.T("SecurityUnlockFailed"); return; }
-                    failedUnlocks = 0;
+                    if (hello)
+                    {
+                        await WindowsHelloProtection.UnlockAsync(Handle);
+                        passwordChecks.Record(accepted: true);
+                    }
+                    else if (!await passwordChecks.CheckAsync(() => NoteArchive.Database.TryUnlockAsync(password.Password)))
+                    { error.Text = Strings.T("SecurityUnlockFailed"); return; }
                     if (generation != epoch) { await NoteArchive.Database.LockAsync(); return; }
                     result = true;
                     Touch();
@@ -560,7 +561,7 @@ public static class NoteSecurity
         {
             if (authenticate is null) return;
             var deferral = args.GetDeferral(); args.Cancel = true; dialog.IsPrimaryButtonEnabled = false;
-            try { if (await authenticate(box.Password)) args.Cancel = false; else error.Text = Strings.T("SecurityUnlockFailed"); }
+            try { if (await passwordChecks.CheckAsync(() => authenticate(box.Password))) args.Cancel = false; else error.Text = Strings.T("SecurityUnlockFailed"); }
             catch { error.Text = Strings.T("SecurityActionFailed"); }
             finally { dialog.IsPrimaryButtonEnabled = true; deferral.Complete(); }
         };
@@ -588,7 +589,7 @@ public static class NoteSecurity
             var deferral = e.GetDeferral(); e.Cancel = true; dialog.IsPrimaryButtonEnabled = false;
             try
             {
-                if (await authenticate(recovery ? code.Password : old.Password, password.Password)) e.Cancel = false;
+                if (await passwordChecks.CheckAsync(() => authenticate(recovery ? code.Password : old.Password, password.Password))) e.Cancel = false;
                 else error.Text = Strings.T("SecurityUnlockFailed");
             }
             catch { error.Text = Strings.T("SecurityActionFailed"); }
