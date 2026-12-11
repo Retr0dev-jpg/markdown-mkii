@@ -336,11 +336,21 @@ public sealed partial class NoteDatabase : INoteRepository, INoteResources
         var revision = Convert.ToInt64(Scalar(db, "SELECT last_insert_rowid()"));
         if (protectedNote) WithNoteKey(db, id, key => Execute(db, "UPDATE Revisions SET Cipher=$cipher WHERE Id=$revision", ("$revision", revision), ("$cipher", NoteCipher.EncryptText(key, markdown, Context(id, "revision:" + revision)))));
         const string pruned = "FROM Revisions WHERE NoteId=$id AND Id NOT IN (SELECT Id FROM Revisions WHERE NoteId=$id ORDER BY Id DESC LIMIT 30)";
-        var assets = new List<string>();
+        var assets = new HashSet<string>(StringComparer.Ordinal);
         using (var command = Command(db, "SELECT Markdown " + pruned + " AND Markdown LIKE '%attachment:%'", ("$id", id)))
         using (var r = command.ExecuteReader())
-            while (r.Read()) assets.AddRange(AttachmentIds(r.GetString(0)).Where(asset => !markdown.Contains(asset, StringComparison.Ordinal)));
+            while (r.Read()) assets.UnionWith(AttachmentIds(r.GetString(0)).Where(asset => !markdown.Contains(asset, StringComparison.Ordinal)));
         Execute(db, "DELETE " + pruned, ("$id", id));
+        // An image removed from the text stays in the newer revisions for a while: the archive is read only once
+        // none of them links it any more.
+        if (assets.Count > 0)
+            using (var command = Command(db, "SELECT Markdown FROM Revisions WHERE NoteId=$id AND Markdown LIKE '%attachment:%'", ("$id", id)))
+            using (var r = command.ExecuteReader())
+                while (assets.Count > 0 && r.Read())
+                {
+                    var text = r.GetString(0);
+                    if (assets.Any(asset => text.Contains(asset, StringComparison.Ordinal))) assets.ExceptWith(AttachmentIds(text));
+                }
         RemoveOrphanedAttachments(db, assets);
     }
 

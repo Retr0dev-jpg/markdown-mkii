@@ -84,4 +84,73 @@ public sealed class LargeCatalogTests(ITestOutputHelper output)
                 Directory.Delete(root, true);
         }
     }
+
+    [Fact]
+    public async Task AttachmentCleanupReadsTheArchiveOncePerOperation()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "mkii-scale-" + Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(root, "notes.db");
+        try
+        {
+            var db = new NoteDatabase(path);
+            await db.InitializeAsync();
+            using (var connection = new SqliteConnection("Data Source=" + path))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                // Web clips: every body has links, character references and escapes, and names no attachment.
+                command.CommandText = """
+                    WITH RECURSIVE sample(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM sample WHERE n<6000)
+                    INSERT INTO Notes(Id,Title,Markdown,Preview,Created,Modified)
+                    SELECT printf('%032d',n),'Clip '||n,replace(hex(zeroblob(40)),'00','- Caff&#232; [fonte](https://example.com/?a=1&b=2) **50%** \_off_ `code` *x*'||char(10)),'',n,n FROM sample;
+                    """;
+                command.ExecuteNonQuery();
+            }
+
+            async Task<string> Attach(int value)
+            {
+                using var data = new MemoryStream(BitConverter.GetBytes(value));
+                return await db.AddAttachmentAsync(data, "image-" + value + ".png");
+            }
+
+            static string Image(string asset) => "![x](attachment://" + asset + ")\n";
+            var doomed = new List<string>();
+            var assets = new List<string>();
+            for (var i = 0; i < 20; i++)
+            {
+                string[] pair = [await Attach(2 * i), await Attach(2 * i + 1)];
+                assets.AddRange(pair);
+                doomed.Add((await db.CreateAsync("Doomed " + i, Image(pair[0]) + Image(pair[1]))).Summary.Id);
+            }
+            await db.ApplyBulkAsync(doomed, new(BulkAction.Trash));
+
+            var stopwatch = Stopwatch.StartNew();
+            var result = await db.ApplyBulkAsync(doomed, new(BulkAction.Delete));
+            stopwatch.Stop();
+            Assert.Equal(20, result.ChangedIds.Count);
+            foreach (var asset in assets)
+                Assert.Null(await db.AttachmentNameAsync(asset));
+            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5), $"Deleting 20 notes with 40 attachments took {stopwatch.Elapsed}");
+            output.WriteLine($"6,000 web clips: bulk delete of 20 notes with 40 attachments in {stopwatch.ElapsedMilliseconds} ms.");
+
+            // After an image is removed, each of the next 30 checkpoints prunes a revision that still links it.
+            var image = await Attach(-1);
+            var note = await db.CreateAsync("Note", Image(image));
+            for (var i = 0; i < 30; i++)
+                note = await db.SaveAsync(note.Summary.Id, Image(image) + i, note.Version, true);
+            stopwatch.Restart();
+            for (var i = 0; i < 30; i++)
+                note = await db.SaveAsync(note.Summary.Id, "image removed " + i, note.Version, true);
+            stopwatch.Stop();
+            Assert.Null(await db.AttachmentNameAsync(image));
+            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5), $"30 checkpoints took {stopwatch.Elapsed}");
+            output.WriteLine($"6,000 web clips: 30 checkpoints pruning a removed image in {stopwatch.ElapsedMilliseconds} ms.");
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(root))
+                Directory.Delete(root, true);
+        }
+    }
 }
