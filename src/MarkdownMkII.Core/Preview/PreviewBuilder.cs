@@ -43,7 +43,7 @@ public static class PreviewBuilder
 
     public static PreviewDocument Build(MarkdownDocument document, string markdown, string? documentPath = null, IEnumerable<string>? vaultFolders = null, NotePreviewContext? notes = null)
     {
-        var ctx = BuildContext.Create(markdown, documentPath, vaultFolders, notes);
+        var ctx = BuildContext.Create(document, markdown, documentPath, vaultFolders, notes);
         var blocks = new List<PreviewBlock>();
         IReadOnlyDictionary<string, string> frontMatter = new Dictionary<string, string>();
         string? frontMatterRaw = null;
@@ -74,21 +74,22 @@ public static class PreviewBuilder
         LineMap Lines,
         string? DocumentPath,
         IReadOnlyList<string>? Folders,
-        Dictionary<string, string> Snapshots,
+        BuildState State,
         IReadOnlySet<string> Expanding,
         int Depth, NotePreviewContext? Notes = null, string? NoteId = null)
     {
         public const int MaxEmbedDepth = 4;
 
-        public static BuildContext Create(string text, string? documentPath, IEnumerable<string>? folders, NotePreviewContext? notes = null)
+        public static BuildContext Create(MarkdownDocument syntax, string text, string? documentPath, IEnumerable<string>? folders, NotePreviewContext? notes = null)
         {
-            var snapshots = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var lines = new LineMap(text);
+            var state = new BuildState(syntax, text, lines);
             // The document being previewed is already expanding: embedding it in itself is a cycle.
             var expanding = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (!string.IsNullOrEmpty(documentPath))
             {
                 documentPath = DocumentKey(documentPath);
-                snapshots[documentPath] = text;
+                state.Snapshots[documentPath] = text;
                 expanding.Add(documentPath);
             }
 
@@ -98,12 +99,39 @@ public static class PreviewBuilder
             }
 
             return new BuildContext(
-                new LineMap(text),
+                lines,
                 documentPath,
                 folders as IReadOnlyList<string> ?? folders?.ToList(),
-                snapshots,
+                state,
                 expanding,
                 0, notes, notes?.CurrentId);
+        }
+    }
+
+    /// <summary>State shared by a build and its nested embeds.</summary>
+    private sealed class BuildState(MarkdownDocument rootSyntax, string rootText, LineMap rootLines)
+    {
+        private readonly Dictionary<string, (LineMap Lines, IReadOnlyList<OutlineNode> Nodes)> outlines = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Text of the previewed document, unsaved changes included.</summary>
+        public string RootText => rootText;
+
+        /// <summary>Full text of each local document read so far, keyed by full path.</summary>
+        public Dictionary<string, string> Snapshots { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Headings of a document, found once per build; the previewed document reuses its syntax tree.</summary>
+        public (LineMap Lines, IReadOnlyList<OutlineNode> Nodes) Outline(string document, string markdown)
+        {
+            if (!outlines.TryGetValue(document, out var outline))
+            {
+                var root = ReferenceEquals(markdown, rootText);
+                var lines = root ? rootLines : new LineMap(markdown);
+                var syntax = root ? rootSyntax : Markdig.Markdown.Parse(markdown, PipelineFactory.Preview);
+                outline = (lines, TocExtractor.Extract(syntax, lines.LineCount, lines));
+                outlines[document] = outline;
+            }
+
+            return outline;
         }
     }
 
@@ -494,7 +522,9 @@ public static class PreviewBuilder
                 return new WikiEmbedInline(target, heading, url, [], true);
             }
 
-            (key, noteId, markdown, title, embedUrl, missingUrl) = (note.Id, note.Id, note.Markdown, note.Title, "note://" + note.Id, url);
+            // The current note embeds its own sections from the text being edited, like a local file.
+            markdown = note.Id == ctx.Notes.CurrentId ? ctx.State.RootText : note.Markdown;
+            (key, noteId, title, embedUrl, missingUrl) = (note.Id, note.Id, note.Title, "note://" + note.Id, url);
         }
         else
         {
@@ -506,7 +536,7 @@ public static class PreviewBuilder
 
             documentPath = key = embedUrl = missingUrl = DocumentKey(resolved);
             title = target;
-            if ((string.IsNullOrEmpty(heading) && ctx.Expanding.Contains(key)) || !TryReadSnapshot(ctx.Snapshots, key, out markdown))
+            if ((string.IsNullOrEmpty(heading) && ctx.Expanding.Contains(key)) || !TryReadSnapshot(ctx.State.Snapshots, key, out markdown))
             {
                 return new WikiEmbedInline(target, heading, key, [], true);
             }
@@ -514,13 +544,13 @@ public static class PreviewBuilder
 
         if (!string.IsNullOrEmpty(heading))
         {
-            if (!WikiIndex.ContainsHeading(markdown, heading))
+            if (FindSection(ctx.State, key, markdown, heading) is not { } section)
             {
                 return new WikiEmbedInline(target, heading, missingUrl, [], true);
             }
 
-            markdown = WikiIndex.ExtractHeadingSection(markdown, heading);
-            key += "#" + SectionKey(heading);
+            markdown = section.Text;
+            key += "#" + section.Key;
         }
 
         if (ctx.Expanding.Contains(key))
@@ -530,7 +560,7 @@ public static class PreviewBuilder
 
         var expanding = new HashSet<string>(ctx.Expanding, StringComparer.OrdinalIgnoreCase) { key };
         // Source maps describe the extracted fragment; shared snapshots always retain full documents.
-        var nested = new BuildContext(new LineMap(markdown), documentPath, documentPath is null ? null : ctx.Folders, ctx.Snapshots, expanding, ctx.Depth + 1, ctx.Notes, noteId);
+        var nested = new BuildContext(new LineMap(markdown), documentPath, documentPath is null ? null : ctx.Folders, ctx.State, expanding, ctx.Depth + 1, ctx.Notes, noteId);
         var blocks = new List<PreviewBlock>();
         foreach (var block in Markdig.Markdown.Parse(markdown, PipelineFactory.Preview))
         {
@@ -543,12 +573,30 @@ public static class PreviewBuilder
         return new WikiEmbedInline(title, heading, embedUrl, blocks, false);
     }
 
-    // Block references keep their id; headings compare by anchor, as WikiIndex matches them.
-    private static string SectionKey(string heading)
+    /// <summary>
+    /// Text and key (unique within the document) of a section, or null when the document has no such heading or block.
+    /// Block references need no parse; headings come from the document's outline, found once per build.
+    /// </summary>
+    private static (string Text, string Key)? FindSection(BuildState state, string document, string markdown, string heading)
     {
         heading = heading.Trim();
-        return heading.StartsWith('^') ? heading.ToLowerInvariant() : MarkdownEditing.HeadingAnchor(heading);
+        if (heading.StartsWith('^'))
+        {
+            return WikiIndex.ContainsHeading(markdown, heading) ? (WikiIndex.ExtractHeadingSection(markdown, heading), heading.ToLowerInvariant()) : null;
+        }
+
+        var (lines, nodes) = state.Outline(document, markdown);
+        var node = nodes.FirstOrDefault(candidate => MatchesHeading(candidate, heading));
+        return node is null
+            ? null
+            : (lines.Text[lines.OffsetOfLine(node.SourceLine)..lines.OffsetOfLine(node.SourceEndLine + 1)], "L" + node.SourceLine);
     }
+
+    // Same matching as WikiIndex.ExtractHeadingSection: title, id or anchor, ignoring case.
+    private static bool MatchesHeading(OutlineNode node, string heading)
+        => string.Equals(node.Title, heading, StringComparison.OrdinalIgnoreCase) ||
+           string.Equals(node.Id, heading, StringComparison.OrdinalIgnoreCase) ||
+           string.Equals(MarkdownEditing.HeadingAnchor(node.Title), MarkdownEditing.HeadingAnchor(heading), StringComparison.OrdinalIgnoreCase);
 
     private static bool TryReadSnapshot(Dictionary<string, string> snapshots, string path, out string markdown)
     {

@@ -87,6 +87,27 @@ public class EmbedLimitTests
         Assert.Contains(b.Children.OfType<ParagraphBlockIr>().SelectMany(block => block.Inlines), inline => inline is TextInline { Text: "Sibling text" });
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Sections_Are_Found_By_Title_Anchor_Or_Block_Id(bool archive)
+    {
+        const string markdown = "# Getting Started\nIntro text\n\n## Sub Part\nSub text\n\nSetext Title\n============\nSetext text\n\n# Other\nOther text ^block1\n\n" +
+                                "![[#getting-started]] ![[#Sub Part]] ![[#^block1]] ![[#Setext Title]] ![[#Missing]]\n";
+        var preview = archive ? PreviewBuilder.Build(markdown, notes: Archive(markdown)) : PreviewBuilder.Build(markdown, LocalDocument);
+
+        var embeds = Embeds(preview.Blocks).ToList();
+        Assert.Equal(5, embeds.Count);
+        Assert.Equal(["Intro text", "Sub text"], Texts(embeds[0]));
+        Assert.Equal(["Sub text"], Texts(embeds[1]));
+        Assert.Equal(["Other text ^block1"], Texts(embeds[2]));
+        Assert.Equal(["Setext text"], Texts(embeds[3]));
+        Assert.True(embeds[4].Missing);
+    }
+
+    private static List<string> Texts(WikiEmbedInline embed)
+        => embed.Children.OfType<ParagraphBlockIr>().Select(block => string.Concat(block.Inlines.OfType<TextInline>().Select(inline => inline.Text))).ToList();
+
     private static IEnumerable<WikiEmbedInline> Embeds(IEnumerable<PreviewBlock> blocks)
         => blocks.OfType<ParagraphBlockIr>().SelectMany(block => block.Inlines).OfType<WikiEmbedInline>();
 
