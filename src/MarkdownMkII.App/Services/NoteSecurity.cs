@@ -23,7 +23,7 @@ public static class NoteSecurity
     private static Task? locking;
     private static CancellationTokenSource operations = new();
     public static CancellationToken OperationsToken => operations.Token;
-    private static int idleMinutes = 5;
+    private static int idleMinutes = IdleLock.DefaultMinutes;
     public static bool Blocking { get; private set; }
     public static event EventHandler? Clearing;
     public static event EventHandler? Changed;
@@ -92,9 +92,23 @@ public static class NoteSecurity
             Touch();
         }
     }
+    private static int reportedIdleMinutes = IdleLock.DefaultMinutes;
+
     public static async Task RefreshSettingsAsync(bool notify = false)
     {
-        idleMinutes = (await NoteArchive.Database.ProtectionSettingsAsync()).IdleMinutes;
+        int stored;
+        try { stored = (await NoteArchive.Database.ProtectionSettingsAsync()).IdleMinutes; }
+        catch (Exception ex) when (ex is OverflowException or InvalidCastException or FormatException)
+        {
+            DiagnosticsService.LogError("Security", "Idle interval in the archive is unreadable; using the default", ex);
+            stored = IdleLock.DefaultMinutes;
+        }
+        idleMinutes = IdleLock.Effective(stored);
+        if (idleMinutes != stored && reportedIdleMinutes != stored)
+        {
+            reportedIdleMinutes = stored;
+            DiagnosticsService.LogError("Security", "Unsupported idle interval in the archive; using the default");
+        }
         if (notify) Changed?.Invoke(null, EventArgs.Empty);
     }
     public static Task<bool> EnsureUnlockedAsync()

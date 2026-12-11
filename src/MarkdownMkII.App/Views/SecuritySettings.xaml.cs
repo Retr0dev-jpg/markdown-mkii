@@ -12,7 +12,8 @@ public sealed partial class SecuritySettings : UserControl
     private bool ready;
     private int refreshGeneration;
     private bool CanRefresh => ready && App.MainWindow is MainWindow { IsClosed: false };
-    private static readonly int[] Minutes = [1, 5, 15, 30];
+    private static int[] Minutes => IdleLock.Choices;
+    private int SelectedMinutes => IdleBox.SelectedIndex >= 0 ? Minutes[IdleBox.SelectedIndex] : IdleLock.DefaultMinutes;
     public SecuritySettings()
     {
         InitializeComponent();
@@ -37,7 +38,7 @@ public sealed partial class SecuritySettings : UserControl
             RecoverButton.IsEnabled = RenewButton.IsEnabled = settings.Configured;
             HideDetailsSwitch.IsEnabled = IdleBox.IsEnabled = settings.Configured;
             HideDetailsSwitch.IsOn = settings.HideDetails;
-            IdleBox.SelectedIndex = Array.IndexOf(Minutes, settings.IdleMinutes);
+            IdleBox.SelectedIndex = Array.IndexOf(Minutes, IdleLock.Effective(settings.IdleMinutes));
             HelloButton.Content = Strings.T(enabled ? "SecurityDisableHello" : "SecurityEnableHello");
             HelloButton.IsEnabled = settings.Configured && available;
             UnlockButton.IsEnabled = settings.Configured && !NoteArchive.Database.IsUnlocked;
@@ -70,10 +71,10 @@ public sealed partial class SecuritySettings : UserControl
     private async void OnLock(object sender, RoutedEventArgs e) => await RunAsync(NoteSecurity.LockAsync);
     private async void OnVisibility(object sender, RoutedEventArgs e)
     {
-        if (!loading && !working) await RunAsync(() => NoteSecurity.ApplySettingsAsync(HideDetailsSwitch.IsOn, Minutes[Math.Max(0, IdleBox.SelectedIndex)]));
+        if (!loading && !working) await RunAsync(() => NoteSecurity.ApplySettingsAsync(HideDetailsSwitch.IsOn, SelectedMinutes));
     }
     private async void OnIdle(object sender, SelectionChangedEventArgs e)
     {
-        if (!loading && !working && IdleBox.SelectedIndex >= 0) await RunAsync(() => NoteSecurity.ApplySettingsAsync(HideDetailsSwitch.IsOn, Minutes[IdleBox.SelectedIndex]));
+        if (!loading && !working && IdleBox.SelectedIndex >= 0) await RunAsync(() => NoteSecurity.ApplySettingsAsync(HideDetailsSwitch.IsOn, SelectedMinutes));
     }
 }
