@@ -64,9 +64,15 @@ public static class LinkResolver
                extension.Equals(".svg", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// Link destination for <paramref name="targetPath"/> relative to the document's folder, percent-encoded so that
+    /// spaces, '#', '%' and parentheses in the file name survive Markdown parsing.
+    /// </summary>
     public static string ToMarkdownRelativePath(string? documentPath, string targetPath)
+        => EncodeDestination(RelativePath(documentPath, targetPath ?? string.Empty));
+
+    private static string RelativePath(string? documentPath, string targetPath)
     {
-        targetPath ??= string.Empty;
         if (string.IsNullOrWhiteSpace(documentPath))
         {
             return targetPath.Replace('\\', '/');
@@ -92,6 +98,24 @@ public static class LinkResolver
         {
             return targetPath.Replace('\\', '/');
         }
+    }
+
+    private static string EncodeDestination(string path)
+    {
+        var builder = new StringBuilder(path.Length + 8);
+        foreach (var ch in path)
+        {
+            if (ch is ' ' or '#' or '%' or '(' or ')' or '<' or '>' or '?' or '&' || char.IsControl(ch))
+            {
+                builder.Append(Uri.EscapeDataString(ch.ToString()));
+            }
+            else
+            {
+                builder.Append(ch);
+            }
+        }
+
+        return builder.ToString();
     }
 
     public static string? TryResolveLocal(string url, string? documentPath)
