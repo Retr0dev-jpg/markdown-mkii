@@ -73,7 +73,42 @@ public sealed class PreviewRenderer
 
     private UIElement RenderBlock(PreviewBlock block, EditorViewModel? editor)
     {
-        UIElement element = block switch
+        UIElement element;
+        try
+        {
+            element = RenderBlockContent(block, editor);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // XAML rejects some content at insertion; one block must not cost the whole preview.
+            DiagnosticsService.LogError("Preview", "Block not rendered", ex);
+            element = RenderStub(block.GetType().Name, string.Empty);
+        }
+
+        if (element is FrameworkElement framework)
+        {
+            framework.Tag = block.SourceLine;
+            var line = block.SourceLine;
+            if (editor is not null && embeddedDocumentPath is null && block is not ListBlockIr)
+            {
+                framework.Tapped += (_, args) =>
+                {
+                    if (args.OriginalSource is CheckBox or Image or HyperlinkButton)
+                    {
+                        return;
+                    }
+
+                    editor.GoToSourceLine(line);
+                };
+            }
+        }
+
+        return element;
+    }
+
+    private UIElement RenderBlockContent(PreviewBlock block, EditorViewModel? editor)
+    {
+        return block switch
         {
             FrontMatterIr front => RenderFrontMatter(front, editor),
             HeadingBlockIr heading => RenderHeading(heading, editor),
@@ -97,26 +132,6 @@ public sealed class PreviewRenderer
             FootnoteBlockIr note => RenderFootnote(note, editor),
             _ => RenderStub(block.GetType().Name, string.Empty)
         };
-
-        if (element is FrameworkElement framework)
-        {
-            framework.Tag = block.SourceLine;
-            var line = block.SourceLine;
-            if (editor is not null && embeddedDocumentPath is null && block is not ListBlockIr)
-            {
-                framework.Tapped += (_, args) =>
-                {
-                    if (args.OriginalSource is CheckBox or Image or HyperlinkButton)
-                    {
-                        return;
-                    }
-
-                    editor.GoToSourceLine(line);
-                };
-            }
-        }
-
-        return element;
     }
 
     private UIElement RenderFrontMatter(FrontMatterIr front, EditorViewModel? editor)
