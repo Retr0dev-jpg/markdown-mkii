@@ -14,16 +14,19 @@ internal sealed class MarkdownFence
 
     public bool IsOpen => length > 0;
 
-    public static bool[] CodeLines(LineMap map)
+    public static bool[] CodeLines(LineMap map) => Array.ConvertAll(QuoteDepths(map), depth => depth >= 0);
+
+    /// <summary>For each line, the number of block quotes around the fence it belongs to, or -1 outside fenced code.</summary>
+    public static int[] QuoteDepths(LineMap map)
     {
-        var lines = new bool[map.LineCount];
+        var depths = new int[map.LineCount];
         var state = new MarkdownFence();
-        for (var i = 0; i < lines.Length; i++)
+        for (var i = 0; i < depths.Length; i++)
         {
-            lines[i] = state.Advance(map.LineText(i)) || state.IsOpen;
+            depths[i] = state.Advance(map.LineText(i)) || state.IsOpen ? state.quotes : -1;
         }
 
-        return lines;
+        return depths;
     }
 
     /// <returns>

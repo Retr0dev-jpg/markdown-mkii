@@ -525,8 +525,15 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         var map = new LineMap(text);
         var (firstLine, lastLine) = SelectedLines(map, start, length);
-        return TransformTextLines(text, firstLine, lastLine, static line =>
+        // Code outside quotes keeps a leading '>' as text; inside the quote being unnested it loses the marker too.
+        var protectedLines = ProtectedLines(text, map, quoted: false);
+        return TransformLines(text, firstLine, lastLine, (index, line) =>
         {
+            if (protectedLines[index])
+            {
+                return line;
+            }
+
             var indentEnd = 0;
             while (indentEnd < line.Length && (line[indentEnd] == ' ' || line[indentEnd] == '\t'))
             {

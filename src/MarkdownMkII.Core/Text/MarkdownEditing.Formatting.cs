@@ -261,11 +261,12 @@ public static partial class MarkdownEditing
 
     /// <summary>
     /// Lines that text commands must not rewrite: code (fenced, also unclosed, and indented), the front matter
-    /// and, when <paramref name="html"/> is set, raw HTML blocks.
+    /// and, when <paramref name="html"/> is set, raw HTML blocks. Without <paramref name="quoted"/>, code and HTML inside
+    /// a block quote are left out: the first '>' of their lines is the quote's marker.
     /// </summary>
-    private static bool[] ProtectedLines(string text, LineMap map, bool html = true)
+    private static bool[] ProtectedLines(string text, LineMap map, bool html = true, bool quoted = true)
     {
-        var result = MarkdownFence.CodeLines(map);
+        var result = Array.ConvertAll(MarkdownFence.QuoteDepths(map), depth => quoted ? depth >= 0 : depth == 0);
         if (FrontMatter.TryLocate(text, out _, out _, out var bodyStart))
         {
             var last = map.LineOfOffset(Math.Max(0, bodyStart - 1));
@@ -275,7 +276,7 @@ public static partial class MarkdownEditing
         // The parser also finds indented code, code nested in lists and quotes, and HTML blocks.
         foreach (var block in Markdig.Markdown.Parse(text, PipelineFactory.Export).Descendants<LeafBlock>())
         {
-            if (block is not CodeBlock && !(html && block is HtmlBlock))
+            if (block is not CodeBlock && !(html && block is HtmlBlock) || !quoted && InQuote(block))
             {
                 continue;
             }
@@ -285,6 +286,19 @@ public static partial class MarkdownEditing
         }
 
         return result;
+    }
+
+    private static bool InQuote(Block block)
+    {
+        for (var parent = block.Parent; parent is not null; parent = parent.Parent)
+        {
+            if (parent is QuoteBlock)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static EditResult JoinLines(string text, int start, int length)
