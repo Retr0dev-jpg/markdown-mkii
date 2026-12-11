@@ -954,6 +954,7 @@
   <data name="FactoryResetButton.Content" xml:space="preserve"><value>Delete everything…</value></data>
   <data name="FactoryResetTitle" xml:space="preserve"><value>Complete reset</value></data>
   <data name="FactoryResetBody" xml:space="preserve"><value>This permanently deletes every note (including protected, archived and trashed ones), attachments, version history, the password, the recovery code, Windows Hello unlock, the automatic backups made before restores, the diagnostic log and preferences. The language stays the same. Backups saved elsewhere and exported files are not touched.</value></data>
+  <data name="FactoryResetPendingDraft" xml:space="preserve"><value>A change to a protected note has not been saved yet. The reset deletes it too, and a backup does not include it: unlock your notes first to save it.</value></data>
   <data name="FactoryResetBackup" xml:space="preserve"><value>Save a full backup first</value></data>
   <data name="FactoryResetConfirmWord" xml:space="preserve"><value>DELETE</value></data>
   <data name="FactoryResetConfirmHint" xml:space="preserve"><value>To confirm, type {0}</value></data>

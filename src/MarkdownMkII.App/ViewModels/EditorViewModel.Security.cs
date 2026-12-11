@@ -113,10 +113,10 @@ public partial class EditorViewModel
     }
 
     /// <summary>
-    /// Closes the editor and forgets any sealed draft; used before erasing the archive. Only a local file is saved,
-    /// since it lives outside the archive: false, with nothing closed, when that save fails and its edits are kept.
+    /// Closes the editor without saving before the archive is erased. Only a local file is saved, since it lives
+    /// outside the archive: false, with nothing closed, when that save fails and its edits are kept.
     /// </summary>
-    internal async Task<bool> DiscardForResetAsync(bool discardLocalFile = false)
+    internal async Task<bool> CloseForResetAsync(bool discardLocalFile = false)
     {
         await navigationGate.WaitAsync();
         try
@@ -127,15 +127,21 @@ public partial class EditorViewModel
             var previous = CurrentNote;
             CurrentNote = null;
             previous?.ClearSensitiveState();
-            unsealedNote?.ClearSensitiveState();
-            unsealedNote = null;
-            ForgetDraft();
-            SaveError = null;
             if (App.MainWindow is MainWindow window) window.ShowEmptyWorkspace();
         }
         finally { navigationGate.Release(); }
         NotifySecurityCommands();
         return true;
+    }
+
+    /// <summary>Forgets pending protected edits; called only once the archive they belong to has been erased.</summary>
+    internal void ForgetProtectedDrafts()
+    {
+        unsealedNote?.ClearSensitiveState();
+        unsealedNote = null;
+        ForgetDraft();
+        SaveError = null;
+        NotifySecurityCommands();
     }
 
     internal async Task RestoreProtectedDraftAsync()
