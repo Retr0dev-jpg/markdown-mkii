@@ -505,6 +505,24 @@ public sealed class NoteProtectionTests : IDisposable
     }
 
     [Fact]
+    public async Task ACategoryRenamedOutsideTheAppIsListedOnceUnderItsPublicName()
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync(Password);
+        var work = await db.AddCategoryAsync("Work");
+        var note = await db.CreateProtectedAsync("Private", "body");
+        await db.UpdateMetadataAsync(note.Summary.Id, "Private", false, NoteColor.None, work, []);
+        await db.LockAsync();
+        // The encrypted metadata keeps the old name.
+        Execute(db, $"UPDATE Categories SET Name='Office',Normalized='OFFICE' WHERE Id='{work}'");
+        await db.UnlockAsync(Password);
+
+        var label = Assert.Single(await db.LabelsAsync(true));
+        Assert.Equal((work, "Office", 1), (label.Id, label.Name, label.Count));
+        Assert.Equal("Office", Assert.Single((await db.QueryAsync(new(CategoryId: work))).Items).Category);
+    }
+
+    [Fact]
     public async Task SettingsTurnedDownInTheFileDoNotPublishHiddenDetails()
     {
         var db = Database;
