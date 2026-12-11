@@ -1,4 +1,6 @@
-﻿using MarkdownMkII.Core.Text;
+﻿using System.Security.Cryptography;
+using System.Text;
+using MarkdownMkII.Core.Text;
 
 namespace MarkdownMkII.Core.Services;
 
@@ -29,6 +31,9 @@ public sealed class DocumentStore
 {
     /// <summary>Larger files are refused: decoding and editing them would exhaust memory and freeze the editor.</summary>
     public const long MaxFileBytes = 50L * 1024 * 1024;
+
+    // Leaves room for " 999.md" within the 255-character limit of a file name.
+    private const int MaxStemLength = 200;
 
     private readonly SemaphoreSlim gate = new(1, 1);
 
@@ -105,13 +110,25 @@ public sealed class DocumentStore
             stem = stem.Replace(invalid, '-');
         }
 
-        stem = stem
-            .Replace(Path.DirectorySeparatorChar, '-')
-            .Replace(Path.AltDirectorySeparatorChar, '-')
-            .Replace("..", "-", StringComparison.Ordinal);
+        // Both separators, so a name exported on Linux is still valid on Windows; the stem stays in the directory.
+        stem = stem.Replace('\\', '-').Replace('/', '-');
+        if (stem.Length > MaxStemLength)
+        {
+            // A hash of the whole title keeps long titles that differ only at the end apart.
+            var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(stem)))[..8];
+            var cut = MaxStemLength - hash.Length - 1;
+            cut -= char.IsHighSurrogate(stem[cut - 1]) ? 1 : 0;
+            stem = stem[..cut] + "-" + hash;
+        }
+
         if (string.IsNullOrWhiteSpace(stem) || stem is "." or "..")
         {
             stem = "note";
+        }
+
+        if (IsDeviceName(stem))
+        {
+            stem = "_" + stem;
         }
 
         var path = Path.Combine(directory, stem + ".md");
@@ -282,6 +299,19 @@ public sealed class DocumentStore
         }
 
         return Path.Combine(Path.GetDirectoryName(target) ?? string.Empty, name[..keep] + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp");
+    }
+
+    private static bool IsDeviceName(string stem)
+    {
+        // Windows maps these names to devices even with an extension: "CON.md" or "nul.txt.md".
+        var dot = stem.IndexOf('.');
+        var name = (dot < 0 ? stem : stem[..dot]).TrimEnd(' ');
+        return name.ToUpperInvariant() switch
+        {
+            "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$" => true,
+            var other => other.Length == 4 && (other.StartsWith("COM", StringComparison.Ordinal) || other.StartsWith("LPT", StringComparison.Ordinal)) &&
+                         (char.IsAsciiDigit(other[3]) || other[3] is '\u00B9' or '\u00B2' or '\u00B3')
+        };
     }
 
     private static void TryDelete(string path)
