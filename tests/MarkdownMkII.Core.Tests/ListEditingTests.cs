@@ -39,4 +39,23 @@ public class ListEditingTests
         Assert.Equal("| Col1 | Col2 |\n| --- | --- |\n| milk | eggs |\n", MarkdownEditing.ListToTable("- milk, eggs\n", 0, 0)!.Value.Text);
         Assert.Equal("| Col1 | Col2 |\n| --- | --- |\n| a; b | c |\n", MarkdownEditing.ListToTable("- a; b, c\n", 0, 0)!.Value.Text);
     }
+
+    [Fact]
+    public void SortListItems_Moves_Each_Item_With_Its_Children()
+    {
+        Assert.Equal("- apple\n  - red\n- zebra\n  - stripes\n", Sorted("- zebra\n  - stripes\n- apple\n  - red\n", 0));
+        Assert.Equal("- parent\n  - a\n  - b\n- other\n", Sorted("- parent\n  - b\n  - a\n- other\n", "- parent\n".Length));
+        Assert.Equal("- a\n  continued\n- b\n", Sorted("- b\n- a\n  continued\n", 0));
+        Assert.Equal("- a\n\n- b\n\n- c\nAfter\n", Sorted("- c\n\n- a\n\n- b\nAfter\n", 0));
+        Assert.Equal("- Élan\n- item 2\n- item 10\n- zero\n", Sorted("- zero\n- item 10\n- Élan\n- item 2\n", 0));
+    }
+
+    [Fact]
+    public void SortListItems_Keeps_The_Numbering_Of_Ordered_Items()
+    {
+        Assert.Equal("1. a\n2. b\n3. c\n", Sorted("1. c\n2. a\n3. b\n", 0));
+        Assert.Equal("1) a\n1) b\n", Sorted("1) b\n1) a\n", 0));
+    }
+
+    private static string Sorted(string text, int caret) => MarkdownEditing.SortListItems(text, caret, 0)!.Value.Text;
 }

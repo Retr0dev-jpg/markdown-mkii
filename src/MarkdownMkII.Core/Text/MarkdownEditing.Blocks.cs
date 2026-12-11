@@ -2,50 +2,155 @@
 
 public static partial class MarkdownEditing
 {
+    /// <summary>
+    /// Sorts the items of the caret's list (or the selected ones) at that indentation. Each item moves with the
+    /// lines under it, blank lines between items stay in place, and ordered items keep the numbers of their positions.
+    /// </summary>
     public static EditResult? SortListItems(string text, int start, int length, bool descending = false)
     {
         text ??= string.Empty;
         var map = new LineMap(text);
         var (first, last) = SelectedLines(map, start, length);
         var lines = Lines(map);
-        if (length == 0)
-        {
-            while (first > 0 && TryListPrefix(lines[first - 1], out _, out _, out _, out _))
-            {
-                first--;
-            }
-
-            while (last + 1 < lines.Count && TryListPrefix(lines[last + 1], out _, out _, out _, out _))
-            {
-                last++;
-            }
-        }
-
-        var items = new List<(int Index, string Line, string Key)>();
-        for (var i = first; i <= last && i < lines.Count; i++)
-        {
-            if (!TryListPrefix(lines[i], out _, out _, out var rest, out _))
-            {
-                continue;
-            }
-
-            items.Add((i, lines[i], rest.Trim()));
-        }
-
+        var code = MarkdownFence.CodeLines(map);
+        var anchor = FirstListItem(lines, code, first, last);
+        var items = anchor < 0 ? [] : ListSiblings(lines, code, anchor, length == 0 ? null : last);
         if (items.Count < 2)
         {
             return null;
         }
 
-        var sorted = descending
-            ? items.OrderByDescending(item => item.Key, StringComparer.OrdinalIgnoreCase).ToList()
-            : items.OrderBy(item => item.Key, StringComparer.OrdinalIgnoreCase).ToList();
-        for (var i = 0; i < items.Count; i++)
+        var keys = items.ConvertAll(item => TryListPrefix(lines[item.Start], out _, out _, out var rest, out _) ? rest.Trim() : string.Empty);
+        var numbers = items.ConvertAll(item => OrderedNumber(lines[item.Start]));
+        var comparer = new NaturalComparer(System.Globalization.CultureInfo.CurrentCulture.CompareInfo);
+        var positions = Enumerable.Range(0, items.Count);
+        var order = (descending ? positions.OrderByDescending(i => keys[i], comparer) : positions.OrderBy(i => keys[i], comparer)).ToList();
+
+        var rebuilt = lines.Take(items[0].Start).ToList();
+        for (var k = 0; k < items.Count; k++)
         {
-            lines[items[i].Index] = sorted[i].Line;
+            var item = items[order[k]];
+            var block = lines.GetRange(item.Start, item.End - item.Start + 1);
+            block[0] = WithOrderedNumber(block[0], numbers[k]);
+            rebuilt.AddRange(block);
+            if (k + 1 < items.Count)
+            {
+                rebuilt.AddRange(lines.GetRange(items[k].End + 1, items[k + 1].Start - items[k].End - 1));
+            }
         }
 
-        return RebuildLines(lines, text, map.OffsetOfLine(items[0].Index), 0);
+        rebuilt.AddRange(lines.Skip(items[^1].End + 1));
+        return RebuildLines(rebuilt, text, map.OffsetOfLine(items[0].Start), 0);
+    }
+
+    /// <summary>Indentation in columns, with tabs stopping at multiples of four.</summary>
+    private static int IndentWidth(string line)
+    {
+        var width = 0;
+        foreach (var ch in line)
+        {
+            if (ch == ' ')
+            {
+                width++;
+            }
+            else if (ch == '\t')
+            {
+                width += 4 - (width % 4);
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return width;
+    }
+
+    private static int FirstListItem(List<string> lines, bool[] code, int first, int last)
+    {
+        for (var i = first; i <= last && i < lines.Count; i++)
+        {
+            if (!code[i] && TryListPrefix(lines[i], out _, out _, out _, out _))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>Bullet character, or the delimiter of an ordered marker: a different one starts a new list.</summary>
+    private static char ListKind(string marker, int? number)
+        => number is null ? marker[0] : marker[marker.TakeWhile(char.IsAsciiDigit).Count()];
+
+    /// <summary>
+    /// The items of the list holding <paramref name="anchor"/> at its indentation, from the item line to the last
+    /// non-blank line under it. With <paramref name="lastItem"/> the items start at the anchor and end there.
+    /// </summary>
+    private static List<(int Start, int End)> ListSiblings(List<string> lines, bool[] code, int anchor, int? lastItem)
+    {
+        TryListPrefix(lines[anchor], out _, out var anchorMarker, out _, out var anchorNumber);
+        var indent = IndentWidth(lines[anchor]);
+        var kind = ListKind(anchorMarker, anchorNumber);
+        bool IsSibling(int i) => !code[i] && TryListPrefix(lines[i], out _, out var marker, out _, out var number) &&
+                                 IndentWidth(lines[i]) == indent && ListKind(marker, number) == kind;
+        bool IsBlank(int i) => string.IsNullOrWhiteSpace(lines[i]);
+        bool IsUnder(int i) => !IsBlank(i) && IndentWidth(lines[i]) > indent;
+
+        var start = anchor;
+        for (var i = anchor - 1; lastItem is null && i >= 0; i--)
+        {
+            if (IsSibling(i))
+            {
+                start = i;
+            }
+            else if (!IsBlank(i) && !IsUnder(i))
+            {
+                break;
+            }
+        }
+
+        var items = new List<(int Start, int End)>();
+        var (itemStart, itemEnd) = (start, start);
+        for (var i = start + 1; i < lines.Count; i++)
+        {
+            if (IsSibling(i))
+            {
+                if (i > (lastItem ?? int.MaxValue))
+                {
+                    break;
+                }
+
+                items.Add((itemStart, itemEnd));
+                (itemStart, itemEnd) = (i, i);
+            }
+            else if (IsUnder(i))
+            {
+                itemEnd = i;
+            }
+            else if (!IsBlank(i))
+            {
+                break;
+            }
+        }
+
+        items.Add((itemStart, itemEnd));
+        return items;
+    }
+
+    private static string? OrderedNumber(string line)
+        => TryListPrefix(line, out _, out var marker, out _, out var number) && number is not null
+            ? marker[..marker.TakeWhile(char.IsAsciiDigit).Count()]
+            : null;
+
+    private static string WithOrderedNumber(string line, string? number)
+    {
+        if (number is null || !TryListPrefix(line, out var indent, out var marker, out var rest, out var current) || current is null)
+        {
+            return line;
+        }
+
+        return indent + number + marker[marker.TakeWhile(char.IsAsciiDigit).Count()..] + rest;
     }
 
     public static EditResult? ConvertList(string text, int start, int length, bool ordered)
