@@ -306,7 +306,9 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         var map = new LineMap(text);
         var (first, last) = SelectedLines(map, start, length);
-        if (first == last && last < map.LineCount - 1)
+        // As in MoveLines, the empty line that LineMap reports after a final newline is not a line to join.
+        var lastLine = text.Length > 0 && text[^1] is '\r' or '\n' ? map.LineCount - 2 : map.LineCount - 1;
+        if (first == last && last < lastLine)
         {
             last++;
         }

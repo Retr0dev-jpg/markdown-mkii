@@ -21,6 +21,17 @@ public class LineCommandTests
         Assert.Equal(0, up.SelectionStart);
     }
 
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void JoiningTheLastLineKeepsTheFinalNewline(string newline)
+    {
+        var text = "a" + newline + "b" + newline;
+        var onLast = text.IndexOf('b');
+        Assert.Equal(new EditResult(text, onLast, 1), MarkdownEditing.JoinLines(text, onLast, 0));
+        Assert.Equal("a" + newline + "b c" + newline, MarkdownEditing.JoinLines(text.Replace("b", "b" + newline + "c"), onLast, 0).Text);
+    }
+
     [Fact]
     public void JoinKeepsTheFirstLineIndentation()
     {
