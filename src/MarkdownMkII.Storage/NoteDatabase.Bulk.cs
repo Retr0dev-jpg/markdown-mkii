@@ -85,10 +85,11 @@ public sealed partial class NoteDatabase
                         }
                         Execute(db, "RELEASE bulk_note");
                     }
-                    catch (Exception ex) when (ex is SqliteException or IOException or InvalidOperationException or System.Security.Cryptography.CryptographicException or KeyNotFoundException)
+                    // Any failure of one note (a damaged row or record, a foreign key) fails that note alone.
+                    // The savepoint also covers the attached session catalog, so nothing needs rebuilding.
+                    catch (Exception ex) when (ex is not OperationCanceledException)
                     {
                         Execute(db, "ROLLBACK TO bulk_note; RELEASE bulk_note");
-                        if (IsUnlocked) RebuildPrivateCatalog(db);
                         chunkFailed.Add(id);
                     }
                     chunkExecuted++;
