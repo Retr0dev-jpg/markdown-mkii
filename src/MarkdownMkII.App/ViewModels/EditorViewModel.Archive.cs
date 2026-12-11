@@ -475,13 +475,17 @@ public partial class EditorViewModel
     {
         try
         {
-            if (!await NoteSecurity.ConfirmCopyAsync(CurrentNote)) return;
+            var tab = CurrentNote;
+            if (!await NoteSecurity.ConfirmCopyAsync(tab)) return;
+            var isProtected = tab?.Metadata?.IsProtected == true;
+            // A lock while the confirmation was open closes the note; its text must not be copied afterwards.
+            if (isProtected && (NoteSecurity.Blocking || !ReferenceEquals(tab, CurrentNote))) return;
             var package = new DataPackage();
             package.SetText(text);
             if (html is not null) package.SetHtmlFormat(HtmlFormatHelper.CreateHtmlFormat(html));
-            Clipboard.SetContent(package);
+            MarkdownMkII.Services.Interop.ProtectedClipboard.SetContent(package, isProtected);
         }
-        catch (Exception ex) { DiagnosticsService.LogError("Editor", "Copia negli appunti non riuscita", ex); }
+        catch (Exception ex) { DiagnosticsService.LogError("Editor", "Copy to the clipboard failed", ex); }
     }
 
     private bool HasArchiveNote() => CurrentNote?.NoteId is not null;
