@@ -43,6 +43,11 @@ public partial class EditorViewModel
             if (previous?.Metadata?.IsProtected == true) previous.ClearSensitiveState();
             NavigateToEditor();
         }
+        catch (DocumentTooLargeException ex)
+        {
+            DiagnosticsService.LogError("LocalFile", "Opening the local file failed", ex);
+            failure = Strings.Format(Strings.DefaultMap, "LocalFileTooLarge", DocumentStore.MaxFileBytes / (1024 * 1024));
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             DiagnosticsService.LogError("LocalFile", "Opening the local file failed", ex);

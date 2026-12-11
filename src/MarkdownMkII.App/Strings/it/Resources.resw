@@ -737,6 +737,7 @@ Non riuscite: {2}
 Non eseguite: {3}</value></data>
   <data name="LocalFileBadge" xml:space="preserve"><value>File locale, non nell’archivio</value></data>
   <data name="LocalFileOpenFailed" xml:space="preserve"><value>Impossibile aprire il file</value></data>
+  <data name="LocalFileTooLarge" xml:space="preserve"><value>Il file supera {0} MB e non può essere aperto.</value></data>
   <data name="LocalFileLaunchTitle" xml:space="preserve"><value>Aprire questo file?</value></data>
   <data name="LocalFileLaunchBody" xml:space="preserve"><value>«{0}» verrà aperto con l’app associata al suo tipo. Apri solo file di provenienza attendibile.</value></data>
   <data name="LocalFileLaunchOpen" xml:space="preserve"><value>Apri</value></data>
