@@ -137,24 +137,23 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         var map = new LineMap(text);
         var (first, last) = SelectedLines(map, start, length);
-        if (AnyCodeLine(map, first, last))
-        {
-            return new EditResult(text, start, length);
-        }
-
+        var protectedLines = ProtectedLines(text, map);
         level = Math.Clamp(level, 0, 6);
-        var content = NonBlankLines(map, first, last);
+        var content = NonBlankLines(map, first, last, protectedLines);
         if (level > 0 && content.Count > 0 && content.All(line => HeadingLevel(line) == level))
         {
             level = 0;
         }
 
         var prefix = level == 0 ? string.Empty : new string('#', level) + " ";
-        return TransformLines(text, first, last, line => KeepBlank(line, content) ? line : prefix + StripHeading(line), start, length);
+        return TransformLines(text, first, last,
+            (index, line) => protectedLines[index] || KeepBlank(line, content) ? line : prefix + StripHeading(line), start, length);
     }
 
-    private static List<string> NonBlankLines(LineMap map, int first, int last)
-        => Enumerable.Range(first, last - first + 1).Select(map.LineText).Where(line => line.Trim().Length > 0).ToList();
+    /// <summary>The non-blank selected lines, leaving out code, front matter and HTML when <paramref name="protectedLines"/> is given.</summary>
+    private static List<string> NonBlankLines(LineMap map, int first, int last, bool[]? protectedLines = null)
+        => Enumerable.Range(first, last - first + 1).Where(line => protectedLines is null || !protectedLines[line])
+            .Select(map.LineText).Where(line => line.Trim().Length > 0).ToList();
 
     /// <summary>Blank lines inside a selection stay blank; a caret on an empty line still gets the marker.</summary>
     private static bool KeepBlank(string line, List<string> content) => content.Count > 0 && line.Trim().Length == 0;
@@ -266,17 +265,13 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         var map = new LineMap(text);
         var (first, last) = SelectedLines(map, start, length);
-        if (AnyCodeLine(map, first, last))
-        {
-            return new EditResult(text, start, length);
-        }
-
-        var content = NonBlankLines(map, first, last);
+        var protectedLines = ProtectedLines(text, map);
+        var content = NonBlankLines(map, first, last, protectedLines);
         var allListed = content.Count > 0 && content.All(line => IsListLine(line, ordered));
         var nesting = new ListNesting();
-        return TransformLines(text, first, last, line =>
+        return TransformLines(text, first, last, (index, line) =>
         {
-            if (KeepBlank(line, content)) return line;
+            if (protectedLines[index] || KeepBlank(line, content)) return line;
             return allListed ? StripList(line) : nesting.Mark(line, number => ordered ? $"{number}. " : "- ");
         }, start, length);
     }
@@ -323,7 +318,10 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         var map = new LineMap(text);
         var (firstLine, lastLine) = SelectedLines(map, start, length);
-        if (AnyCodeLine(map, firstLine, lastLine))
+        // A quote may contain code, but only whole blocks: a selection that starts or ends inside one is left alone.
+        var protectedLines = ProtectedLines(text, map);
+        if (firstLine > 0 && protectedLines[firstLine] && protectedLines[firstLine - 1] ||
+            lastLine + 1 < map.LineCount && protectedLines[lastLine] && protectedLines[lastLine + 1])
         {
             return new EditResult(text, start, length);
         }
@@ -390,17 +388,13 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         var map = new LineMap(text);
         var (firstLine, lastLine) = SelectedLines(map, start, length);
-        if (AnyCodeLine(map, firstLine, lastLine))
-        {
-            return new EditResult(text, start, length);
-        }
-
-        var content = NonBlankLines(map, firstLine, lastLine);
+        var protectedLines = ProtectedLines(text, map);
+        var content = NonBlankLines(map, firstLine, lastLine, protectedLines);
         var allTasks = content.Count > 0 && content.All(IsTaskLine);
         var nesting = new ListNesting();
-        return TransformLines(text, firstLine, lastLine, lineText =>
+        return TransformLines(text, firstLine, lastLine, (index, lineText) =>
         {
-            if (KeepBlank(lineText, content))
+            if (protectedLines[index] || KeepBlank(lineText, content))
             {
                 return lineText;
             }

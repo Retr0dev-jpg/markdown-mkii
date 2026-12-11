@@ -51,4 +51,23 @@ public class BlockToggleTests
         Assert.Equal(new EditResult("Para\n- ", 7, 0), MarkdownEditing.ToggleList("Para\n", 5, 0, ordered: false));
         Assert.Equal(new EditResult("1. ", 3, 0), MarkdownEditing.ToggleList("", 0, 0, ordered: true));
     }
+
+    [Fact]
+    public void TogglesSkipCodeLinesInsteadOfRefusing()
+    {
+        const string text = "para\n```\ncode\n```\nmore";
+        Assert.Equal("- para\n```\ncode\n```\n- more", MarkdownEditing.ToggleList(text, 0, text.Length, ordered: false).Text);
+        Assert.Equal("## para\n```\ncode\n```\n## more", MarkdownEditing.ToggleHeading(text, 0, text.Length, 2).Text);
+        Assert.Equal("- [ ] para\n```\ncode\n```\n- [ ] more", MarkdownEditing.ToggleTaskItem(text, 0, text.Length).Text);
+    }
+
+    [Fact]
+    public void QuoteToggleQuotesWholeCodeBlocksOnly()
+    {
+        const string text = "para\n```\ncode\n```\nmore";
+        var quoted = MarkdownEditing.ToggleQuote(text, 0, text.Length).Text;
+        Assert.Equal("> para\n> ```\n> code\n> ```\n> more", quoted);
+        Assert.Equal(text, MarkdownEditing.ToggleQuote(quoted, 0, quoted.Length).Text);
+        Assert.Equal(text, MarkdownEditing.ToggleQuote(text, 0, 11).Text);
+    }
 }
