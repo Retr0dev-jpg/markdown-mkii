@@ -305,8 +305,8 @@
   <data name="CmdEnsureDescription.Label" xml:space="preserve"><value>Assegna descrizione YAML</value></data>
   <data name="CmdEnsureDate.Label" xml:space="preserve"><value>Assegna data YAML</value></data>
   <data name="CmdDuplicateListItem.Label" xml:space="preserve"><value>Duplica voce elenco</value></data>
-  <data name="CmdConvertToOrderedList.Label" xml:space="preserve"><value>Elenco numerato</value></data>
-  <data name="CmdConvertToBulletList.Label" xml:space="preserve"><value>Elenco puntato</value></data>
+  <data name="CmdConvertToOrderedList.Label" xml:space="preserve"><value>Converti in elenco numerato</value></data>
+  <data name="CmdConvertToBulletList.Label" xml:space="preserve"><value>Converti in elenco puntato</value></data>
   <data name="CmdStripTrailingWhitespace.Label" xml:space="preserve"><value>Togli spazi finali</value></data>
   <data name="CmdMoveListItemUp.Label" xml:space="preserve"><value>Sposta voce elenco su</value></data>
   <data name="CmdMoveListItemDown.Label" xml:space="preserve"><value>Sposta voce elenco giù</value></data>
