@@ -764,14 +764,25 @@ public static partial class MarkdownEditing
         text ??= string.Empty;
         var map = new LineMap(text);
         var (first, last) = SelectedLines(map, start, length);
+        var code = MarkdownFence.CodeLines(map);
         var rows = new List<List<string>>();
+        int firstItem = -1, lastItem = -1;
         for (var i = first; i <= last; i++)
         {
-            if (!TryListPrefix(map.LineText(i), out _, out _, out var rest, out _))
+            var line = map.LineText(i);
+            if (code[i] || !TryListPrefix(line, out _, out _, out var rest, out _))
             {
+                // The table replaces the selected lines, so anything else in them would be lost.
+                if (!string.IsNullOrWhiteSpace(line))
+                {
+                    return null;
+                }
+
                 continue;
             }
 
+            firstItem = firstItem < 0 ? i : firstItem;
+            lastItem = i;
             rows.Add(SplitListCells(rest));
         }
 
@@ -796,8 +807,8 @@ public static partial class MarkdownEditing
                 return string.Join(',', row.Select(cell => QuoteDelimited(cell, ',')));
             })));
         var table = InsertTableFromDelimited(string.Empty, 0, 0, source).Text;
-        var firstSpan = map.LineSpan(first);
-        var lastSpan = map.LineSpan(last);
+        var firstSpan = map.LineSpan(firstItem);
+        var lastSpan = map.LineSpan(lastItem);
         return InsertText(text, firstSpan.Start, lastSpan.Start + lastSpan.Length - firstSpan.Start, table);
     }
 
