@@ -79,6 +79,7 @@ public static class PreviewBuilder
         int Depth, NotePreviewContext? Notes = null, string? NoteId = null)
     {
         public const int MaxEmbedDepth = 4;
+        public const int MaxEmbeds = 32;
 
         public static BuildContext Create(MarkdownDocument syntax, string text, string? documentPath, IEnumerable<string>? folders, NotePreviewContext? notes = null)
         {
@@ -118,6 +119,9 @@ public static class PreviewBuilder
 
         /// <summary>Full text of each local document read so far, keyed by full path.</summary>
         public Dictionary<string, string> Snapshots { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Embeds the note may still expand, repeated and nested ones included.</summary>
+        public int EmbedsLeft { get; set; } = BuildContext.MaxEmbeds;
 
         /// <summary>Headings of a document, found once per build; the previewed document reuses its syntax tree.</summary>
         public (LineMap Lines, IReadOnlyList<OutlineNode> Nodes) Outline(string document, string markdown)
@@ -505,7 +509,7 @@ public static class PreviewBuilder
     {
         var path = (target ?? string.Empty).Trim();
         target = path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? path[..^3] : path;
-        if (ctx.Depth >= BuildContext.MaxEmbedDepth)
+        if (ctx.Depth >= BuildContext.MaxEmbedDepth || ctx.State.EmbedsLeft <= 0)
         {
             return new WikiEmbedInline(target, heading, url, [], true);
         }
@@ -558,6 +562,7 @@ public static class PreviewBuilder
             return new WikiEmbedInline(target, heading, missingUrl, [], true);
         }
 
+        ctx.State.EmbedsLeft--;
         var expanding = new HashSet<string>(ctx.Expanding, StringComparer.OrdinalIgnoreCase) { key };
         // Source maps describe the extracted fragment; shared snapshots always retain full documents.
         var nested = new BuildContext(new LineMap(markdown), documentPath, documentPath is null ? null : ctx.Folders, ctx.State, expanding, ctx.Depth + 1, ctx.Notes, noteId);

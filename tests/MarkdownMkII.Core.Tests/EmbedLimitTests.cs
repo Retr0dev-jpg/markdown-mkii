@@ -87,6 +87,29 @@ public class EmbedLimitTests
         Assert.Contains(b.Children.OfType<ParagraphBlockIr>().SelectMany(block => block.Inlines), inline => inline is TextInline { Text: "Sibling text" });
     }
 
+    [Fact]
+    public void At_Most_32_Embeds_Are_Expanded_In_A_Local_File()
+    {
+        var markdown = "# S\nSection text\n\n# Hub\n" + string.Concat(Enumerable.Repeat("![[#S]] ", 40)) + "\n";
+        var embeds = AllEmbeds(PreviewBuilder.Build(markdown, LocalDocument).Blocks).ToList();
+
+        Assert.Equal(40, embeds.Count);
+        Assert.Equal(32, embeds.Count(embed => !embed.Missing));
+        Assert.All(embeds.Skip(32), embed => Assert.True(embed.Missing && embed.Children.Count == 0));
+    }
+
+    [Fact]
+    public void Repeated_Nested_Archive_Embeds_Share_The_Limit_Of_32()
+    {
+        var c = new EmbeddedNote("c", "C", "Leaf");
+        var b = new EmbeddedNote("b", "B", string.Concat(Enumerable.Repeat("![[C]] ", 10)));
+        var markdown = string.Concat(Enumerable.Repeat("![[B]] ", 10));
+
+        var embeds = AllEmbeds(PreviewBuilder.Build(markdown, notes: Archive(markdown, b, c)).Blocks).ToList();
+
+        Assert.Equal(32, embeds.Count(embed => !embed.Missing));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
