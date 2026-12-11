@@ -32,6 +32,9 @@ public sealed class PreviewRenderer
     /// <summary>Font size of the block whose inlines are being built; inline formulas match it.</summary>
     private double inlineFontSize = BodyFontSize;
 
+    /// <summary>Body text at the preview zoom; every text element sets it, since panels pass no font size down.</summary>
+    private double BodySize => BodyFontSize * zoom;
+
     /// <summary>Brushes of the render in progress, resolved for the theme the preview is shown in.</summary>
     private PreviewPalette palette = null!;
 
@@ -41,6 +44,7 @@ public sealed class PreviewRenderer
     private UIElement Render(PreviewDocument document, EditorViewModel? editor, double zoomLevel, PreviewPalette colors)
     {
         zoom = Math.Clamp(zoomLevel, 0.7, 2);
+        inlineFontSize = BodySize;
         palette = colors;
         localDocumentPath = editor?.CurrentNote?.FilePath;
         var panel = new StackPanel { Spacing = 12 * zoom };
@@ -138,8 +142,8 @@ public sealed class PreviewRenderer
             },
             HtmlStubIr html => RenderStub(html.Kind, html.Preview),
             FigureBlockIr figure => RenderFigure(figure, editor),
-            MathBlockIr math => MathView.Block(math.Expression, math.Layout, BodyFontSize * zoom, palette),
-            DiagramBlockIr diagram => DiagramView.Render(diagram, palette, BodyFontSize * zoom),
+            MathBlockIr math => MathView.Block(math.Expression, math.Layout, BodySize, palette),
+            DiagramBlockIr diagram => DiagramView.Render(diagram, palette, BodySize),
             DefinitionListIr definitions => RenderDefinitions(definitions, editor),
             CustomContainerIr container => RenderContainer(container, editor),
             FootnoteBlockIr note => RenderFootnote(note, editor),
@@ -157,6 +161,7 @@ public sealed class PreviewRenderer
             var row = new HyperlinkButton
             {
                 Content = pair.Key + ": " + pair.Value,
+                FontSize = BodySize,
                 Padding = new Thickness(0),
                 HorizontalAlignment = HorizontalAlignment.Left
             };
@@ -186,14 +191,14 @@ public sealed class PreviewRenderer
         };
         inlineFontSize = paragraph.FontSize;
         try { AddInlines(paragraph.Inlines, heading.Inlines, editor); }
-        finally { inlineFontSize = BodyFontSize; }
+        finally { inlineFontSize = BodySize; }
         block.Blocks.Add(paragraph);
         return block;
     }
 
     private UIElement RenderParagraph(ParagraphBlockIr paragraph, EditorViewModel? editor)
     {
-        var block = new RichTextBlock { IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap };
+        var block = new RichTextBlock { IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap, FontSize = BodySize };
         var p = new Paragraph();
         AddInlines(p.Inlines, paragraph.Inlines, editor);
         block.Blocks.Add(p);
@@ -284,6 +289,7 @@ public sealed class PreviewRenderer
                 marker = new TextBlock
                 {
                     Text = list.Ordered ? list.Marker(number) : "•",
+                    FontSize = BodySize,
                     Margin = new Thickness(0, 2, 8, 0),
                     MinWidth = 24
                 };
@@ -317,12 +323,14 @@ public sealed class PreviewRenderer
             Text = string.IsNullOrWhiteSpace(language)
                 ? Strings.T("CodeFence")
                 : isDiagram ? language + " · " + Strings.T("DiagramStub") : language,
+            FontSize = BodySize,
             Opacity = 0.7,
             Margin = new Thickness(0, 0, 0, 6)
         };
         var body = new RichTextBlock
         {
             FontFamily = new FontFamily("Cascadia Code"),
+            FontSize = BodySize,
             IsTextSelectionEnabled = true,
             TextWrapping = TextWrapping.NoWrap
         };
@@ -376,7 +384,7 @@ public sealed class PreviewRenderer
                         BorderThickness = new Thickness(0, 0, 1, 1),
                         Padding = new Thickness(8, 4, 8, 4)
                     };
-                    var text = new RichTextBlock { IsTextSelectionEnabled = true };
+                    var text = new RichTextBlock { IsTextSelectionEnabled = true, FontSize = BodySize };
                     var p = new Paragraph();
                     if (header)
                     {
@@ -420,6 +428,7 @@ public sealed class PreviewRenderer
             stack.Children.Add(new TextBlock
             {
                 Text = Strings.Format(Strings.DefaultMap, "TableTruncated", table.Grid.TotalRows, table.Grid.TotalColumns),
+                FontSize = BodySize,
                 Opacity = 0.7,
                 Margin = new Thickness(0, 8, 0, 0)
             });
@@ -435,6 +444,7 @@ public sealed class PreviewRenderer
         stack.Children.Add(new TextBlock
         {
             Text = "[" + note.Label + "]",
+            FontSize = BodySize,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             Opacity = 0.8
         });
@@ -456,7 +466,7 @@ public sealed class PreviewRenderer
 
         if (figure.Caption is { Count: > 0 } caption)
         {
-            var text = new RichTextBlock { Opacity = 0.75 };
+            var text = new RichTextBlock { Opacity = 0.75, FontSize = BodySize };
             var p = new Paragraph();
             AddInlines(p.Inlines, caption, editor);
             text.Blocks.Add(p);
@@ -471,7 +481,7 @@ public sealed class PreviewRenderer
         var stack = new StackPanel { Spacing = 8 };
         foreach (var item in list.Items)
         {
-            var term = new RichTextBlock();
+            var term = new RichTextBlock { FontSize = BodySize };
             var p = new Paragraph { FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
             AddInlines(p.Inlines, item.Term, editor);
             term.Blocks.Add(p);
@@ -517,6 +527,7 @@ public sealed class PreviewRenderer
             inner.Children.Insert(0, new TextBlock
             {
                 Text = container.Info,
+                FontSize = BodySize,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Opacity = 0.8
             });
@@ -543,6 +554,7 @@ public sealed class PreviewRenderer
                     ? Strings.Format(Strings.DefaultMap, "PreviewStub", kind)
                     : preview,
                 FontFamily = new FontFamily("Cascadia Code"),
+                FontSize = BodySize,
                 TextWrapping = TextWrapping.Wrap
             }
         };
@@ -635,7 +647,7 @@ public sealed class PreviewRenderer
                 };
                 yield break;
             case FootnoteRefInline note when inLink:
-                yield return new Run { Text = "[" + note.Label + "]", FontSize = 12 };
+                yield return new Run { Text = "[" + note.Label + "]", FontSize = inlineFontSize * 0.85 };
                 yield break;
             case FootnoteRefInline note:
                 var footnotePath = embeddedDocumentPath;
@@ -660,7 +672,7 @@ public sealed class PreviewRenderer
                         DiagnosticsService.LogError("Preview", "Footnote not reachable", ex);
                     }
                 };
-                footnoteLink.Inlines.Add(new Run { Text = "[" + note.Label + "]", FontSize = 12 });
+                footnoteLink.Inlines.Add(new Run { Text = "[" + note.Label + "]", FontSize = inlineFontSize * 0.85 });
                 yield return footnoteLink;
                 yield break;
             case MarkedInline marked:
@@ -846,7 +858,7 @@ public sealed class PreviewRenderer
         if (target == ImageTarget.Network)
         {
             // Never loaded, not even with remote images on: Windows would fetch it over SMB or WebDAV.
-            var network = new TextBlock { Text = image.Url, Opacity = 0.7 };
+            var network = new TextBlock { Text = image.Url, Opacity = 0.7, FontSize = inlineFontSize };
             ToolTipService.SetToolTip(network, Strings.Format(Strings.DefaultMap, "LocalFileNetworkBlocked", image.Url));
             container.Child = network;
             return container;
@@ -856,12 +868,12 @@ public sealed class PreviewRenderer
         {
             if (inLink || !Uri.TryCreate(image.Url, UriKind.Absolute, out var remote))
             {
-                container.Child = new TextBlock { Text = image.Url };
+                container.Child = new TextBlock { Text = image.Url, FontSize = inlineFontSize };
                 return container;
             }
 
             // The image stays unloaded; opening it in the browser is the user's choice.
-            var blocked = new HyperlinkButton { Content = image.Url };
+            var blocked = new HyperlinkButton { Content = image.Url, FontSize = inlineFontSize };
             blocked.Click += async (_, _) => await OpenLinkAsync(PreviewTarget.Web, remote.AbsoluteUri, remote.AbsoluteUri, null, null);
             ToolTipService.SetToolTip(blocked, Strings.T("PreviewRemoteImageBlocked"));
             container.Child = blocked;
@@ -883,7 +895,8 @@ public sealed class PreviewRenderer
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(preview, alt);
             }
 
-            void Fail() => container.Child = new TextBlock { Text = alt.Length > 0 ? alt : image.Url, TextWrapping = TextWrapping.Wrap };
+            var fontSize = inlineFontSize;
+            void Fail() => container.Child = new TextBlock { Text = alt.Length > 0 ? alt : image.Url, TextWrapping = TextWrapping.Wrap, FontSize = fontSize };
             preview.ImageFailed += (_, _) => Fail();
             if (target == ImageTarget.Attachment)
             {
@@ -899,7 +912,7 @@ public sealed class PreviewRenderer
                 var local = LinkResolver.TryResolveLocal(image.Url, localDocumentPath);
                 if (local is null || !LinkResolver.IsSafeLocalImage(local))
                 {
-                    container.Child = new TextBlock { Text = image.Url };
+                    container.Child = new TextBlock { Text = image.Url, FontSize = fontSize };
                     return container;
                 }
 
@@ -943,7 +956,7 @@ public sealed class PreviewRenderer
         catch (Exception ex)
         {
             DiagnosticsService.LogError("Preview", "Image not loaded", ex);
-            container.Child = new TextBlock { Text = image.Url };
+            container.Child = new TextBlock { Text = image.Url, FontSize = inlineFontSize };
         }
 
         return container;
