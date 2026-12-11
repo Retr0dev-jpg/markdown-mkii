@@ -9,6 +9,16 @@ namespace MarkdownMkII.Storage;
 /// <param name="Root">The folder the user selected (or the file's own folder): links in the file may read only files inside it.</param>
 public sealed record ImportCandidate(string Path, string Title, long Size, string? Root = null);
 public sealed record ImportResult(IReadOnlyList<string> NoteIds, IReadOnlyList<string> Warnings);
+/// <summary>
+/// An export that did not write every note, which is not a file error: <see cref="Result"/> lists the notes written and
+/// those that failed, and its <see cref="BulkResult.NotExecuted"/> counts the notes a lock or unlock left out.
+/// </summary>
+public sealed class ExportIncompleteException(BulkResult result) : Exception(result.NotExecuted > 0
+    ? "The export stopped because the protected notes were locked or unlocked."
+    : "Some notes could not be exported.")
+{
+    public BulkResult Result => result;
+}
 public sealed partial class MarkdownTransfer(NoteDatabase database)
 {
     /// <summary>Larger Markdown files are not imported: the note is parsed, indexed and copied in memory several times. Same limit as opening a file.</summary>
@@ -255,9 +265,8 @@ public sealed partial class MarkdownTransfer(NoteDatabase database)
             if (note.IsLocked) throw new NoteLockedException();
         var result = await ExportDetailedAsync(selected, folder, progress, token);
         token.ThrowIfCancellationRequested();
-        if (result.FailedIds.Count > 0) throw new IOException("Some notes could not be exported.");
         // A lock or unlock in the meantime stops the export without cancelling the token.
-        if (result.NotExecuted > 0) throw new IOException("The export stopped because the protected notes were locked or unlocked.");
+        if (result.FailedIds.Count > 0 || result.NotExecuted > 0) throw new ExportIncompleteException(result);
     }
     public Task<BulkResult> ExportDetailedAsync(IEnumerable<string> ids, string folder, IProgress<BulkProgress>? progress = null, CancellationToken token = default)
     {

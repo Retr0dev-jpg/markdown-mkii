@@ -71,10 +71,13 @@ public sealed class ExportTests : IDisposable
         for (var i = 0; i < 3; i++)
             ids.Add((await db.CreateAsync("Note " + i, "text")).Summary.Id);
 
-        var error = await Assert.ThrowsAsync<IOException>(() => new MarkdownTransfer(db).ExportAsync(ids, Output,
+        var error = await Assert.ThrowsAsync<ExportIncompleteException>(() => new MarkdownTransfer(db).ExportAsync(ids, Output,
             new InlineProgress(_ => db.LockAsync().GetAwaiter().GetResult())));
 
         Assert.Single(Directory.GetFiles(Output, "*.md"));
+        Assert.Single(error.Result.ChangedIds);
+        Assert.Empty(error.Result.FailedIds);
+        Assert.Equal(2, error.Result.NotExecuted);
         Assert.DoesNotContain("could not be exported", error.Message);
     }
 
@@ -110,7 +113,11 @@ public sealed class ExportTests : IDisposable
         Assert.Equal([damaged.Summary.Id], result.FailedIds);
         Assert.Equal([fine.Summary.Id], result.ChangedIds);
         Assert.True(File.Exists(Path.Combine(Output, "Fine.md")));
-        await Assert.ThrowsAsync<IOException>(() => new MarkdownTransfer(db).ExportAsync([damaged.Summary.Id, fine.Summary.Id], Path.Combine(root, "again")));
+        // Not an IOException: the app would explain it as a file in use or a full disk.
+        var error = await Assert.ThrowsAsync<ExportIncompleteException>(() => new MarkdownTransfer(db).ExportAsync([damaged.Summary.Id, fine.Summary.Id], Path.Combine(root, "again")));
+        Assert.Equal([damaged.Summary.Id], error.Result.FailedIds);
+        Assert.Equal([fine.Summary.Id], error.Result.ChangedIds);
+        Assert.Equal(0, error.Result.NotExecuted);
     }
 
     [Fact]
