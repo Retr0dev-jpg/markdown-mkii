@@ -184,13 +184,14 @@ public sealed partial class EditorPage
                 : string.Empty;
             UpdateStatus();
             if (OutlinePanel.Visibility == Visibility.Visible) _ = SafeTask.RunAsync("Editor", RefreshOutgoingAsync);
+            // The new blocks have no layout yet: without it the sync reads every block at the top and scrolls there.
+            PreviewScroller.UpdateLayout();
             if (SettingsService.Instance.Preview.SyncScroll)
             {
                 SyncPreviewToEditor();
             }
             else
             {
-                PreviewScroller.UpdateLayout();
                 PreviewScroller.ChangeView(null, offset, null, true);
             }
         }
