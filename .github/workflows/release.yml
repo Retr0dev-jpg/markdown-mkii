@@ -8,6 +8,11 @@ on:
 permissions:
   contents: write
 
+# One release at a time, in push order: otherwise an older run that finishes last takes the Latest flag.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   # The pull request checks, on the commit being released: nothing is published unless they pass.
   verify:
