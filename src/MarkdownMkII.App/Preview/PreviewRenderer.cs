@@ -316,13 +316,11 @@ public sealed class PreviewRenderer
             TextWrapping = TextWrapping.NoWrap
         };
         var paragraph = new Paragraph();
-        if (code.Tokens.Count == 0)
+        foreach (var run in CodeRuns.Build(code.Code, code.Tokens))
         {
-            paragraph.Inlines.Add(new Run { Text = code.Code });
-        }
-        else
-        {
-            AddCodeRuns(paragraph.Inlines, code.Code, code.Tokens);
+            var text = code.Code.Substring(run.Start, run.Length);
+            // Plain text keeps the theme's text color.
+            paragraph.Inlines.Add(palette.Token(run.Kind) is { } brush ? new Run { Text = text, Foreground = brush } : new Run { Text = text });
         }
 
         body.Blocks.Add(paragraph);
@@ -341,57 +339,6 @@ public sealed class PreviewRenderer
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(12),
             Child = stack
-        };
-    }
-
-    private void AddCodeRuns(InlineCollection target, string code, IReadOnlyList<CodeToken> tokens)
-    {
-        var ordered = tokens.OrderBy(token => token.Start).ToList();
-        var cursor = 0;
-        foreach (var token in ordered)
-        {
-            if (token.Start > code.Length || token.Length <= 0)
-            {
-                continue;
-            }
-
-            var start = Math.Clamp(token.Start, 0, code.Length);
-            if (start > cursor)
-            {
-                target.Add(new Run { Text = code[cursor..start] });
-            }
-
-            var end = Math.Clamp(start + token.Length, start, code.Length);
-            if (end > start)
-            {
-                target.Add(new Run
-                {
-                    Text = code[start..end],
-                    Foreground = new SolidColorBrush(ColorForToken(token.Kind))
-                });
-            }
-
-            cursor = Math.Max(cursor, end);
-        }
-
-        if (cursor < code.Length)
-        {
-            target.Add(new Run { Text = code[cursor..] });
-        }
-    }
-
-    private Windows.UI.Color ColorForToken(CodeTokenKind kind)
-    {
-        var dark = palette.IsDark;
-        return kind switch
-        {
-            CodeTokenKind.Keyword => dark ? Windows.UI.Color.FromArgb(255, 86, 156, 214) : Windows.UI.Color.FromArgb(255, 0, 0, 255),
-            CodeTokenKind.String => dark ? Windows.UI.Color.FromArgb(255, 206, 145, 120) : Windows.UI.Color.FromArgb(255, 163, 21, 21),
-            CodeTokenKind.Comment => dark ? Windows.UI.Color.FromArgb(255, 87, 166, 74) : Windows.UI.Color.FromArgb(255, 0, 128, 0),
-            CodeTokenKind.Number => dark ? Windows.UI.Color.FromArgb(255, 181, 206, 168) : Windows.UI.Color.FromArgb(255, 9, 134, 88),
-            CodeTokenKind.TypeName => dark ? Windows.UI.Color.FromArgb(255, 78, 201, 176) : Windows.UI.Color.FromArgb(255, 43, 145, 175),
-            CodeTokenKind.Punctuation => dark ? Windows.UI.Color.FromArgb(255, 200, 200, 200) : Windows.UI.Color.FromArgb(255, 80, 80, 80),
-            _ => dark ? Windows.UI.Color.FromArgb(255, 220, 220, 220) : Windows.UI.Color.FromArgb(255, 30, 30, 30)
         };
     }
 

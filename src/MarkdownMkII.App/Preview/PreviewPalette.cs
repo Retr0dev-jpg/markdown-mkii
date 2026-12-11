@@ -1,5 +1,7 @@
-﻿using Microsoft.UI.Xaml;
+﻿using MarkdownMkII.Core.Preview;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
+using Color = Windows.UI.Color;
 
 namespace MarkdownMkII.Preview;
 
@@ -10,6 +12,7 @@ namespace MarkdownMkII.Preview;
 internal sealed class PreviewPalette
 {
     private readonly Dictionary<string, Brush> brushes = new(StringComparer.Ordinal);
+    private readonly Dictionary<CodeTokenKind, Brush?> tokens = [];
     private readonly string[] themeNames;
 
     private PreviewPalette(bool dark)
@@ -36,6 +39,29 @@ internal sealed class PreviewPalette
 
         return brush;
     }
+
+    /// <summary>Brush of a code token, shared by the whole render; null for plain text, which keeps the text color.</summary>
+    public Brush? Token(CodeTokenKind kind)
+    {
+        if (!tokens.TryGetValue(kind, out var brush))
+        {
+            brush = TokenColor(kind, IsDark) is { } color ? new SolidColorBrush(color) : null;
+            tokens[kind] = brush;
+        }
+
+        return brush;
+    }
+
+    private static Color? TokenColor(CodeTokenKind kind, bool dark) => kind switch
+    {
+        CodeTokenKind.Keyword => dark ? Color.FromArgb(255, 86, 156, 214) : Color.FromArgb(255, 0, 0, 255),
+        CodeTokenKind.String => dark ? Color.FromArgb(255, 206, 145, 120) : Color.FromArgb(255, 163, 21, 21),
+        CodeTokenKind.Comment => dark ? Color.FromArgb(255, 87, 166, 74) : Color.FromArgb(255, 0, 128, 0),
+        CodeTokenKind.Number => dark ? Color.FromArgb(255, 181, 206, 168) : Color.FromArgb(255, 9, 134, 88),
+        CodeTokenKind.TypeName => dark ? Color.FromArgb(255, 78, 201, 176) : Color.FromArgb(255, 43, 145, 175),
+        CodeTokenKind.Punctuation => dark ? Color.FromArgb(255, 200, 200, 200) : Color.FromArgb(255, 80, 80, 80),
+        _ => null
+    };
 
     private object? Find(ResourceDictionary dictionary, string key)
     {

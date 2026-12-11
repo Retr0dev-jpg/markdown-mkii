@@ -20,6 +20,7 @@
     <Compile Include="../../src/MarkdownMkII.App/Services/Localization/ResourceKey.cs" Link="Services/Localization/ResourceKey.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Editor/EditorContext.cs" Link="Editor/EditorContext.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Preview/PreviewLinks.cs" Link="Preview/PreviewLinks.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Preview/CodeRuns.cs" Link="Preview/CodeRuns.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/RecoveryDocument.cs" Link="Services/RecoveryDocument.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/SettingsChangedEventArgs.cs" Link="Services/SettingsChangedEventArgs.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/Interop/IntegrityAnchorStore.cs" Link="Services/Interop/IntegrityAnchorStore.cs" />
