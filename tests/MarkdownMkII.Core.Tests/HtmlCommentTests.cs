@@ -19,4 +19,29 @@ public class HtmlCommentTests
         Assert.Equal("```\n<!--\n```\ntext  end", MarkdownEditing.StripHtmlComments("```\n<!--\n```\ntext <!-- real --> end")!.Value.Text);
         Assert.Equal("one\n\ntwo", MarkdownEditing.StripHtmlComments("one\n<!-- several\nlines -->\ntwo")!.Value.Text);
     }
+
+    [Theory]
+    [InlineData("  - child")]
+    [InlineData("plain")]
+    public void CommentToggleTwiceRestoresTheLine(string line)
+    {
+        var text = "- parent\n" + line + "\n";
+        var caret = text.IndexOf(line, StringComparison.Ordinal) + 1;
+        var wrapped = MarkdownEditing.ToggleHtmlComment(text, caret, 0);
+        Assert.Equal(text, MarkdownEditing.ToggleHtmlComment(wrapped.Text, caret, 0).Text);
+    }
+
+    [Fact]
+    public void UncommentingKeepsTheIndentationBeforeTheComment()
+        => Assert.Equal("- a\n  indented\n", MarkdownEditing.ToggleHtmlComment("- a\n  <!-- indented -->\n", 6, 0).Text);
+
+    [Fact]
+    public void CommentToggleTwiceRestoresASelection()
+    {
+        var wrapped = MarkdownEditing.ToggleHtmlComment("x b y", 1, 3);
+        Assert.Equal("x<!--  b  -->y", wrapped.Text);
+        Assert.Equal(new EditResult("x b y", 1, 3), MarkdownEditing.ToggleHtmlComment(wrapped.Text, wrapped.SelectionStart, wrapped.SelectionLength));
+        Assert.Equal("a\nb", MarkdownEditing.ToggleHtmlComment("<!-- a -->\nb", 0, 11).Text);
+        Assert.Equal("  - child", MarkdownEditing.ToggleHtmlComment("<!--   - child -->", 0, 0).Text);
+    }
 }

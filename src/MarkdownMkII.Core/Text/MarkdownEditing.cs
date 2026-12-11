@@ -1143,16 +1143,10 @@ public static partial class MarkdownEditing
         if (length > 0)
         {
             var selected = text.Substring(start, length);
-            if (selected.StartsWith("<!--", StringComparison.Ordinal) && selected.TrimEnd().EndsWith("-->", StringComparison.Ordinal))
+            var comment = selected.TrimEnd();
+            if (IsHtmlComment(comment))
             {
-                var inner = selected[4..];
-                inner = inner.TrimEnd();
-                if (inner.EndsWith("-->", StringComparison.Ordinal))
-                {
-                    inner = inner[..^3];
-                }
-
-                inner = inner.Trim();
+                var inner = UnwrapHtmlComment(comment) + selected[comment.Length..];
                 return Replace(text, start, length, inner, start, inner.Length);
             }
 
@@ -1164,9 +1158,10 @@ public static partial class MarkdownEditing
         var line = map.LineOfOffset(start);
         var lineText = map.LineText(line);
         var span = map.LineSpan(line);
-        if (lineText.TrimStart().StartsWith("<!--", StringComparison.Ordinal) && lineText.TrimEnd().EndsWith("-->", StringComparison.Ordinal))
+        if (IsHtmlComment(lineText.Trim()))
         {
-            var unwrapped = StripHtmlComment(lineText);
+            var indent = lineText[..(lineText.Length - lineText.TrimStart().Length)];
+            var unwrapped = indent + UnwrapHtmlComment(lineText.Trim());
             return Replace(text, span.Start, lineText.Length, unwrapped, span.Start, unwrapped.Length);
         }
 
@@ -1229,20 +1224,19 @@ public static partial class MarkdownEditing
 
     private static bool IsWordChar(char ch) => char.IsLetterOrDigit(ch) || ch is '_' or '\'';
 
-    private static string StripHtmlComment(string line)
+    private static bool IsHtmlComment(string value)
+        => value.Length >= 7 && value.StartsWith("<!--", StringComparison.Ordinal) && value.EndsWith("-->", StringComparison.Ordinal);
+
+    /// <summary>Removes the markers and the one space on each side that wrapping added, so toggling twice is lossless.</summary>
+    private static string UnwrapHtmlComment(string comment)
     {
-        var trimmed = line.Trim();
-        if (trimmed.StartsWith("<!--", StringComparison.Ordinal))
+        var inner = comment[4..^3];
+        if (inner.StartsWith(' '))
         {
-            trimmed = trimmed[4..];
+            inner = inner[1..];
         }
 
-        if (trimmed.EndsWith("-->", StringComparison.Ordinal))
-        {
-            trimmed = trimmed[..^3];
-        }
-
-        return trimmed.Trim();
+        return inner.EndsWith(' ') ? inner[..^1] : inner;
     }
 
     private static bool TryListPrefix(string line, out string indent, out string marker, out string rest, out int? orderedNumber)
