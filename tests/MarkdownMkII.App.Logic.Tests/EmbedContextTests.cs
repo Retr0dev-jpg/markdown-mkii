@@ -65,7 +65,7 @@ public sealed class EmbedContextTests
     }
 
     [Fact]
-    public async Task LockedAndOversizedNotesAreNotLoaded()
+    public async Task LockedNotesAreNotLoadedAndOversizedOnesNotEmbedded()
     {
         var archive = new FakeArchive();
         archive.Add("p", "Private", "secret", locked: true);
@@ -76,6 +76,31 @@ public sealed class EmbedContextTests
         Assert.Equal("locked", context.Resolve("Private")?.Markdown);
         Assert.Null(context.Resolve("Big"));
         Assert.Equal(["big"], archive.Loaded);
+    }
+
+    [Fact]
+    public async Task OversizedNotesCountTowardTheNoteLimit()
+    {
+        var archive = new FakeArchive();
+        for (var i = 0; i < 40; i++) archive.Add("n" + i, "Log " + i, new string('x', EmbedContextBuilder.MaxNoteLength + 1));
+
+        await archive.Builder().BuildAsync("root", string.Join("\n\n", Enumerable.Range(0, 40).Select(i => "![[Log " + i + "]]")));
+
+        Assert.Equal(EmbedContextBuilder.MaxNotes, archive.Loaded.Count);
+    }
+
+    [Fact]
+    public async Task ARepeatedOversizedNoteIsReadAndCountedOnce()
+    {
+        var archive = new FakeArchive();
+        archive.Add("big", "Big", new string('x', EmbedContextBuilder.MaxNoteLength + 1));
+        archive.Add("small", "Small", "Small body");
+        var markdown = string.Join("\n\n", Enumerable.Repeat("![[Big]]\n\n![[Big.md]]", 20)) + "\n\n![[Small]]";
+
+        var context = await archive.Builder().BuildAsync("root", markdown);
+
+        Assert.Equal(["big", "small"], archive.Loaded);
+        Assert.Equal("Small body", context.Resolve("Small")?.Markdown);
     }
 
     [Fact]
