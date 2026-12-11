@@ -134,6 +134,8 @@ public sealed partial class EditorPage
         // While an IME composes, Enter/Tab/brackets confirm or navigate candidates.
         if (composing || e.Key == ImeProcessKey) return;
         if (ShortcutService.TryExecute(e.Key, ViewModel, editorFocus: true)) { e.Handled = true; return; }
+        // AltGr (Ctrl+Alt) types [ { ` on many layouts: it is text input, never a shortcut.
+        if (IsAltGrDown()) { if (TryHandleAutoPair(e)) e.Handled = true; return; }
         var gesture = ShortcutService.Current(e.Key);
         var control = gesture.Modifiers.HasFlag(MarkdownMkII.Core.Editor.GestureModifiers.Control);
         var shift = gesture.Modifiers.HasFlag(MarkdownMkII.Core.Editor.GestureModifiers.Shift);
@@ -178,6 +180,13 @@ public sealed partial class EditorPage
         if (ViewModel.CurrentNote?.Metadata?.IsProtected != true) return;
         e.Handled = true;
         CopySelection(cut: true);
+    }
+
+    private static bool IsAltGrDown()
+    {
+        static bool Down(VirtualKey key) => Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key)
+            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        return Down(VirtualKey.RightMenu) || Down(VirtualKey.Control) && Down(VirtualKey.Menu);
     }
 
     private bool TryHandleAutoPair(KeyRoutedEventArgs e)
