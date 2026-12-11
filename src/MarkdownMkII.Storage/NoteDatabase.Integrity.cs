@@ -90,40 +90,52 @@ public sealed partial class NoteDatabase
         if (value is not null) hash.AppendData(value);
     }
 
-    /// <summary>Seals protected changes, commits, then mirrors the new generation outside the file.</summary>
-    private void Commit(SqliteConnection db, SqliteTransaction tx, byte[]? master = null)
+    /// <summary>
+    /// Seals protected changes, commits, then mirrors the new generation outside the file. Credential
+    /// changes pass <paramref name="seal"/> false: they touch no fingerprinted record, so any queued row
+    /// comes from outside the app and must stay queued for the next unlock to report, even while locked.
+    /// </summary>
+    private void Commit(SqliteConnection db, SqliteTransaction tx, bool seal = true)
     {
         pendingAnchor = null;
-        SealIntegrity(db, master);
+        if (seal) SealIntegrity(db);
         tx.Commit();
         PublishAnchor();
     }
 
     // While locked the app cannot change protected records, so queued rows come from outside the app:
     // they stay unsealed and the next unlock reports them.
-    private void SealIntegrity(SqliteConnection db, byte[]? master)
+    private void SealIntegrity(SqliteConnection db)
     {
         if (Scalar(db, "SELECT 1 FROM IntegrityPending LIMIT 1") is null) return;
-        if ((master ?? masterKey) is not { } key) return;
+        if (masterKey is not { } key) return;
         if (IntegrityReport is not null) throw new ArchiveIntegrityException();
         Reseal(db, key, accept: false);
     }
 
     /// <summary>
     /// Signs the current digests under the next generation. When accepting, the digests are rebuilt from
-    /// all records instead of the queued ones and the generation also moves past the anchor.
+    /// all records instead of the queued ones and the generation also moves past the anchor; otherwise a
+    /// file older than the anchor is refused, so the anchor never moves back.
     /// </summary>
     private void Reseal(SqliteConnection db, byte[] master, bool accept)
     {
         var key = IntegrityKey(db, master, accept);
         try
         {
-            if (accept)
-                Execute(db, $"DELETE FROM IntegrityPending; DELETE FROM Integrity; INSERT INTO Integrity(Kind,Id,Digest) SELECT Kind,Id,Digest FROM ({LeafRows});");
-            else
-                Execute(db, RefreshQueued);
             var generation = Convert.ToInt64(Scalar(db, "SELECT IntegrityGeneration FROM Protection WHERE Id=1"));
-            if (accept && ReadAnchor(key) is { } anchor) generation = Math.Max(generation, anchor.Generation);
+            var anchor = ReadAnchor(key);
+            if (accept)
+            {
+                Execute(db, $"DELETE FROM IntegrityPending; DELETE FROM Integrity; INSERT INTO Integrity(Kind,Id,Digest) SELECT Kind,Id,Digest FROM ({LeafRows});");
+                if (anchor is { } stored) generation = Math.Max(generation, stored.Generation);
+            }
+            else
+            {
+                if (AnchorAhead(anchor, generation, Scalar(db, "SELECT IntegritySeal FROM Protection WHERE Id=1") as byte[]))
+                    throw new ArchiveIntegrityException();
+                Execute(db, RefreshQueued);
+            }
             generation++;
             var seal = ComputeSeal(db, key, generation);
             Execute(db, "UPDATE Protection SET IntegrityGeneration=$generation,IntegritySeal=$seal WHERE Id=1",
@@ -222,8 +234,7 @@ public sealed partial class NoteDatabase
 
             var changed = ChangedNotes(db);
             var anchor = ReadAnchor(key);
-            var rolledBack = anchor is { } stored && (stored.Generation > generation
-                || stored.Generation == generation && !CryptographicOperations.FixedTimeEquals(stored.Seal, seal));
+            var rolledBack = AnchorAhead(anchor, generation, seal);
             if (rolledBack || changed.Count > 0) { IntegrityReport = new(rolledBack, false, changed); return; }
             // A newer file than the anchor means the anchor write was missed after a commit.
             if (anchor is null || anchor.Value.Generation < generation)
@@ -293,6 +304,11 @@ public sealed partial class NoteDatabase
         hmac.AppendData(body);
         return hmac.GetHashAndReset();
     }
+
+    // The file is older than the last state this device sealed, or a different state of the same generation.
+    private static bool AnchorAhead((long Generation, byte[] Seal)? anchor, long generation, byte[]? seal)
+        => anchor is { } stored && (stored.Generation > generation
+            || stored.Generation == generation && (seal is null || !CryptographicOperations.FixedTimeEquals(stored.Seal, seal)));
 
     // An unreadable or forged anchor counts as missing: it can only be removed, never faked forward.
     private (long Generation, byte[] Seal)? ReadAnchor(byte[] key)

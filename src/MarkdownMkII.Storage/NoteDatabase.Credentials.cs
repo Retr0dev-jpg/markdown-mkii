@@ -140,7 +140,7 @@ public sealed partial class NoteDatabase
                         ("$password", NoteCipher.Encrypt(prepared.DerivedPasswordKey, master, Context("vault", "password"))),
                         ("$verifier", NoteCipher.EncryptText(master, archiveId, VerifierContext(db))));
                     StoreRecoveryWrappers(db, master, prepared.RecoverySecret);
-                    Commit(db, tx, master);
+                    Commit(db, tx, seal: false);
                 }
                 IsProtectionConfigured = true;
                 prepared.Dispose();

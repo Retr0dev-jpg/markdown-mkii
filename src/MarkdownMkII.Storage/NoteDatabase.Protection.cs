@@ -227,7 +227,7 @@ public sealed partial class NoteDatabase : INoteProtection
                     outcome = action(db);
                     if (outcome.Master is null) return outcome.Result;
                     Execute(db, "UPDATE Protection SET Maintenance=1 WHERE Id=1");
-                    Commit(db, tx, outcome.Master);
+                    Commit(db, tx, seal: false);
                 }
 
                 try { Scrub(db); }

@@ -182,6 +182,87 @@ public sealed class IntegrityTests : IDisposable
         Assert.Empty(anchor.Values);
     }
 
+    [Fact]
+    public async Task PasswordChangeWhileLockedLeavesOutsideEditsForTheNextUnlock()
+    {
+        var db = Open();
+        await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Private", "first");
+        var old = Columns(db, note.Summary.Id);
+        await db.SaveAsync(note.Summary.Id, "second", note.Version);
+        await db.LockAsync();
+        PutBack(db, note.Summary.Id, old);
+        var anchored = AnchorValue();
+
+        Assert.True(await db.TryChangePasswordAsync(Password, NewPassword));
+        Assert.Equal(anchored, AnchorValue());
+        await db.UnlockAsync(NewPassword);
+        Assert.Equal([note.Summary.Id], db.IntegrityReport!.NoteIds);
+    }
+
+    [Fact]
+    public async Task RecoveryWhileLockedReportsOutsideEditsInsteadOfSealingThem()
+    {
+        var db = Open();
+        var code = await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Private", "first");
+        var old = Columns(db, note.Summary.Id);
+        await db.SaveAsync(note.Summary.Id, "second", note.Version);
+        await db.LockAsync();
+        PutBack(db, note.Summary.Id, old);
+        var anchored = AnchorValue();
+
+        using (var prepared = await db.PrepareCredentialsAsync(CredentialChange.Recover, code, NewPassword))
+            await db.CommitCredentialsAsync(prepared!);
+        Assert.Equal([note.Summary.Id], db.IntegrityReport!.NoteIds);
+        Assert.Equal(anchored, AnchorValue());
+    }
+
+    [Fact]
+    public async Task CredentialChangeOnAnOlderCopyNeverMovesTheAnchorBack()
+    {
+        var db = Open();
+        await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Private", "old");
+        await db.BackupAsync(PathFor("older.db"));
+        note = await db.SaveAsync(note.Summary.Id, "new", note.Version);
+        await db.SaveAsync(note.Summary.Id, "newer", note.Version);
+        await db.LockAsync();
+        var anchored = AnchorValue();
+        ReplaceArchive("older.db");
+        var restored = Open();
+        Raw(restored, $"INSERT INTO IntegrityPending SELECT 'n',Id,rowid FROM Notes WHERE Id='{note.Summary.Id}'");
+
+        Assert.True(await restored.TryChangePasswordAsync(Password, NewPassword));
+        Assert.Equal(anchored, AnchorValue());
+        await restored.UnlockAsync(NewPassword);
+        Assert.True(restored.IntegrityReport!.RolledBack);
+    }
+
+    [Fact]
+    public async Task SavingOnTopOfAnOlderCopyIsRefusedInsteadOfMovingTheAnchorBack()
+    {
+        var db = Open();
+        await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Private", "old");
+        await db.BackupAsync(PathFor("older.db"));
+        await db.SaveAsync(note.Summary.Id, "new", note.Version);
+        var anchored = AnchorValue();
+        // The app keeps no connection to the file between operations, so it can be swapped while unlocked.
+        ReplaceArchive("older.db");
+        var older = (await db.GetAsync(note.Summary.Id))!;
+
+        await Assert.ThrowsAsync<ArchiveIntegrityException>(() => db.SaveAsync(note.Summary.Id, "edited", older.Version));
+        Assert.Equal(anchored, AnchorValue());
+    }
+
+    private byte[] AnchorValue() => Assert.Single(anchor.Values).Value.ToArray();
+
+    // Plain SQL fires the app's triggers, which queue the row as an outside tool would.
+    private static void PutBack(NoteDatabase db, string id, (byte[] Cipher, byte[] Metadata, long Version) old)
+        => Raw(db, "SELECT 1", ("UPDATE Notes SET Cipher=$cipher,Metadata=$metadata,Version=$version WHERE Id=$id",
+            [("$cipher", old.Cipher), ("$metadata", old.Metadata), ("$version", old.Version), ("$id", id)]));
+
     private void ReplaceArchive(string source)
     {
         SqliteConnection.ClearAllPools();
