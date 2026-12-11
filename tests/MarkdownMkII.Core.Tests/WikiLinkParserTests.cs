@@ -103,6 +103,15 @@ public class WikiLinkParserTests
     [InlineData("`[[Code]]` \\[[Escaped]]", "")]
     [InlineData("- item [[A#H|x]]\n> quote ![[B]]\r\nnext", "7:9:A:H:x:False;25:6:B::B:True")]
     [InlineData("[[A]][[B]]", "0:5:A::A:False;5:5:B::B:False")]
+    [InlineData("# Heading [[H]]", "10:5:H::H:False")]
+    [InlineData("*[[E]]*", "1:5:E::E:False")]
+    [InlineData("[[a]b]]", "")]
+    [InlineData("[[#]] [[ |x]]", "")]
+    [InlineData("![[x.png|200]]", "0:14:x.png::200:True")]
+    [InlineData("> - [[Deep]]", "4:8:Deep::Deep:False")]
+    [InlineData("---\nr: \"[[F]]\"\n---\n[[B]]\n", "19:5:B::B:False")]
+    [InlineData("[[A#B#C]]", "0:9:A:B#C:A#B#C:False")]
+    [InlineData("[[ Spaced Name | Alias ]]", "0:25:Spaced Name::Alias:False")]
     public void FindAgreesWithTheInlineParser(string markdown, string expected)
     {
         static string Format(int start, int length, string target, string? heading, string label, bool embed)
