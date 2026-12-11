@@ -975,11 +975,24 @@ public static partial class MarkdownEditing
             return false;
         }
 
-        return SplitTableRow(line).All(cell =>
+        return SplitTableRow(line).All(IsDelimiterCell);
+    }
+
+    /// <summary>GFM delimiter cell: one or more '-', with an optional colon at either end.</summary>
+    private static bool IsDelimiterCell(string cell)
+    {
+        var spec = cell.AsSpan().Trim();
+        if (spec.StartsWith(":"))
         {
-            var dashes = cell.Trim(':');
-            return dashes.Length >= 3 && dashes.All(ch => ch == '-');
-        });
+            spec = spec[1..];
+        }
+
+        if (spec.EndsWith(":"))
+        {
+            spec = spec[..^1];
+        }
+
+        return spec.Length > 0 && !spec.ContainsAnyExcept('-');
     }
 
     private static List<(int Start, int Length)> TableCellRanges(string line)
