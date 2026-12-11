@@ -4,9 +4,7 @@ namespace MarkdownMkII.Core.Text;
 
 public readonly record struct EditResult(string Text, int SelectionStart, int SelectionLength);
 
-/// <summary>
-/// Trasformazioni sul testo Markdown indipendenti dalla UI: wrap, heading, liste, tabelle, fence.
-/// </summary>
+/// <summary>UI-independent Markdown text transforms: wrapping, headings, lists, tables, fences.</summary>
 public static partial class MarkdownEditing
 {
     public static EditResult ToggleWrap(string text, int start, int length, string prefix, string suffix)
