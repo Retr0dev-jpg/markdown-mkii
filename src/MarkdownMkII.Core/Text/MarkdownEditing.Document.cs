@@ -247,43 +247,51 @@ public static partial class MarkdownEditing
     public static EditResult? StripHtmlComments(string text)
     {
         text ??= string.Empty;
-        var fences = FenceFold.Ranges(text);
         var map = new LineMap(text);
-        var changed = false;
-        string rebuilt;
-        try
+        var code = ProtectedLines(text, map, html: false);
+        var rebuilt = new System.Text.StringBuilder(text.Length);
+        var copied = 0;
+        var index = 0;
+        while ((index = text.IndexOf("<!--", index, StringComparison.Ordinal)) >= 0)
         {
-            rebuilt = System.Text.RegularExpressions.Regex.Replace(
-                text,
-                @"<!--[\s\S]*?-->",
-                match =>
-                {
-                    var line = map.LineOfOffset(Math.Clamp(match.Index, 0, Math.Max(0, text.Length - 1)));
-                    if (FenceFold.At(fences, line) is { } fence &&
-                        line > fence.StartLine &&
-                        line < fence.EndLine)
-                    {
-                        return match.Value;
-                    }
+            // A comment written in code, inline code or the front matter is shown text, not a comment.
+            var line = map.LineOfOffset(index);
+            if (code[line] || InCodeSpan(map.LineText(line), index - map.OffsetOfLine(line)))
+            {
+                index += 4;
+                continue;
+            }
 
-                    changed = true;
-                    return string.Empty;
-                },
-                System.Text.RegularExpressions.RegexOptions.CultureInvariant,
-                TimeSpan.FromMilliseconds(80));
+            var close = text.IndexOf("-->", index + 4, StringComparison.Ordinal);
+            if (close < 0)
+            {
+                break;
+            }
+
+            if (Enumerable.Range(line, map.LineOfOffset(close) - line + 1).Any(item => code[item]))
+            {
+                index += 4;
+                continue;
+            }
+
+            rebuilt.Append(text, copied, index - copied);
+            copied = index = close + 3;
         }
-        catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
+
+        if (copied == 0)
         {
             return null;
         }
 
-        if (!changed)
-        {
-            return null;
-        }
-
-        return new EditResult(rebuilt, 0, 0);
+        rebuilt.Append(text, copied, text.Length - copied);
+        return new EditResult(rebuilt.ToString(), 0, 0);
     }
+
+    private static bool InCodeSpan(string line, int column)
+        => CodeSpan().Matches(line).Any(span => column >= span.Index && column < span.Index + span.Length);
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(`+).*?\1", System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex CodeSpan();
 
     public static EditResult StripFrontMatter(string text)
     {
