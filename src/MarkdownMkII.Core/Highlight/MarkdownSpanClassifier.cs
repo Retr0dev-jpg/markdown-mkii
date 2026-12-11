@@ -1,4 +1,5 @@
-﻿using Markdig.Extensions.TaskLists;
+﻿using Markdig.Extensions.Tables;
+using Markdig.Extensions.TaskLists;
 using Markdig.Extensions.Yaml;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
@@ -112,7 +113,11 @@ public static class MarkdownSpanClassifier
                 Add(spans, task.Span, MarkdownSpanKind.TaskMarker);
             }
 
-            ClassifyTablePipes(markdown, spans);
+            foreach (var table in document.Descendants<Table>())
+            {
+                ClassifyTablePipes(table, markdown, spans);
+            }
+
             ClassifyWikiLinks(markdown, spans);
         }
 
@@ -163,29 +168,37 @@ public static class MarkdownSpanClassifier
         }
     }
 
-    private static void ClassifyTablePipes(string markdown, List<MarkdownSpan> spans)
+    // Every unescaped pipe of a real table, except those inside a cell's code or math.
+    private static void ClassifyTablePipes(Table table, string markdown, List<MarkdownSpan> spans)
     {
-        for (var i = 0; i < markdown.Length; i++)
+        var start = Math.Max(0, table.Span.Start);
+        var end = Math.Min(markdown.Length - 1, table.Span.End);
+        var skipped = table.Descendants<LeafBlock>()
+            .Where(leaf => leaf.Inline is not null)
+            .SelectMany(leaf => leaf.Inline!.FindDescendants<Inline>())
+            .Where(inline => inline is CodeInline or Markdig.Extensions.Mathematics.MathInline)
+            .Select(inline => inline.Span)
+            .OrderBy(span => span.Start)
+            .ToList();
+        var next = 0;
+        for (var i = start; i <= end; i++)
         {
-            if (markdown[i] == '|' && (i == 0 || markdown[i - 1] == '\n' || markdown[i - 1] == ' '))
+            if (markdown[i] != '|' || (i > 0 && markdown[i - 1] == '\\'))
             {
-                // Heuristic: pipes on lines that look like tables. Cheap and good enough for highlighting.
-                var lineStart = markdown.LastIndexOf('\n', Math.Max(0, i - 1)) + 1;
-                var lineEnd = markdown.IndexOf('\n', i);
-                if (lineEnd < 0)
-                {
-                    lineEnd = markdown.Length;
-                }
-
-                var line = markdown[lineStart..lineEnd];
-                if (line.Contains('|', StringComparison.Ordinal) && line.Count(ch => ch == '|') >= 2)
-                {
-                    if (markdown[i] == '|')
-                    {
-                        spans.Add(new MarkdownSpan(i, 1, MarkdownSpanKind.TablePipe));
-                    }
-                }
+                continue;
             }
+
+            while (next < skipped.Count && skipped[next].End < i)
+            {
+                next++;
+            }
+
+            if (next < skipped.Count && skipped[next].Start <= i)
+            {
+                continue;
+            }
+
+            spans.Add(new MarkdownSpan(i, 1, MarkdownSpanKind.TablePipe));
         }
     }
 
