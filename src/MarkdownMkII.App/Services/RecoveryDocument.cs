@@ -23,7 +23,7 @@ internal static class RecoveryDocument
     }
 
     public static string FileName(PreparedCredentials credentials)
-        => $"MarkdownMkII-{Strings.T("RecoveryFileStem")}-{credentials.ArchiveId[..8]}-" +
+        => "MarkdownMkII-" + Strings.T("RecoveryFileStem") + "-" + credentials.ArchiveId[..8] + "-" +
             credentials.Created.ToLocalTime().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture) + ".txt";
 
     public static string Format(PreparedCredentials credentials)
