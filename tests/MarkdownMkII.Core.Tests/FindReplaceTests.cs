@@ -64,4 +64,11 @@ public class FindReplaceTests
         Assert.Equal(2, count);
         Assert.Equal("## One\ntext\n## Two\nmore\n## Three", stripped);
     }
+
+    [Theory]
+    [InlineData("cafe\u0301 latte", "cafe")]
+    [InlineData("\U0001D400x", "x")]
+    [InlineData("x\U0001D400", "x")]
+    public void WholeWord_Treats_Combining_Marks_And_Supplementary_Letters_As_Word_Characters(string text, string query)
+        => Assert.Empty(FindReplace.FindAll(text, query, new FindReplaceOptions { WholeWord = true }));
 }

@@ -1,4 +1,6 @@
-﻿using System.Text;
+﻿using System.Buffers;
+using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace MarkdownMkII.Core.Text;
@@ -182,10 +184,17 @@ public static class FindReplace
     }
 
     private static bool IsWholeWord(string text, int start, int length)
-        => (start == 0 || !IsWordChar(text[start - 1])) &&
-           (start + length >= text.Length || !IsWordChar(text[start + length]));
+    {
+        var end = start + length;
+        return (start == 0 || Rune.DecodeLastFromUtf16(text.AsSpan(0, start), out var before, out _) != OperationStatus.Done || !IsWordRune(before)) &&
+               (end >= text.Length || Rune.DecodeFromUtf16(text.AsSpan(end), out var after, out _) != OperationStatus.Done || !IsWordRune(after));
+    }
 
-    private static bool IsWordChar(char ch) => char.IsLetterOrDigit(ch) || ch is '_' or '\'';
+    // Whole runes, so letters outside the BMP count, and combining marks belong to the letter before them:
+    // "cafe" is not a whole word inside a decomposed "café".
+    private static bool IsWordRune(Rune rune)
+        => Rune.IsLetterOrDigit(rune) || rune.Value is '_' or '\'' ||
+           Rune.GetUnicodeCategory(rune) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark;
 
     private readonly record struct SearchHit(FindMatch Span, Match? RegexMatch)
     {
