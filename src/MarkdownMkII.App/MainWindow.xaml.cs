@@ -31,6 +31,7 @@ public sealed partial class MainWindow : Window
     private RectInt32? lastNormalBounds;
     private bool isCloseConfirmed;
     private bool isClosing;
+    private Task? closing;
     private bool immersive;
     internal bool IsClosed { get; private set; }
     private readonly TaskCompletionSource contentLoaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -338,14 +339,20 @@ public sealed partial class MainWindow : Window
         }
 
         args.Cancel = true;
-        if (!isClosing) _ = ConfirmCloseAsync();
+        _ = StartClose();
     }
 
-    /// <summary>Closes like the title-bar button: unsaved text is saved and notes are locked first.</summary>
-    internal void RequestClose()
+    /// <summary>
+    /// Closes like the title-bar button: unsaved text is saved and notes are locked first. False when the close
+    /// was cancelled, for example because the unlock was refused or the text could not be saved.
+    /// </summary>
+    internal async Task<bool> RequestCloseAsync()
     {
-        if (!isClosing && !isCloseConfirmed) _ = ConfirmCloseAsync();
+        if (!isCloseConfirmed) await StartClose();
+        return isCloseConfirmed;
     }
+
+    private Task StartClose() => closing is { IsCompleted: false } ? closing : closing = ConfirmCloseAsync();
 
     private async Task ConfirmCloseAsync()
     {
