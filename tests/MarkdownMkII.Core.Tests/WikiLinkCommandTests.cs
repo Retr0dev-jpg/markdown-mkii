@@ -81,4 +81,45 @@ public class WikiLinkCommandTests
         var back = WikiLinks.ToWikilinks(WikiLinks.ToMarkdownLinks("See [[My Note]], [[Spec#Open Questions|spec]] and [[Plan (draft)]]."));
         Assert.Equal("See [[My Note]], [[Spec#open-questions|spec]] and [[Plan (draft)]].", back);
     }
+
+    [Fact]
+    public void RenamingAHeadingKeepsTheTableOfContentsWorking()
+    {
+        var text = MarkdownEditing.InsertTableOfContents("## Getting started\n\nBody\n", 0, "TOC").Text;
+        Assert.Contains("- [Getting started](#getting-started)", text);
+
+        var renamed = MarkdownEditing.RenameHeading(text, text.IndexOf("## Getting started", StringComparison.Ordinal), "Quick start");
+        Assert.NotNull(renamed);
+        var result = renamed.Value.Result.Text;
+        var toc = Markdig.Markdown.Parse(result, PipelineFactory.Preview).Descendants<Markdig.Syntax.Inlines.LinkInline>().Single();
+        Assert.Equal("#" + TocExtractor.Extract(result).Single(node => node.Title == "Quick start").Id, toc.Url);
+    }
+
+    [Theory]
+    [InlineData("[x](#old-heading) [y](#old-heading \"T\")", "[x](#new-heading) [y](#new-heading \"T\")")]
+    [InlineData("[x](#Old%20Heading) [y](<#Old Heading>)", "[x](<#New Heading>) [y](<#New Heading>)")]
+    [InlineData("[[#Old Heading|label]] [[#old-heading]]", "[[#New Heading|label]] [[#New Heading]]")]
+    [InlineData("```md\n[x](#old-heading)\n```\n", "```md\n[x](#old-heading)\n```\n")]
+    public void RenamedHeadingLinksStayValid(string links, string expected)
+        => Assert.Equal(expected, WikiLinks.RewriteHeading(links, string.Empty, "Old Heading", "New Heading"));
+
+    [Fact]
+    public void WikilinkHeadingDropsCharactersAWikilinkCannotHold()
+    {
+        var result = WikiLinks.RewriteHeading("See [[#Old]].\n", string.Empty, "Old", "Q&A | FAQ");
+        var hit = Assert.Single(WikiLinks.Find(result));
+        Assert.Equal("Q&A  FAQ", hit.Heading);
+        var id = TocExtractor.Extract("## Q&A | FAQ\n").Single().Id;
+        Assert.Equal("#" + id, Assert.IsType<WikiLinkInline>(Markdig.Markdown.Parse(result, PipelineFactory.Preview).Descendants<WikiLinkInline>().Single()).Url);
+    }
+
+    [Theory]
+    [InlineData("## C\n\n## C#\n\n[[#C#]] [x](#c)\n", "C", "Go", "[[#C#]] [x](#go)")]
+    [InlineData("## 🎉\n\n## ✅\n\n[[#✅]] [[#🎉]]\n", "🎉", "Party", "[[#✅]] [[#Party]]")]
+    public void HeadingsWithCollidingIdsAreNotRenamedTogether(string text, string heading, string newTitle, string links)
+    {
+        var renamed = MarkdownEditing.RenameHeading(text, text.IndexOf("## " + heading + "\n", StringComparison.Ordinal), newTitle);
+        Assert.NotNull(renamed);
+        Assert.EndsWith(links + "\n", renamed.Value.Result.Text);
+    }
 }
