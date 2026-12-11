@@ -148,7 +148,7 @@ public partial class EditorViewModel
         catch (Exception ex)
         {
             DiagnosticsService.LogError("Editor", "Keeping the unsaved changes failed", ex);
-            try { await ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"), ex.Message); }
+            try { await ArchiveDialogs.MessageAsync(Strings.T("ArchiveActionFailed"), ErrorMessages.Text(ex)); }
             catch (COMException) { }
             return false;
         }
@@ -196,7 +196,8 @@ public partial class EditorViewModel
             XamlRoot = root.XamlRoot,
             RequestedTheme = root.ActualTheme
         };
-        return await dialog.ShowAsync() switch
+        // The window can be closed while a prompt is open: the gate waits for it, as WinUI shows one dialog at a time.
+        return await ArchiveDialogs.ShowAsync(dialog) switch
         {
             ContentDialogResult.Primary => SaveFailureChoice.SaveCopy,
             ContentDialogResult.Secondary => SaveFailureChoice.Discard,
