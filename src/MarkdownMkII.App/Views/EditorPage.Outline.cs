@@ -197,7 +197,8 @@ public sealed partial class EditorPage
         ViewModel.GoToSourceLine(mapped);
     }
 
-    private void OnOutlineRightTapped(object sender, RightTappedRoutedEventArgs e)
+    // Raised by a right click, a long press, Shift+F10 and the Menu key alike.
+    private void OnOutlineContextRequested(UIElement sender, ContextRequestedEventArgs e)
     {
         if (e.OriginalSource is not FrameworkElement source)
         {
@@ -227,6 +228,7 @@ public sealed partial class EditorPage
             return;
         }
 
+        e.Handled = true;
         void AtHeading(Action action)
         {
             if (!ReferenceEquals(tab, ViewModel.CurrentNote)) return;
@@ -247,7 +249,9 @@ public sealed partial class EditorPage
         var copy = new MenuFlyoutItem { Text = Strings.T("CmdCopyHeading.Label") };
         copy.Click += (_, _) => AtHeading(ViewModel.CopyHeadingLink);
         flyout.Items.Add(copy);
-        flyout.ShowAt(source, e.GetPosition(source));
+        // A keyboard request has no pointer position: the menu opens at the row.
+        if (e.TryGetPosition(source, out var point)) flyout.ShowAt(source, point);
+        else flyout.ShowAt(source);
     }
 
     // Link target -> the one note it resolves to, or null; emptied whenever another note changes and on lock.

@@ -44,6 +44,7 @@ public sealed partial class EditorPage
         }
         EditorBox.IsReadOnly = true;
         PreviewHost.Content = null;
+        previewShownFor = null;
         GraphHost.Content = null;
         OutlineList.ItemsSource = null; BacklinksList.ItemsSource = null;
         OutgoingList.ItemsSource = null; GraphList.ItemsSource = null;
@@ -56,13 +57,21 @@ public sealed partial class EditorPage
         }
     }
 
+    /// <summary>
+    /// Shows the editable surface, unless notes are locking or the note is protected and the archive locked: then the
+    /// page stays hidden and read-only, rather than show that note or drop keystrokes, until the next security change.
+    /// </summary>
+    private bool ShowSurfaceIfAllowed()
+    {
+        var allowed = !NoteSecurity.Blocking && !(ViewModel.CurrentNote?.Metadata?.IsProtected == true && !NoteArchive.Database.IsUnlocked);
+        Visibility = allowed ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+        EditorBox.IsReadOnly = !allowed;
+        return allowed;
+    }
+
     private void OnSecurityChanged(object? sender, EventArgs e)
     {
-        if (NoteSecurity.Blocking || App.MainWindow is not MainWindow { IsClosed: false }) return;
-        // The surface stays hidden and read-only rather than showing a protected note of a locked archive.
-        if (ViewModel.CurrentNote?.Metadata?.IsProtected == true && !NoteArchive.Database.IsUnlocked) return;
-        Visibility = Microsoft.UI.Xaml.Visibility.Visible;
-        EditorBox.IsReadOnly = false;
+        if (NoteSecurity.Blocking || App.MainWindow is not MainWindow { IsClosed: false } || !ShowSurfaceIfAllowed()) return;
         if (!ReferenceEquals(boundTab, ViewModel.CurrentNote)) LoadCurrentNote();
         else
         {

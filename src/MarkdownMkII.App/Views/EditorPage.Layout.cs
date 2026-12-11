@@ -1,13 +1,14 @@
 ﻿using MarkdownMkII.Core.Editor;
 using MarkdownMkII.Core.Models;
 using MarkdownMkII.Services;
+using MarkdownMkII.Services.Localization;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Shapes;
 using Windows.System;
 
 namespace MarkdownMkII.Views;
@@ -96,22 +97,20 @@ public sealed partial class EditorPage
             PreviewRow.Height = new GridLength(1, GridUnitType.Star);
         }
 
-        if (EditorSplitter.Child is Rectangle bar)
+        var bar = EditorSplitterBar;
+        if (vertical)
         {
-            if (vertical)
-            {
-                bar.Width = double.NaN;
-                bar.Height = 1;
-                bar.HorizontalAlignment = HorizontalAlignment.Stretch;
-                bar.VerticalAlignment = VerticalAlignment.Center;
-            }
-            else
-            {
-                bar.Width = 1;
-                bar.Height = double.NaN;
-                bar.HorizontalAlignment = HorizontalAlignment.Center;
-                bar.VerticalAlignment = VerticalAlignment.Stretch;
-            }
+            bar.Width = double.NaN;
+            bar.Height = 1;
+            bar.HorizontalAlignment = HorizontalAlignment.Stretch;
+            bar.VerticalAlignment = VerticalAlignment.Center;
+        }
+        else
+        {
+            bar.Width = 1;
+            bar.Height = double.NaN;
+            bar.HorizontalAlignment = HorizontalAlignment.Center;
+            bar.VerticalAlignment = VerticalAlignment.Stretch;
         }
     }
 
@@ -272,12 +271,19 @@ public sealed partial class EditorPage
         MinimapCanvas.ReleasePointerCapture(e.Pointer);
     }
 
-    private void OnStatusPathTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+    private void InitializeStatusActions()
+    {
+        var goToLine = Strings.T("GoToLine");
+        ToolTipService.SetToolTip(StatusLineButton, goToLine);
+        AutomationProperties.SetHelpText(StatusLineButton, goToLine);
+    }
+
+    private void OnStatusPathClick(object sender, RoutedEventArgs e)
     {
         if (ViewModel.CurrentNote?.FilePath is { } path) LocalFileLauncher.RevealInExplorer(path);
         else _ = SafeTask.RunAsync("Editor", ViewModel.RenameAsync);
     }
-    private void OnStatusLineTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+    private void OnStatusLineClick(object sender, RoutedEventArgs e)
         => _ = SafeTask.RunAsync("Editor", () => ViewModel.GoToLineCommand.ExecuteAsync(null));
     private void OnRetrySave(object sender, RoutedEventArgs e)
         => _ = SafeTask.RunAsync("Editor", () => ViewModel.FlushAsync());
@@ -345,18 +351,72 @@ public sealed partial class EditorPage
 
         var delta = position - lastSplitX;
         lastSplitX = position;
+        var (editorSize, previewSize) = MovedEditorSplit(splitUsesRows, delta);
         if (splitUsesRows)
         {
-            EditorRow.Height = new GridLength(Math.Max(80, EditorRow.ActualHeight + delta));
-            PreviewRow.Height = new GridLength(Math.Max(80, PreviewRow.ActualHeight - delta));
+            EditorRow.Height = new GridLength(editorSize);
+            PreviewRow.Height = new GridLength(previewSize);
         }
         else
         {
-            EditorColumn.Width = new GridLength(Math.Max(EditorColumn.MinWidth, EditorColumn.ActualWidth + delta));
-            PreviewColumn.Width = new GridLength(Math.Max(PreviewColumn.MinWidth, PreviewColumn.ActualWidth - delta));
+            EditorColumn.Width = new GridLength(editorSize);
+            PreviewColumn.Width = new GridLength(previewSize);
         }
 
         e.Handled = true;
+    }
+
+    /// <summary>Editor and preview sizes once their splitter moves <paramref name="delta"/> pixels; stacked panes keep 80 px.</summary>
+    private (double Editor, double Preview) MovedEditorSplit(bool rows, double delta) => rows
+        ? (Math.Max(80, EditorRow.ActualHeight + delta), Math.Max(80, PreviewRow.ActualHeight - delta))
+        : (Math.Max(EditorColumn.MinWidth, EditorColumn.ActualWidth + delta), Math.Max(PreviewColumn.MinWidth, PreviewColumn.ActualWidth - delta));
+
+    private const double SplitterKeyStep = 16;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? splitSaveTimer;
+    private SplitLayout pendingSplitSave;
+
+    // The arrow keys move a focused splitter like a short drag: left and right, or up and down while the panes are stacked.
+    private void OnSplitterKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        var outline = ReferenceEquals(sender, PreviewSplitter);
+        var rows = !outline && ViewModel.CurrentNote?.ViewMode == EditorViewMode.SplitVertical;
+        var direction = e.Key switch
+        {
+            VirtualKey.Left when !rows => -1,
+            VirtualKey.Right when !rows => 1,
+            VirtualKey.Up when rows => -1,
+            VirtualKey.Down when rows => 1,
+            _ => 0
+        };
+        if (direction == 0 || isSplitting) return;
+        e.Handled = true;
+        var delta = direction * SplitterKeyStep;
+        var (editorSize, previewSize) = outline ? (0d, 0d) : MovedEditorSplit(rows, delta);
+        var layout = ApplySplit(
+            outline ? Splitter.Outline : Splitter.EditorPreview,
+            editorSize,
+            previewSize,
+            outline ? PaneSplit.DragOutline(OutlineWidth(), delta) : OutlineWidth());
+
+        // A held key repeats many times a second: save once the keys rest, as a drag saves once released.
+        pendingSplitSave = new(
+            layout.EditorStar ?? pendingSplitSave.EditorStar,
+            layout.PreviewStar ?? pendingSplitSave.PreviewStar,
+            layout.OutlineWidth ?? pendingSplitSave.OutlineWidth);
+        if (splitSaveTimer is null)
+        {
+            splitSaveTimer = DispatcherQueue.CreateTimer();
+            splitSaveTimer.IsRepeating = false;
+            splitSaveTimer.Interval = TimeSpan.FromMilliseconds(400);
+            splitSaveTimer.Tick += (_, _) =>
+            {
+                SaveSplit(pendingSplitSave);
+                pendingSplitSave = default;
+            };
+        }
+
+        splitSaveTimer.Stop();
+        splitSaveTimer.Start();
     }
 
     private void OnSplitterReleased(object sender, PointerRoutedEventArgs e)
@@ -381,18 +441,22 @@ public sealed partial class EditorPage
 
         isSplitting = false;
         splitGrid = null;
-        var mode = ViewModel.CurrentNote?.ViewMode ?? EditorViewMode.Editor;
-        var vertical = mode == EditorViewMode.SplitVertical;
-        var layout = PaneSplit.End(
+        var vertical = ViewModel.CurrentNote?.ViewMode == EditorViewMode.SplitVertical;
+        SaveSplit(ApplySplit(
             splitKind,
-            mode,
-            OutlinePanel.Visibility == Visibility.Visible,
             vertical ? EditorRow.ActualHeight : EditorColumn.ActualWidth,
             vertical ? PreviewRow.ActualHeight : PreviewColumn.ActualWidth,
-            OutlineWidth());
+            OutlineWidth()));
+    }
+
+    /// <summary>Sets the panes to what a moved splitter leaves: the editor/preview ratio in stars, or the outline width.</summary>
+    private SplitLayout ApplySplit(Splitter kind, double editorSize, double previewSize, double outlineWidth)
+    {
+        var mode = ViewModel.CurrentNote?.ViewMode ?? EditorViewMode.Editor;
+        var layout = PaneSplit.End(kind, mode, OutlinePanel.Visibility == Visibility.Visible, editorSize, previewSize, outlineWidth);
         if (layout is { EditorStar: { } editorStar, PreviewStar: { } previewStar })
         {
-            if (vertical)
+            if (mode == EditorViewMode.SplitVertical)
             {
                 EditorRow.Height = new GridLength(editorStar, GridUnitType.Star);
                 PreviewRow.Height = new GridLength(previewStar, GridUnitType.Star);
@@ -402,7 +466,16 @@ public sealed partial class EditorPage
                 EditorColumn.Width = new GridLength(editorStar, GridUnitType.Star);
                 PreviewColumn.Width = new GridLength(previewStar, GridUnitType.Star);
             }
+        }
 
+        if (layout.OutlineWidth is { } outline) OutlineColumn.Width = new GridLength(outline);
+        return layout;
+    }
+
+    private static void SaveSplit(SplitLayout layout)
+    {
+        if (layout is { EditorStar: { } editorStar, PreviewStar: { } previewStar })
+        {
             _ = SettingsService.Instance.UpdateStateAsync(s =>
             {
                 s.Editor.EditorPaneStar = editorStar;
@@ -411,10 +484,7 @@ public sealed partial class EditorPage
         }
 
         if (layout.OutlineWidth is { } outline)
-        {
-            OutlineColumn.Width = new GridLength(outline);
             _ = SettingsService.Instance.UpdateStateAsync(s => s.Editor.OutlinePaneWidth = outline);
-        }
     }
 
     // The width set during a drag, which layout may not have measured yet.

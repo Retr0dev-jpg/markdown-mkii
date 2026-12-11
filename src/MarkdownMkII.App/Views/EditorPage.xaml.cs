@@ -2,7 +2,6 @@
 using MarkdownMkII.Editor;
 using MarkdownMkII.Preview;
 using MarkdownMkII.Services;
-using MarkdownMkII.Services.Localization;
 using MarkdownMkII.ViewModels;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
@@ -64,6 +63,10 @@ public sealed partial class EditorPage : Page, IEditorHost
     private int graphRefreshVersion;
     private int outgoingRefreshVersion;
     private int backlinksRefreshVersion;
+    // Kept on the page: these settings raise their change events only while an instance is alive.
+    private Windows.UI.ViewManagement.AccessibilitySettings? accessibilitySettings;
+    private Windows.UI.ViewManagement.UISettings? uiSettings;
+    private bool watchingDisplay;
 
     public EditorViewModel ViewModel { get; }
 
@@ -105,10 +108,12 @@ public sealed partial class EditorPage : Page, IEditorHost
             OnEditorTextChanged(EditorBox, new RoutedEventArgs());
         };
         InitializeEditorMenus();
+        InitializeStatusActions();
 
         ApplyEditorSettings();
         renderedPreviewSettings = PreviewSettings();
-        EditorBox.ActualThemeChanged += (_, _) => { ApplyHighlight(); minimapText = null; RebuildMinimap(); };
+        // Code colors, formulas, diagrams and preview brushes are fixed when drawn.
+        EditorBox.ActualThemeChanged += (_, _) => { ApplyHighlight(); minimapText = null; RebuildMinimap(); RefreshPreview(force: true); };
         FindBox.TextChanged += (_, _) => OnFindQueryChanged();
         MatchCaseBox.Click += (_, _) => UpdateFindCount();
         WholeWordBox.Click += (_, _) => UpdateFindCount();
@@ -127,9 +132,9 @@ public sealed partial class EditorPage : Page, IEditorHost
         NoteArchive.Changed -= OnLibraryChanged; NoteArchive.Changed += OnLibraryChanged;
         NoteSecurity.Clearing -= OnSecurityClearing; NoteSecurity.Clearing += OnSecurityClearing;
         NoteSecurity.Changed -= OnSecurityChanged; NoteSecurity.Changed += OnSecurityChanged;
+        WatchDisplaySettings(true);
         ViewModel.AttachHost(this); WireEditorScroller();
-        Visibility = Visibility.Visible;
-        EditorBox.IsReadOnly = false; LoadCurrentNote();
+        if (ShowSurfaceIfAllowed()) LoadCurrentNote();
     }
     private void OnSubscriptionsUnloaded(object sender, RoutedEventArgs e)
     {
@@ -138,6 +143,7 @@ public sealed partial class EditorPage : Page, IEditorHost
         SettingsService.Instance.Changed -= OnSettingsChanged;
         NoteArchive.Changed -= OnLibraryChanged;
         NoteSecurity.Clearing -= OnSecurityClearing; NoteSecurity.Changed -= OnSecurityChanged;
+        WatchDisplaySettings(false);
         if (boundTab is not null) boundTab.PropertyChanged -= OnTabPropertyChanged;
         boundTab = null;
         if (editorScroller is not null) editorScroller.ViewChanged -= OnEditorScrollChanged;
@@ -146,8 +152,9 @@ public sealed partial class EditorPage : Page, IEditorHost
         graphRefreshVersion++; outgoingRefreshVersion++; backlinksRefreshVersion++;
         UnwireInterop();
         composing = false;
-        // The view model keeps this page until another one attaches, and a lock no longer reaches it.
+        // A lock no longer reaches an unloaded page: it keeps none of the note, and the view model lets it go.
         ClearEditorSurface();
+        ViewModel.DetachHost(this);
     }
 
     /// <summary>Text still only in the control (an IME composition) reaches the model before the story is erased.</summary>
@@ -179,6 +186,7 @@ public sealed partial class EditorPage : Page, IEditorHost
         }
         finally { isApplyingText = false; }
         PreviewHost.Content = null;
+        previewShownFor = null;
         GraphHost.Content = null;
         OutlineList.ItemsSource = null; BacklinksList.ItemsSource = null;
         OutgoingList.ItemsSource = null; GraphList.ItemsSource = null;
@@ -191,7 +199,8 @@ public sealed partial class EditorPage : Page, IEditorHost
     {
         if (!IsLoaded) return;
         if (e.PropertyName == nameof(EditorViewModel.SaveStatus)) UpdateStatus();
-        if (e.PropertyName == nameof(EditorViewModel.CurrentNote)) LoadCurrentNote();
+        // A note reopened after a protection change is the first sign the change ended: no security event follows it.
+        if (e.PropertyName == nameof(EditorViewModel.CurrentNote) && ShowSurfaceIfAllowed()) LoadCurrentNote();
     }
 
     private void OnPageLoaded(object sender, RoutedEventArgs e)
@@ -275,19 +284,6 @@ public sealed partial class EditorPage : Page, IEditorHost
         }
     }
 
-    public async Task ShowErrorAsync(string title, string message)
-    {
-        var dialog = new ContentDialog
-        {
-            Title = title,
-            Content = message,
-            CloseButtonText = Strings.T("Ok"),
-            RequestedTheme = ActualTheme,
-            XamlRoot = XamlRoot
-        };
-        await dialog.ShowAsync();
-    }
-
     public void SetImmersive(bool value)
     {
         immersive = value;
@@ -296,6 +292,8 @@ public sealed partial class EditorPage : Page, IEditorHost
             window.SetImmersive(value);
         }
 
+        // Matches the workspace's corners (32, square in full screen), so its background never shows behind the minimap.
+        MinimapPanel.CornerRadius = value ? new CornerRadius(0) : new CornerRadius(0, 30, 30, 0);
         chromeHideTimer.Stop();
         SetEditorChromeVisible(true);
         if (value)
@@ -389,4 +387,45 @@ public sealed partial class EditorPage : Page, IEditorHost
             });
         }
     }
+
+    /// <summary>The highlighter and the preview read the contrast theme, and the preview the text size, each time they draw.</summary>
+    private void WatchDisplaySettings(bool watch)
+    {
+        if (watch == watchingDisplay) return;
+        watchingDisplay = watch;
+        try
+        {
+            accessibilitySettings ??= new Windows.UI.ViewManagement.AccessibilitySettings();
+            uiSettings ??= new Windows.UI.ViewManagement.UISettings();
+            if (watch)
+            {
+                accessibilitySettings.HighContrastChanged += OnHighContrastChanged;
+                uiSettings.TextScaleFactorChanged += OnTextScaleFactorChanged;
+            }
+            else
+            {
+                accessibilitySettings.HighContrastChanged -= OnHighContrastChanged;
+                uiSettings.TextScaleFactorChanged -= OnTextScaleFactorChanged;
+            }
+        }
+        catch (Exception ex)
+        {
+            DiagnosticsService.LogError("Editor", "Display settings could not be watched", ex);
+        }
+    }
+
+    // Both events arrive off the UI thread.
+    private void OnHighContrastChanged(Windows.UI.ViewManagement.AccessibilitySettings sender, object args)
+        => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!IsLoaded) return;
+            ApplyHighlight();
+            RefreshPreview(force: true);
+        });
+
+    private void OnTextScaleFactorChanged(Windows.UI.ViewManagement.UISettings sender, object args)
+        => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (IsLoaded) RefreshPreview(force: true);
+        });
 }

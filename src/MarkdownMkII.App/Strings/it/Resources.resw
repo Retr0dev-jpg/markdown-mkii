@@ -44,10 +44,12 @@
   <data name="FindClose.Content" xml:space="preserve"><value>Chiudi</value></data>
   <data name="EditorPlaceholder.PlaceholderText" xml:space="preserve"><value>Scrivi in Markdown…</value></data>
   <data name="OutlineTitle.Text" xml:space="preserve"><value>Struttura</value></data>
+  <data name="SplitterEditorPreview.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Ridimensiona editor e anteprima</value></data>
+  <data name="SplitterOutline.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Ridimensiona la struttura</value></data>
   <data name="Ok" xml:space="preserve"><value>OK</value></data>
   <data name="Cancel" xml:space="preserve"><value>Annulla</value></data>
   <data name="Untitled" xml:space="preserve"><value>Senza titolo</value></data>
-  <data name="Words" xml:space="preserve"><value>parole</value></data>
+  <data name="StatusWordCount" xml:space="preserve"><value>Parole: {0}</value></data>
   <data name="LargeFile" xml:space="preserve"><value>file grande</value></data>
   <data name="ReadingTime" xml:space="preserve"><value>~{0} min</value></data>
   <data name="LinkUrl" xml:space="preserve"><value>URL del link</value></data>
@@ -100,6 +102,7 @@
   <data name="FindRegex.Content" xml:space="preserve"><value>Regex</value></data>
   <data name="FindCount" xml:space="preserve"><value>Risultati: {0}</value></data>
   <data name="PreviewEmpty" xml:space="preserve"><value>Anteprima vuota</value></data>
+  <data name="PreviewFailed" xml:space="preserve"><value>Impossibile mostrare l’anteprima.</value></data>
   <data name="FrontMatter" xml:space="preserve"><value>Front matter</value></data>
   <data name="CodeFence" xml:space="preserve"><value>codice</value></data>
   <data name="TableTruncated" xml:space="preserve"><value>Tabella troncata ({0}×{1}).</value></data>
@@ -747,6 +750,7 @@ Invariate: {1}
 Non riuscite: {2}
 Non eseguite: {3}</value></data>
   <data name="LocalFileBadge" xml:space="preserve"><value>File locale, non nell’archivio</value></data>
+  <data name="StatusShowInExplorer" xml:space="preserve"><value>Mostra in Esplora file</value></data>
   <data name="LocalFileOpenFailed" xml:space="preserve"><value>Impossibile aprire il file</value></data>
   <data name="LocalFileTooLarge" xml:space="preserve"><value>Il file supera {0} MB e non può essere aperto.</value></data>
   <data name="LocalFileLaunchTitle" xml:space="preserve"><value>Aprire questo file?</value></data>

@@ -83,6 +83,7 @@ public sealed partial class EditorPage
             graphRefreshVersion++;
             EditorBox.Document.SetText(TextSetOptions.None, string.Empty);
             PreviewHost.Content = null;
+            previewShownFor = null;
             OutlineList.ItemsSource = null;
             BacklinksList.ItemsSource = null;
             OutgoingList.ItemsSource = null;
@@ -102,6 +103,13 @@ public sealed partial class EditorPage
         EditorBox.Document.Selection.SetRange(caret, caret);
 
         ApplyHighlight();
+        // The previous note's preview must not stay beside this one while it is drawn, or if drawing fails.
+        if (!ReferenceEquals(previewShownFor, tab))
+        {
+            PreviewHost.Content = null;
+            previewShownFor = null;
+        }
+
         RefreshPreview(force: true);
         RebuildLineNumbers();
         UpdateStatus();

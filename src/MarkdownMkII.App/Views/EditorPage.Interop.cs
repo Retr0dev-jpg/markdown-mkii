@@ -189,7 +189,7 @@ public sealed partial class EditorPage
             RequestedTheme = ActualTheme,
             XamlRoot = XamlRoot
         };
-        var result = await dialog.ShowAsync();
+        var result = await ArchiveDialogs.ShowAsync(dialog);
         return result == ContentDialogResult.Primary;
     }
 }

@@ -15,6 +15,7 @@ namespace MarkdownMkII.Views;
 public sealed partial class EditorPage
 {
     private IReadOnlyDictionary<string, PaletteCommand> menuCommands = null!;
+    private readonly List<TextBlock> menuLabels = [];
 
     private void InitializeEditorMenus()
     {
@@ -27,11 +28,14 @@ public sealed partial class EditorPage
         })
         {
             var label=Strings.T(key);
+            var text=new TextBlock{Text=label};
+            menuLabels.Add(text);
             var content=new StackPanel{Orientation=Orientation.Horizontal,Spacing=6};
-            content.Children.Add(new TextBlock{Text=label});
+            content.Children.Add(text);
             content.Children.Add(new FontIcon{Glyph="\uE70D",FontSize=9,VerticalAlignment=VerticalAlignment.Center});
             button.Content=content;
             AutomationProperties.SetName(button,label);
+            ToolTipService.SetToolTip(button,label);
         }
         RefreshCommandTooltips();
         EditorBox.ContextFlyout = CreateMenu(ContextItems);
@@ -50,6 +54,8 @@ public sealed partial class EditorPage
         if(BoldButton is null)return;
         var width=e.NewSize.Width-(MinimapColumn?.Width.Value??0);
         BoldButton.Visibility=ItalicButton.Visibility=width<530?Visibility.Collapsed:Visibility.Visible;
+        // The toolbar has no overflow: narrower, the labelled menus would be clipped. They keep the chevron, tooltip and name.
+        foreach(var text in menuLabels)text.Visibility=width<430?Visibility.Collapsed:Visibility.Visible;
         FloatingToolbar.MaxWidth=Math.Max(260,width-16);
     }
     private void OnToolbarContentSizeChanged(object sender, SizeChangedEventArgs e)

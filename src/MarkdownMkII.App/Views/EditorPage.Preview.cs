@@ -77,6 +77,8 @@ public sealed partial class EditorPage
 
     private bool previewRefreshPending;
     private bool previewRefreshForce;
+    // The note the preview on screen was drawn for: no other note, possibly a protected one, may stay beside the editor.
+    private NoteEditorViewModel? previewShownFor;
 
     private async void RefreshPreview(bool force = false)
     {
@@ -97,6 +99,7 @@ public sealed partial class EditorPage
         if (tab is null)
         {
             PreviewHost.Content = null;
+            previewShownFor = null;
             return;
         }
 
@@ -151,12 +154,15 @@ public sealed partial class EditorPage
             }
             else if (tab.KanbanMode)
             {
-                PreviewHost.Content = RenderKanban(MarkdownKanban.Extract(tab.Text));
+                // The parse above matches the text: its outline saves a second full parse.
+                PreviewHost.Content = RenderKanban(MarkdownKanban.Extract(tab.Text, tab.Outline));
             }
             else if (tab.Preview is not null)
             {
+                // One pass over the text for all blocks, instead of fence and list ranges rebuilt for each one.
+                var hiddenLines = tab.FoldedHeadings.Count > 0 ? HeadingFold.HiddenLines(tab.Text, tab.Outline, tab.FoldedHeadings) : [];
                 var blocks = tab.Preview.Blocks
-                    .Where(block => !HeadingFold.IsLineHidden(tab.Outline, tab.FoldedHeadings, block.SourceLine, tab.Text))
+                    .Where(block => block.SourceLine < 0 || block.SourceLine >= hiddenLines.Length || !hiddenLines[block.SourceLine])
                     .ToList();
                 var preview = new PreviewDocument(blocks, tab.Preview.FrontMatter, tab.Preview.FrontMatterRaw);
                 if (tab.SlideIndex >= 0)
@@ -186,6 +192,7 @@ public sealed partial class EditorPage
                 }
             }
 
+            previewShownFor = tab;
             if (!reparse) BindOutline();
             TagsLine.Text = tab.Metadata?.Tags.Count > 0
                 ? string.Join("  ", tab.Metadata.Tags.Select(tag => "#" + tag))
@@ -210,6 +217,11 @@ public sealed partial class EditorPage
         catch (Exception ex)
         {
             DiagnosticsService.LogError("Preview", "Preview could not be refreshed", ex);
+            if (!ReferenceEquals(previewShownFor, ViewModel.CurrentNote))
+            {
+                PreviewHost.Content = ViewModel.CurrentNote is null ? null : new TextBlock { Text = Strings.T("PreviewFailed"), Opacity = 0.7 };
+                previewShownFor = null;
+            }
         }
         finally
         {
@@ -334,6 +346,11 @@ public sealed partial class EditorPage
         QueueSelectionStatistics(tab, selection);
         StatusPath.Text = tab.FilePath is { } filePath ? filePath + " · " + Strings.T("LocalFileBadge") : tab.Title;
         ToolTipService.SetToolTip(StatusPath, tab.FilePath);
+        // A local file's path shows the file in File Explorer; a note's title renames the note.
+        var pathAction = Strings.T(tab.FilePath is null ? "CmdRename.Label" : "StatusShowInExplorer");
+        ToolTipService.SetToolTip(StatusPathButton, pathAction);
+        AutomationProperties.SetHelpText(StatusPathButton, pathAction);
+        StatusPathButton.IsEnabled = StatusLineButton.IsEnabled = true;
         UpdateCaretStatus(tab, selection.Start);
         // The debounced selection statistics own the counts once a note shows them; reading Metrics.Statistics
         // here would start a full count on every keystroke.
@@ -355,7 +372,7 @@ public sealed partial class EditorPage
     private void ShowStatistics(NoteEditorViewModel tab, DocumentStats stats, bool selected)
     {
         statisticsShownFor = tab;
-        StatusWords.Text = (selected ? stats.SelectedWords + "/" : "") + stats.Words + " " + Strings.T("Words");
+        StatusWords.Text = Strings.Format(Strings.DefaultMap, "StatusWordCount", (selected ? stats.SelectedWords + "/" : "") + stats.Words);
         StatusRead.Text = Strings.Format(Strings.DefaultMap, "ReadingTime", Math.Max(1, (int)Math.Ceiling(stats.ReadingTime.TotalMinutes)))
             + (tab.IsLargeFile ? " · " + Strings.T("LargeFile") : "");
     }
@@ -364,6 +381,10 @@ public sealed partial class EditorPage
     {
         StatusPath.Text = string.Empty;
         ToolTipService.SetToolTip(StatusPath, null);
+        ToolTipService.SetToolTip(StatusPathButton, null);
+        AutomationProperties.SetHelpText(StatusPathButton, string.Empty);
+        // Empty buttons would still take the focus.
+        StatusPathButton.IsEnabled = StatusLineButton.IsEnabled = false;
         StatusWords.Text = string.Empty;
         StatusRead.Text = string.Empty;
         StatusLine.Text = string.Empty;
