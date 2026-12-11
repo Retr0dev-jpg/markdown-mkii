@@ -985,9 +985,6 @@ public partial class EditorViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(HasNote))]
-    public void SplitVertical() => SetViewMode("SplitVertical");
-
-    [RelayCommand(CanExecute = nameof(HasNote))]
     public void CopyHeadingLink()
     {
         if (CurrentNote is null || host is null)

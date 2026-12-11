@@ -1,4 +1,6 @@
-﻿using MarkdownMkII.Core.Editor;
+﻿using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using MarkdownMkII.Core.Editor;
 
 namespace MarkdownMkII.Core.Tests;
 
@@ -25,5 +27,45 @@ public sealed class CommandRegistryTests
         CommandSearchEntry[] commands = [new("bold", "Grassetto", "Formato", "forte bold", true), new("open", "Apri nota", "Note", "cerca", true), new("hidden", "Privato", "Note", "", false)];
         Assert.Equal(new[] { "bold" }, CommandSearch.Find(commands, "fòrte", [], []));
         Assert.Equal(new[] { "open", "bold" }, CommandSearch.Find(commands, "", ["open", "hidden"], ["open", "bold"]));
+    }
+
+    // EditorPalette needs the WinUI view model, so its table is read from the source file.
+    private sealed record PaletteEntry(string Id, string LabelKey, string? Shortcut);
+
+    private static readonly Lazy<PaletteEntry[]> Palette = new(() =>
+    {
+        var source = File.ReadAllText(Path.Combine(FindRepoRoot(), "src", "MarkdownMkII.App", "ViewModels", "EditorPalette.cs"));
+        var entries = Regex.Matches(source, @"^\s*new\(""(?<id>[^""]+)"",\s*Strings\.T\(""(?<key>[^""]+)""\),(?<rest>.*?)\),?\s*$", RegexOptions.Multiline)
+            .Select(m => new PaletteEntry(m.Groups["id"].Value, m.Groups["key"].Value,
+                Regex.Match(m.Groups["rest"].Value, @",\s*""(?<shortcut>[^""]+)""\s*$") is { Success: true } shortcut ? shortcut.Groups["shortcut"].Value : null))
+            .ToArray();
+        Assert.True(entries.Length > 150, "The palette table could not be read.");
+        return entries;
+    });
+
+    [Fact]
+    public void PaletteLabelsAreDistinctInEveryLanguage()
+    {
+        var entries = Palette.Value;
+        Assert.Empty(entries.GroupBy(e => e.LabelKey).Where(g => g.Count() > 1).Select(g => g.Key));
+        foreach (var language in new[] { "it", "en-US" })
+        {
+            var strings = ReadStrings(language);
+            var duplicates = entries.GroupBy(e => strings.GetValueOrDefault(e.LabelKey)).Where(g => g.Count() > 1)
+                .Select(g => language + ": " + g.Key + " (" + string.Join(", ", g.Select(e => e.Id)) + ")");
+            Assert.Empty(duplicates);
+        }
+    }
+
+    private static Dictionary<string, string> ReadStrings(string language)
+        => XDocument.Load(Path.Combine(FindRepoRoot(), "src", "MarkdownMkII.App", "Strings", language, "Resources.resw")).Root!
+            .Elements("data").ToDictionary(e => (string)e.Attribute("name")!, e => (string?)e.Element("value") ?? "", StringComparer.Ordinal);
+
+    private static string FindRepoRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "MarkdownMkII.slnx")))
+            directory = directory.Parent;
+        return directory?.FullName ?? throw new DirectoryNotFoundException("MarkdownMkII.slnx");
     }
 }

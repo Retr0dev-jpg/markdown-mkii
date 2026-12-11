@@ -177,7 +177,6 @@ public static class EditorPalette
         new("nextSlide", Strings.T("CmdNextSlide.Label"), vm.NextSlideCommand, "Ctrl+PageDown"),
         new("prevSlide", Strings.T("CmdPrevSlide.Label"), vm.PreviousSlideCommand, "Ctrl+PageUp"),
         new("kanban", Strings.T("CmdKanban.Label"), vm.ToggleKanbanCommand, "F6"),
-        new("splitVertical", Strings.T("CmdViewSplitVertical.Label"), vm.SplitVerticalCommand),
         new("focus", Strings.T("CmdFocus.Label"), vm.ToggleFocusCommand, "F10"),
         new("diff", Strings.T("CmdCompare.Label"), vm.ToggleDiffCommand),
         new("copyQuote", Strings.T("CmdCopyQuote.Label"), vm.CopyQuoteCommand),

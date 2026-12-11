@@ -1208,7 +1208,7 @@
   <data name="OrganizationDeleteButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Elimina etichetta</value></data>
   <data name="OrganizationDeleteButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Elimina etichetta</value></data>
   <data name="CmdReplace.Label" xml:space="preserve"><value>Trova e sostituisci</value></data>
-  <data name="CmdToggleTask.Label" xml:space="preserve"><value>Spunta attività</value></data>
+  <data name="CmdToggleTask.Label" xml:space="preserve"><value>Inverti spunta attività</value></data>
   <data name="CmdZoomIn.Label" xml:space="preserve"><value>Ingrandisci testo</value></data>
   <data name="CmdZoomOut.Label" xml:space="preserve"><value>Riduci testo</value></data>
   <data name="CommandResults" xml:space="preserve"><value>Risultati</value></data>
