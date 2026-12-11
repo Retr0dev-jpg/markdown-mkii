@@ -84,7 +84,7 @@ public sealed partial class NoteDatabase : INoteProtection
         MigrateIntegrity(db);
         IsProtectionConfigured = Scalar(db, "SELECT PasswordKey FROM Protection WHERE Id=1") is byte[];
         archiveId = (string)Scalar(db, "SELECT ArchiveId FROM Protection WHERE Id=1")!;
-        hideDetails = Convert.ToBoolean(Scalar(db, "SELECT HideDetails FROM Protection WHERE Id=1"));
+        hideDetails = StoredHideDetails(db);
         memory ??= new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = MemoryUri, Pooling = false }.ToString());
         if (memory.State != System.Data.ConnectionState.Open) memory.Open();
         Execute(memory, """
@@ -123,10 +123,30 @@ public sealed partial class NoteDatabase : INoteProtection
             """);
     }
 
+    // The settings columns are not authenticated: read them so that an edited file can only make them stricter.
     public Task<ProtectionSettings> ProtectionSettingsAsync() => Read(db => new ProtectionSettings(
         Scalar(db, "SELECT PasswordKey FROM Protection WHERE Id=1") is byte[], hideDetails,
-        Convert.ToInt32(Scalar(db, "SELECT IdleMinutes FROM Protection WHERE Id=1")),
+        Scalar(db, "SELECT IdleMinutes FROM Protection WHERE Id=1") is long minutes and (1 or 5 or 15 or 30) ? (int)minutes : 5,
         Convert.ToBoolean(Scalar(db, "SELECT Maintenance FROM Protection WHERE Id=1"))));
+    private static bool StoredHideDetails(SqliteConnection db) => Scalar(db, "SELECT HideDetails FROM Protection WHERE Id=1") is not 0L;
+
+    /// <summary>
+    /// With details shown, every readable protected note publishes exactly its private title, favorite,
+    /// color and labels. A public copy that differs means the flag was turned off outside the app, so the
+    /// hidden state is restored before anything is published again.
+    /// </summary>
+    private void RestoreHiddenDetails(SqliteConnection db)
+    {
+        if (hideDetails || Scalar(db, """
+            SELECT 1 FROM main.Notes n JOIN session.Metadata m ON m.Id=n.Id WHERE n.Protected=1
+                AND (n.Title IS NOT m.Title OR n.Favorite IS NOT m.Favorite OR n.Color IS NOT m.Color
+                    OR m.Category IS NOT NULL AND n.CategoryId IS NULL
+                    OR m.Tags<>'[]' AND NOT EXISTS(SELECT 1 FROM main.NoteTags t WHERE t.NoteId=n.Id))
+            LIMIT 1
+            """) is null) return;
+        hideDetails = true;
+        Execute(db, "UPDATE Protection SET HideDetails=1 WHERE Id=1");
+    }
 
     public async Task<string> ConfigureProtectionAsync(string password)
     {
@@ -277,6 +297,7 @@ public sealed partial class NoteDatabase : INoteProtection
         try
         {
             RebuildPrivateCatalog(db);
+            RestoreHiddenDetails(db);
             VerifyIntegrity(db, masterKey);
         }
         catch { ClearSession(); throw; }
@@ -573,7 +594,7 @@ public sealed partial class NoteDatabase : INoteProtection
                 }
                 finally
                 {
-                    hideDetails = Convert.ToBoolean(Scalar(db, "SELECT HideDetails FROM Protection WHERE Id=1"));
+                    hideDetails = StoredHideDetails(db);
                     if (IsUnlocked) RebuildPrivateCatalog(db);
                 }
             });

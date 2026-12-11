@@ -396,6 +396,40 @@ public sealed class NoteProtectionTests : IDisposable
         Assert.Equal("Work", (await db.GetAsync(note.Summary.Id))!.Summary.Category);
     }
 
+    [Fact]
+    public async Task SettingsTurnedDownInTheFileDoNotPublishHiddenDetails()
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("SECRET_TITLE_MARKER", "body");
+        await db.SetProtectionSettingsAsync(true, 5);
+        await db.LockAsync();
+        // A decoy public title must not make the hidden state look like shown details.
+        Execute(db, $"UPDATE Protection SET HideDetails=0,IdleMinutes=1000000 WHERE Id=1; UPDATE Notes SET Title='decoy' WHERE Id='{note.Summary.Id}'");
+
+        var reopened = Database;
+        Assert.Equal(5, (await reopened.ProtectionSettingsAsync()).IdleMinutes);
+        await reopened.UnlockAsync(Password);
+        Assert.True((await reopened.ProtectionSettingsAsync()).HideDetails);
+        note = (await reopened.GetAsync(note.Summary.Id))!;
+        await reopened.SaveAsync(note.Summary.Id, "edited", note.Version);
+        Assert.Equal("", Scalar(reopened, $"SELECT Title FROM Notes WHERE Id='{note.Summary.Id}'"));
+    }
+
+    [Fact]
+    public async Task ShownDetailsStayShownAcrossUnlocks()
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync(Password);
+        var category = await db.AddCategoryAsync("Visible category");
+        var note = await db.CreateProtectedAsync("Visible title", "body");
+        await db.UpdateMetadataAsync(note.Summary.Id, "Visible title", true, NoteColor.Teal, category, ["visible"]);
+        await db.CreateProtectedAsync("", "untitled");
+        await db.LockAsync();
+        await db.UnlockAsync(Password);
+        Assert.False((await db.ProtectionSettingsAsync()).HideDetails);
+    }
+
     private static object? Scalar(NoteDatabase db, string sql)
     {
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = db.FilePath, Pooling = false }.ToString());
