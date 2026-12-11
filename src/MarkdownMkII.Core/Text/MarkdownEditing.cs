@@ -296,8 +296,9 @@ public static partial class MarkdownEditing
         }
 
         var prefix = level == 0 ? string.Empty : new string('#', level) + " ";
+        var hasText = NonBlankLines(map, first, last).Count > 0;
         return TransformLines(text, first, last,
-            (index, line) => protectedLines[index] || KeepBlank(line, content) ? line : prefix + StripHeading(line), start, length);
+            (index, line) => protectedLines[index] || KeepBlank(line, hasText) ? line : prefix + StripHeading(line), start, length);
     }
 
     /// <summary>The non-blank selected lines, leaving out code, front matter and HTML when <paramref name="protectedLines"/> is given.</summary>
@@ -305,8 +306,11 @@ public static partial class MarkdownEditing
         => Enumerable.Range(first, last - first + 1).Where(line => protectedLines is null || !protectedLines[line])
             .Select(map.LineText).Where(line => line.Trim().Length > 0).ToList();
 
-    /// <summary>Blank lines inside a selection stay blank; a caret on an empty line still gets the marker.</summary>
-    private static bool KeepBlank(string line, List<string> content) => content.Count > 0 && line.Trim().Length == 0;
+    /// <summary>
+    /// Blank lines inside a selection stay blank; a caret on an empty line, or a selection of blank lines only, still
+    /// gets the marker. Code and other protected lines count as text of the selection here.
+    /// </summary>
+    private static bool KeepBlank(string line, bool selectionHasText) => selectionHasText && line.Trim().Length == 0;
 
     public static EditResult CycleHeading(string text, int start, int length)
     {
@@ -433,11 +437,12 @@ public static partial class MarkdownEditing
         var protectedLines = ProtectedLines(text, map);
         var content = NonBlankLines(map, first, last, protectedLines);
         var allListed = content.Count > 0 && content.All(line => IsListLine(line, ordered));
+        var hasText = NonBlankLines(map, first, last).Count > 0;
         var nesting = new ListNesting();
         return TransformLines(text, first, ProtectedBlockEnd(protectedLines, last), (index, line) =>
         {
             if (protectedLines[index]) return allListed ? line : nesting.Shift(line);
-            if (KeepBlank(line, content)) return line;
+            if (KeepBlank(line, hasText)) return line;
             return allListed ? StripList(line) : nesting.Mark(line, number => ordered ? $"{number}. " : "- ");
         }, start, length);
     }
@@ -606,6 +611,7 @@ public static partial class MarkdownEditing
         var protectedLines = ProtectedLines(text, map);
         var content = NonBlankLines(map, firstLine, lastLine, protectedLines);
         var allTasks = content.Count > 0 && content.All(IsTaskLine);
+        var hasText = NonBlankLines(map, firstLine, lastLine).Count > 0;
         var nesting = new ListNesting();
         return TransformLines(text, firstLine, ProtectedBlockEnd(protectedLines, lastLine), (index, lineText) =>
         {
@@ -614,7 +620,7 @@ public static partial class MarkdownEditing
                 return allTasks ? lineText : nesting.Shift(lineText);
             }
 
-            if (KeepBlank(lineText, content))
+            if (KeepBlank(lineText, hasText))
             {
                 return lineText;
             }

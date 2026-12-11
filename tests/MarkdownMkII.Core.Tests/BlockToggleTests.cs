@@ -66,6 +66,16 @@ public class BlockToggleTests
     public void TaskToggleKeepsNesting()
         => Assert.Equal("- [ ] a\n  - [ ] b\n- [ ] c", MarkdownEditing.ToggleTaskItem("- a\n  - b\n- c", 0, 13).Text);
 
+    [Theory]
+    [InlineData("```\ncode\n```\n\nnext", 14)]
+    [InlineData("```\ncode\n```\n\n", 14)]
+    public void TogglesLeaveABlankLineAloneWhenTheRestOfTheSelectionIsCode(string text, int length)
+    {
+        Assert.Equal(text, MarkdownEditing.ToggleHeading(text, 0, length, 2).Text);
+        Assert.Equal(text, MarkdownEditing.ToggleList(text, 0, length, ordered: false).Text);
+        Assert.Equal(text, MarkdownEditing.ToggleTaskItem(text, 0, length).Text);
+    }
+
     [Fact]
     public void ListToggleOnAnEmptyLineStartsAList()
     {
