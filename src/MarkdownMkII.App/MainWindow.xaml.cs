@@ -105,7 +105,7 @@ public sealed partial class MainWindow : Window
         if (ContentFrame.Content?.GetType() != pageType)
         {
             try { ContentFrame.Navigate(pageType); }
-            catch (Exception ex) { DiagnosticsService.LogError(Stage, $"Navigazione a '{tag}' non riuscita", ex); }
+            catch (Exception ex) { DiagnosticsService.LogError(Stage, $"Navigation to '{tag}' failed", ex); }
         }
         BackToEditorButton.Visibility = pageType == typeof(EditorPage) || Editor.CurrentNote is null ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -132,7 +132,7 @@ public sealed partial class MainWindow : Window
         WorkspaceSurface.CornerRadius = new CornerRadius(value ? 0 : 32);
         WorkspaceSurface.BorderThickness = new Thickness(value ? 0 : 1.5);
         try { AppWindow.SetPresenter(value ? AppWindowPresenterKind.FullScreen : AppWindowPresenterKind.Overlapped); }
-        catch (Exception ex) { DiagnosticsService.LogError(Stage, "Modalità immersiva non applicata", ex); }
+        catch (Exception ex) { DiagnosticsService.LogError(Stage, "Immersive mode not applied", ex); }
     }
 
     private static double SidebarWidth(double width) => width < 800 ? 210 : Math.Clamp(width * 0.265, 240, 300);
@@ -205,7 +205,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError(Stage, "Colori della barra del titolo non applicati", ex);
+            DiagnosticsService.LogError(Stage, "Title bar colors not applied", ex);
         }
     }
 
@@ -226,7 +226,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError(Stage, $"Materiale della finestra '{backdrop}' non applicato", ex);
+            DiagnosticsService.LogError(Stage, $"Window backdrop '{backdrop}' not applied", ex);
         }
     }
 
@@ -263,7 +263,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError(Stage, "Ripristino della posizione della finestra fallito", ex);
+            DiagnosticsService.LogError(Stage, "Window placement not restored", ex);
         }
     }
 
@@ -275,7 +275,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError(Stage, "Verifica dei monitor Win32 fallita; ripristino con dimensioni limitate a 640–1920 × 480–1080", ex);
+            DiagnosticsService.LogError(Stage, "Monitor check failed; restoring with the size limited to 640–1920 × 480–1080", ex);
             return false;
         }
     }
@@ -377,7 +377,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError(Stage, "Conferma chiusura fallita", ex);
+            DiagnosticsService.LogError(Stage, "Close confirmation failed", ex);
         }
 
         finally
@@ -401,12 +401,15 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var items = await e.DataView.GetStorageItemsAsync();
-        if (items is [StorageFile single] && DocumentStore.IsMarkdown(single.Path))
+        await ArchiveDialogs.RunAsync(async () =>
         {
-            await Editor.OpenLocalFileAsync(single.Path);
-            return;
-        }
-        await ArchiveDialogs.ImportAsync(items.Where(item => item is StorageFolder || DocumentStore.IsMarkdown(item.Path)).Select(item => item.Path));
+            var items = await e.DataView.GetStorageItemsAsync();
+            if (items is [StorageFile single] && DocumentStore.IsMarkdown(single.Path))
+            {
+                await Editor.OpenLocalFileAsync(single.Path);
+                return;
+            }
+            await ArchiveDialogs.ImportAsync(items.Where(item => item is StorageFolder || DocumentStore.IsMarkdown(item.Path)).Select(item => item.Path));
+        });
     }
 }
