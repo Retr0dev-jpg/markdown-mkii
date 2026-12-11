@@ -18,6 +18,5 @@ public class MarkdownTemplateTests
         Assert.Contains("tags: daily", daily);
         Assert.Equal(MarkdownTemplates.StarterId, MarkdownTemplates.NormalizeId("nope"));
         Assert.Contains("Partecipanti", MarkdownTemplates.Meeting("Sync"));
-        Assert.Equal(DateTime.Now.ToString("yyyy-MM-dd"), MarkdownTemplates.SuggestedTitle("daily", "x"));
     }
 }

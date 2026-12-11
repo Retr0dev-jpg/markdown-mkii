@@ -1,6 +1,4 @@
-﻿using MarkdownMkII.Core.Services;
-
-namespace MarkdownMkII.Core.Text;
+﻿namespace MarkdownMkII.Core.Text;
 
 public static class MarkdownTemplates
 {
@@ -21,8 +19,6 @@ public static class MarkdownTemplates
     public const string YearlyId = "yearly";
 
     public const string QuarterlyId = "quarterly";
-
-    public const string VaultFolderName = "_templates";
 
     public static IReadOnlyList<string> Ids { get; } =
         [BlankId, StarterId, DailyId, MeetingId, ZettelId, WeeklyId, MonthlyId, YearlyId, QuarterlyId];
@@ -293,71 +289,6 @@ public static class MarkdownTemplates
                + "-W"
                + week.ToString("00", System.Globalization.CultureInfo.InvariantCulture);
     }
-
-    public static IReadOnlyList<(string Name, string Path)> VaultTemplates(IEnumerable<string>? folders)
-    {
-        var hits = new List<(string Name, string Path)>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var folder in folders ?? [])
-        {
-            if (string.IsNullOrWhiteSpace(folder))
-            {
-                continue;
-            }
-
-            var root = Path.Combine(folder, VaultFolderName);
-            if (!Directory.Exists(root))
-            {
-                continue;
-            }
-
-            foreach (var path in WorkspaceScanner.EnumerateMarkdownFiles(root, recursive: false))
-            {
-                var name = Path.GetFileNameWithoutExtension(path);
-                if (name.Length == 0 || !seen.Add(name))
-                {
-                    continue;
-                }
-
-                hits.Add((name, path));
-            }
-        }
-
-        return hits;
-    }
-
-    public static string? RenderVault(string path, string title, DateTimeOffset? now = null)
-    {
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
-        {
-            return null;
-        }
-
-        try
-        {
-            return Expand(File.ReadAllText(path), TitleOrDefault(title), now);
-        }
-        catch (IOException)
-        {
-            return null;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
-
-    public static string SuggestedTitle(string? id, string fallback)
-        => NormalizeId(id) switch
-        {
-            DailyId => DateTime.Now.ToString("yyyy-MM-dd"),
-            WeeklyId => WeeklyStem(DateTime.Now),
-            MonthlyId => DateTime.Now.ToString("yyyy-MM"),
-            YearlyId => DateTime.Now.ToString("yyyy"),
-            QuarterlyId => QuarterlyStem(DateTime.Now),
-            ZettelId => DateTime.Now.ToString("yyyyMMddHHmm"),
-            _ => string.IsNullOrWhiteSpace(fallback) ? "Untitled" : fallback.Trim()
-        };
 
     private static string TitleOrDefault(string title)
         => string.IsNullOrWhiteSpace(title) ? "Untitled" : title.Trim();
