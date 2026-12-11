@@ -70,4 +70,13 @@ public class BlockToggleTests
         Assert.Equal(text, MarkdownEditing.ToggleQuote(quoted, 0, quoted.Length).Text);
         Assert.Equal(text, MarkdownEditing.ToggleQuote(text, 0, 11).Text);
     }
+
+    [Fact]
+    public void TaskToggleAtTheCaretKeepsTheCaret()
+    {
+        Assert.Equal(new EditResult("- [x] buy milk", 8, 0), MarkdownEditing.ToggleTaskAtCaret("- [ ] buy milk", 8));
+        Assert.Equal(new EditResult("x\n> 1. [ ] a", 9, 0), MarkdownEditing.ToggleTaskAtCaret("x\n> 1. [X] a", 9));
+        Assert.Null(MarkdownEditing.ToggleTaskAtCaret("- [x]done", 3));
+        Assert.Null(MarkdownEditing.ToggleTaskAtCaret(new string(' ', 20_000) + "x", 5));
+    }
 }

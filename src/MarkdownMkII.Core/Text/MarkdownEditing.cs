@@ -561,13 +561,13 @@ public static partial class MarkdownEditing
         return TransformTextLines(text, first, last, line => SetTaskMarker(line, isChecked), start, length);
     }
 
+    /// <summary>A task item, also quoted or ordered: group 1 is everything before the checkbox, group 2 its state.</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"^((?>[ \t]*)(?:>(?>[ \t]?))*(?>[ \t]*)(?:[-*+]|[0-9]{1,9}[.)])[ \t]+)\[([ xX])\](?=[ \t]|$)",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant)]
+    private static partial System.Text.RegularExpressions.Regex TaskMarker();
+
     private static string SetTaskMarker(string line, bool isChecked)
-        => System.Text.RegularExpressions.Regex.Replace(
-            line,
-            @"^(\s*(?:>\s?)*\s*(?:[-*+]|[0-9]{1,9}[.)])\s+)\[(?: |x|X)\](?=\s|$)",
-            match => match.Groups[1].Value + (isChecked ? "[x]" : "[ ]"),
-            System.Text.RegularExpressions.RegexOptions.CultureInvariant,
-            TimeSpan.FromMilliseconds(50));
+        => TaskMarker().Replace(line, match => match.Groups[1].Value + (isChecked ? "[x]" : "[ ]"), 1);
 
     public static EditResult SetTaskChecked(string text, int sourceLine, bool isChecked)
     {
@@ -594,21 +594,20 @@ public static partial class MarkdownEditing
     public static EditResult? ToggleTaskAtCaret(string text, int caret)
     {
         text ??= string.Empty;
+        caret = Math.Clamp(caret, 0, text.Length);
         var map = new LineMap(text);
-        var line = map.LineOfOffset(Math.Clamp(caret, 0, text.Length));
+        var line = map.LineOfOffset(caret);
         var lineText = map.LineText(line);
-        var match = System.Text.RegularExpressions.Regex.Match(
-            lineText,
-            @"^\s*(?:>\s?)*\s*(?:[-*+]|\d+[.)])\s+\[( |x|X)\]",
-            System.Text.RegularExpressions.RegexOptions.None,
-            TimeSpan.FromMilliseconds(50));
+        var match = TaskMarker().Match(lineText);
         if (!match.Success || ProtectedLines(text, map)[line])
         {
             return null;
         }
 
-        var isChecked = match.Groups[1].Value is "x" or "X";
-        return SetTaskChecked(text, line, !isChecked);
+        // The checkbox keeps its length, so the caret stays where it was.
+        var lineStart = map.OffsetOfLine(line);
+        var updated = SetTaskMarker(lineText, match.Groups[2].Value == " ");
+        return new EditResult(text[..lineStart] + updated + text[(lineStart + lineText.Length)..], caret, 0);
     }
 
     public static EditResult DeleteLines(string text, int start, int length)
