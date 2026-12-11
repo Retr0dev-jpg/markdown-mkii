@@ -13,6 +13,17 @@ public sealed class CommandRegistryTests
     [InlineData("Ctrl+Left", false)]
     [InlineData("Shift+A", false)]
     [InlineData("F5", true)]
+    [InlineData("Alt+Space", false)]
+    [InlineData("Ctrl+Space", true)]
+    [InlineData("Ctrl+Shift+Tab", false)]
+    [InlineData("Esc", false)]
+    [InlineData("Ctrl+Shift+C", true)]
+    [InlineData("Ctrl+Backspace", false)]
+    [InlineData("Ctrl+Shift+End", false)]
+    [InlineData("Alt+F5", true)]
+    [InlineData("Shift+F5", true)]
+    [InlineData("A", false)]
+    [InlineData("Alt+A", true)]
     public void GesturesRespectTextEditingAndSystemKeys(string text, bool allowed)
     {
         Assert.True(CommandGesture.TryParse(text, out var gesture)); Assert.Equal(allowed, gesture.CanAssign);

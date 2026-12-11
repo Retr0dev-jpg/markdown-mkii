@@ -68,7 +68,58 @@ public readonly record struct CommandGesture(int Key, GestureModifiers Modifiers
         return true;
     }
 
-    public bool CanAssign => Key != 0 && !(Modifiers.HasFlag(GestureModifiers.Control) && Modifiers.HasFlag(GestureModifiers.Alt)) && !(Modifiers.HasFlag(GestureModifiers.Alt) && Key is 9 or 27 or 32 or 115) && !(Modifiers == GestureModifiers.Control && Key is 65 or 67 or 86 or 88) && (Modifiers.HasFlag(GestureModifiers.Control) || Modifiers.HasFlag(GestureModifiers.Alt) || Key is >= 112 and <= 123) && !(Key == 9 || Key == 27 || Key == 32 && Modifiers.HasFlag(GestureModifiers.Alt)) && !(Modifiers.HasFlag(GestureModifiers.Control) && Key is 8 or 46 or 37 or 39 or 36 or 35);
+    private const int Backspace = 8;
+    private const int Tab = 9;
+    private const int Escape = 27;
+    private const int Space = 32;
+    private const int End = 35;
+    private const int Home = 36;
+    private const int Left = 37;
+    private const int Right = 39;
+    private const int Delete = 46;
+    private const int F1 = 112;
+    private const int F4 = 115;
+    private const int F12 = 123;
+
+    /// <summary>Whether a command can take the gesture without hiding a text-editing or system shortcut.</summary>
+    public bool CanAssign
+    {
+        get
+        {
+            var control = Modifiers.HasFlag(GestureModifiers.Control);
+            var alt = Modifiers.HasFlag(GestureModifiers.Alt);
+            if (Key is 0 or Tab or Escape)
+            {
+                return false;
+            }
+
+            // Ctrl+Alt is AltGr on many keyboard layouts.
+            if (control && alt)
+            {
+                return false;
+            }
+
+            // Alt+Space opens the window menu, Alt+F4 closes the window.
+            if (alt && Key is Space or F4)
+            {
+                return false;
+            }
+
+            // Select all, copy, paste and cut; with Shift they stay free.
+            if (Modifiers == GestureModifiers.Control && Key is 'A' or 'C' or 'V' or 'X')
+            {
+                return false;
+            }
+
+            // Word-wise deletion and caret movement.
+            if (control && Key is Backspace or Delete or Left or Right or Home or End)
+            {
+                return false;
+            }
+
+            return control || alt || Key is >= F1 and <= F12;
+        }
+    }
 
     public override string ToString()
     {
