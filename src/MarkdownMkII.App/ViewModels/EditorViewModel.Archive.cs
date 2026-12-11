@@ -190,6 +190,7 @@ public partial class EditorViewModel
 
     [RelayCommand]
     private void RefreshPreview() => host?.RefreshPreviewNow();
+    public void RefreshPreviewNow() => host?.RefreshPreviewNow();
     [RelayCommand]
     private void ShowReplace() => host?.ShowReplace();
     [RelayCommand]

@@ -372,6 +372,7 @@ public sealed class PreviewRenderer
                     if (!ReferenceEquals(editor.CurrentNote, note) || !PreviewSnapshot.SameLine(text, editor.CurrentNote?.Text, line))
                     {
                         box.IsChecked = check;
+                        editor.RefreshPreviewNow();
                         return;
                     }
 
