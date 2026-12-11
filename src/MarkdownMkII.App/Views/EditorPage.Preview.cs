@@ -1,4 +1,5 @@
-﻿using MarkdownMkII.Core.Preview;
+﻿using MarkdownMkII.Core.Editor;
+using MarkdownMkII.Core.Preview;
 using MarkdownMkII.Core.Text;
 using MarkdownMkII.Services;
 using MarkdownMkII.Services.Localization;
@@ -33,6 +34,10 @@ public sealed partial class EditorPage
                 return;
             }
 
+            var hidden = HeadingFold.HiddenRanges(
+                ViewModel.CurrentNote.Text,
+                ViewModel.CurrentNote.Outline,
+                ViewModel.CurrentNote.FoldedHeadings);
             highlighter.Apply(
                 EditorBox,
                 ViewModel.CurrentNote.Text,
@@ -41,10 +46,10 @@ public sealed partial class EditorPage
                 FindBar.Visibility == Visibility.Visible && !string.IsNullOrEmpty(FindBox.Text)
                     ? FindReplace.FindAll(ViewModel.CurrentNote.Text, FindBox.Text, CurrentFindOptions())
                     : null,
-                HeadingFold.HiddenRanges(
-                    ViewModel.CurrentNote.Text,
-                    ViewModel.CurrentNote.Outline,
-                    ViewModel.CurrentNote.FoldedHeadings));
+                hidden);
+            gutterHidden = GutterLayout.HiddenOffsets(hidden);
+            // Batched formatting (BatchDisplayUpdates) can move rows; place the numbers on the final layout.
+            RebuildLineNumbers();
         }
         catch (Exception ex)
         {
@@ -195,63 +200,97 @@ public sealed partial class EditorPage
         }
     }
 
-    private bool gutterRefreshQueued;
-    private void RebuildLineNumbers()
-    {
-        if (gutterRefreshQueued) return;
-        gutterRefreshQueued = true;
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-        {
-            gutterRefreshQueued = false;
-            RenderLineNumbers();
-        });
-    }
+    private Func<int, bool> gutterHidden = static _ => false;
+    private int gutterHint;
+    private (string Family, double Size, int Digits) gutterFont;
+    private double gutterWidth, gutterClipHeight = -1;
+    private double rowBaseline = double.NaN, labelBaseline = double.NaN;
+
+    private void RebuildLineNumbers() => QueueFrame(FrameWork.Gutter);
 
     private void RenderLineNumbers()
     {
-        if (!IsLoaded || !SettingsService.Instance.Editor.ShowLineNumbers || ViewModel.CurrentNote is not { } note) { LineNumbers.Children.Clear(); return; }
-        var visibleCount = 0;
+        if (!IsLoaded || !SettingsService.Instance.Editor.ShowLineNumbers || ViewModel.CurrentNote is not { } note
+            || editorScroller is null || LineNumberScroller.Visibility != Visibility.Visible)
+        {
+            LineNumbers.Children.Clear();
+            return;
+        }
         var map = note.Metrics.Lines;
-        var font = SettingsService.Instance.Editor;
-        var width = Math.Max(32, map.LineCount.ToString().Length * font.FontSize * 0.65 + 16);
-        LineNumbers.Width = width;
-        LineNumbers.Clip = new Microsoft.UI.Xaml.Media.RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, width, Math.Max(0, EditorBox.ActualHeight)) };
+        var fontSize = SettingsService.Instance.Editor.FontSize;
+        var font = (EditorBox.FontFamily.Source, fontSize, map.LineCount.ToString().Length);
+        if (font != gutterFont)
+        {
+            gutterFont = font;
+            gutterWidth = Math.Max(32, font.Item3 * fontSize * 0.65 + 16);
+            rowBaseline = labelBaseline = double.NaN;
+            LineNumbers.Width = gutterWidth;
+            gutterClipHeight = -1;
+            foreach (var label in LineNumbers.Children.OfType<TextBlock>()) StyleGutterLabel(label);
+        }
+        var height = Math.Max(0, EditorBox.ActualHeight);
+        if (height != gutterClipHeight)
+        {
+            gutterClipHeight = height;
+            LineNumbers.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, gutterWidth, height) };
+        }
+        var shown = 0;
         try
         {
-            // Native ranges account for wrapped lines and hidden (folded) sections.
-            // Draw only the visible logical lines instead of allocating a label for the entire note.
-            var first = Math.Max(0, FirstVisibleLine(note.Text) - 1);
-            var previousY = double.MinValue;
-            for (var line = first; line < map.LineCount && visibleCount < 200; line++)
+            var labels = GutterLayout.Labels(map.LineCount, EditorLineTop, line => gutterHidden(map.OffsetOfLine(line)),
+                editorScroller.VerticalOffset, height, EditorBox.FontSize * 1.35, gutterHint);
+            if (labels.Count == 0) return;
+            gutterHint = labels[0].Line;
+            if (double.IsNaN(rowBaseline)) rowBaseline = RowBaseline();
+            foreach (var item in labels)
             {
-                var offset = map.OffsetOfLine(line);
-                var range = EditorBox.Document.GetRange(offset, offset);
-                range.GetRect(Microsoft.UI.Text.PointOptions.Transform, out var rect, out _);
-                if (rect.Y > EditorBox.ActualHeight) break;
-                if (rect.Y < 0 || rect.Y <= previousY + 0.5) continue;
-                previousY = rect.Y;
-                var label = visibleCount < LineNumbers.Children.Count ? (TextBlock)LineNumbers.Children[visibleCount] : new TextBlock();
-                label.Text = (line + 1).ToString(); label.FontSize = font.FontSize;
-                label.FontFamily = EditorBox.FontFamily; label.Width = width - 8; label.TextAlignment = TextAlignment.Right;
-                label.Measure(new Windows.Foundation.Size(width, double.PositiveInfinity));
-                range.GetPoint(Microsoft.UI.Text.HorizontalCharacterAlignment.Left,
-                    Microsoft.UI.Text.VerticalCharacterAlignment.Baseline,
-                    Microsoft.UI.Text.PointOptions.Transform | Microsoft.UI.Text.PointOptions.ClientCoordinates, out var baseline);
-                range.GetPoint(Microsoft.UI.Text.HorizontalCharacterAlignment.Left,
-                    Microsoft.UI.Text.VerticalCharacterAlignment.Top,
-                    Microsoft.UI.Text.PointOptions.Transform | Microsoft.UI.Text.PointOptions.ClientCoordinates, out var top);
-                // Range rectangles exclude the RichEditBox padding. GetPoint uses host coordinates,
-                // so take only its baseline-to-top distance before positioning in the gutter.
-                Canvas.SetTop(label, EditorBox.Padding.Top + rect.Y + baseline.Y - top.Y - label.BaselineOffset);
-                if (visibleCount == LineNumbers.Children.Count) LineNumbers.Children.Add(label);
-                visibleCount++;
+                TextBlock label;
+                if (shown < LineNumbers.Children.Count) label = (TextBlock)LineNumbers.Children[shown];
+                else
+                {
+                    label = new TextBlock();
+                    StyleGutterLabel(label);
+                    LineNumbers.Children.Add(label);
+                }
+                var text = (item.Line + 1).ToString();
+                if (label.Text != text) label.Text = text;
+                if (double.IsNaN(labelBaseline))
+                {
+                    label.Measure(new Windows.Foundation.Size(gutterWidth, double.PositiveInfinity));
+                    labelBaseline = label.BaselineOffset;
+                }
+                Canvas.SetTop(label, item.Top + rowBaseline - labelBaseline);
+                shown++;
             }
         }
         catch (System.Runtime.InteropServices.COMException)
         {
             // A detached RichEdit document has no layout; the next load/resize redraws the gutter.
         }
-        while (LineNumbers.Children.Count > visibleCount) LineNumbers.Children.RemoveAt(LineNumbers.Children.Count - 1);
+        finally
+        {
+            while (LineNumbers.Children.Count > shown) LineNumbers.Children.RemoveAt(LineNumbers.Children.Count - 1);
+        }
+    }
+
+    private void StyleGutterLabel(TextBlock label)
+    {
+        label.FontSize = gutterFont.Size;
+        label.FontFamily = EditorBox.FontFamily;
+        label.Width = gutterWidth - 8;
+        label.TextAlignment = TextAlignment.Right;
+    }
+
+    /// <summary>Distance from the top of a row to its baseline; the same for every row in one font.</summary>
+    private double RowBaseline()
+    {
+        var range = EditorBox.Document.GetRange(0, 0);
+        // GetPoint uses host coordinates; only the distance between the two points is meaningful here.
+        range.GetPoint(Microsoft.UI.Text.HorizontalCharacterAlignment.Left, Microsoft.UI.Text.VerticalCharacterAlignment.Baseline,
+            Microsoft.UI.Text.PointOptions.Transform | Microsoft.UI.Text.PointOptions.ClientCoordinates, out var baseline);
+        range.GetPoint(Microsoft.UI.Text.HorizontalCharacterAlignment.Left, Microsoft.UI.Text.VerticalCharacterAlignment.Top,
+            Microsoft.UI.Text.PointOptions.Transform | Microsoft.UI.Text.PointOptions.ClientCoordinates, out var top);
+        return baseline.Y - top.Y;
     }
 
     private void UpdateStatus()
@@ -266,20 +305,17 @@ public sealed partial class EditorPage
             StatusLine.Text = string.Empty;
             StatusHeading.Text = string.Empty;
             StatusEncoding.Text = string.Empty;
+            shownCaret = (-1, -1); shownCrumb = (-1, null);
             return;
         }
 
-        var (start, length) = GetSelection();
+        var selection = GetSelection();
+        var length = selection.Length;
         var stats = tab.Metrics.Statistics.IsCompletedSuccessfully ? tab.Metrics.Statistics.Result : tab.Stats;
-        var map = tab.Metrics.Lines;
-        QueueSelectionStatistics();
-        var line = map.LineOfOffset(start);
-        var column = start - map.OffsetOfLine(line);
+        QueueSelectionStatistics(tab, selection);
         StatusPath.Text = tab.FilePath is { } filePath ? filePath + " · " + Strings.T("LocalFileBadge") : tab.Title;
         ToolTipService.SetToolTip(StatusPath, tab.FilePath);
-        StatusLine.Text = $"{line + 1}:{column + 1}";
-        var crumb = TocExtractor.Breadcrumb(tab.Outline, line);
-        StatusHeading.Text = crumb.Count == 0 ? string.Empty : string.Join(" › ", crumb);
+        UpdateCaretStatus(tab, selection.Start);
         // Selection statistics own these fields. Save-state notifications must not
         // overwrite a completed selection count with the cached document totals.
         if (length == 0)

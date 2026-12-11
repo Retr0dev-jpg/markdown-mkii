@@ -105,15 +105,6 @@
                             <Canvas x:Name="LineNumbers" Width="36" Opacity="0.45"/>
                         </Grid>
                         <Grid Grid.Column="1">
-                            <Rectangle
-                                x:Name="CurrentLineHighlight"
-                                HorizontalAlignment="Stretch"
-                                VerticalAlignment="Top"
-                                Height="20"
-                                Opacity="0.14"
-                                IsHitTestVisible="False"
-                                Fill="{ThemeResource AccentFillColorDefaultBrush}"
-                                Visibility="Collapsed" />
                             <RichEditBox
                                 x:Name="EditorBox"
                                 x:Uid="EditorPlaceholder"
@@ -141,6 +132,20 @@
                                     <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
                                 </RichEditBox.Resources>
                             </RichEditBox>
+                            <!-- Above the editor: its background is opaque. Moved by a transform so it never triggers layout. -->
+                            <Rectangle
+                                x:Name="CurrentLineHighlight"
+                                HorizontalAlignment="Stretch"
+                                VerticalAlignment="Top"
+                                Height="20"
+                                Opacity="0.08"
+                                IsHitTestVisible="False"
+                                Fill="{ThemeResource AccentFillColorDefaultBrush}"
+                                Visibility="Collapsed">
+                                <Rectangle.RenderTransform>
+                                    <TranslateTransform x:Name="CurrentLineOffset" />
+                                </Rectangle.RenderTransform>
+                            </Rectangle>
                         </Grid>
                         <Canvas
                             x:Name="HeadingRailCanvas"

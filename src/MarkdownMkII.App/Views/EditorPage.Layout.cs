@@ -16,6 +16,7 @@ public sealed partial class EditorPage
 {
     private void ApplyViewMode(EditorViewMode mode)
     {
+        if (!isApplyingText) AnchorEditorTopLine();
         var editor = SettingsService.Instance.Editor;
         var split = mode is EditorViewMode.Split or EditorViewMode.SplitVertical;
         EditorColumn.Width = mode == EditorViewMode.Preview
@@ -45,6 +46,7 @@ public sealed partial class EditorPage
         MinimapColumn.Width = editor.ShowMinimap && !focus ? new GridLength(76) : new GridLength(0);
         MinimapPanel.Visibility = editor.ShowMinimap && !focus ? Visibility.Visible : Visibility.Collapsed;
         DispatcherQueue.TryEnqueue(RebuildMinimap);
+        RebuildLineNumbers();
     }
 
     private void LayoutEditorPreview(EditorViewMode mode)
@@ -136,6 +138,7 @@ public sealed partial class EditorPage
         MinimapPanel.Visibility = editor.ShowMinimap ? Visibility.Visible : Visibility.Collapsed;
         highlightTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(50, editor.HighlightDebounceMs));
         parseTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(50, SettingsService.Instance.Preview.LivePreviewDelayMs));
+        gutterFont = default;
         RebuildLineNumbers();
         ApplyPreviewZoom();
         UpdateCurrentLineHighlight();
@@ -213,20 +216,24 @@ public sealed partial class EditorPage
 
     private void OnMinimapSizeChanged(object sender, SizeChangedEventArgs e) => RebuildMinimap();
 
+    private double? minimapTarget;
+
+    // Like a scrollbar: only the view moves, never the caret or the focus, and at most once per frame.
     private void NavigateMinimap(PointerRoutedEventArgs e)
     {
-        if (ViewModel.CurrentNote is not { } tab || miniatureExtent <= 0) return;
-        var ratio = Math.Clamp(e.GetCurrentPoint(MinimapCanvas).Position.Y / miniatureExtent, 0, 1);
-        if (tab.ViewMode == EditorViewMode.Preview)
-            PreviewScroller.ChangeView(null, ratio * PreviewScroller.ScrollableHeight, null, true);
-        else
-        {
-            var map = tab.Metrics.Lines;
-            ViewModel.GoToSourceLine((int)(ratio * Math.Max(0, map.LineCount - 1)));
-            editorScroller?.ChangeView(null, ratio * editorScroller.ScrollableHeight, null, true);
-        }
-        UpdateMinimapViewport();
+        if (ViewModel.CurrentNote is null || miniatureExtent <= 0) return;
+        minimapTarget = Math.Clamp(e.GetCurrentPoint(MinimapCanvas).Position.Y / miniatureExtent, 0, 1);
+        anchorHeld = false;
+        QueueFrame(FrameWork.Minimap);
         e.Handled = true;
+    }
+
+    private void ApplyMinimapTarget()
+    {
+        if (minimapTarget is not { } ratio || ViewModel.CurrentNote is not { } tab) return;
+        minimapTarget = null;
+        var scroller = tab.ViewMode == EditorViewMode.Preview ? PreviewScroller : editorScroller;
+        scroller?.ChangeView(null, ratio * scroller.ScrollableHeight, null, true);
     }
 
     private void OnMinimapPressed(object sender, PointerRoutedEventArgs e)

@@ -40,7 +40,6 @@ public sealed partial class EditorPage : Page, IEditorHost
     private bool draggingMinimap;
     private bool isApplyingText;
     private bool composing;
-    private bool isSyncingScroll;
     private PrintDocument? printDocument;
     private PrintManager? printManager;
     private NoteEditorViewModel? boundTab;
@@ -98,6 +97,8 @@ public sealed partial class EditorPage : Page, IEditorHost
         };
 
         EditorBox.SizeChanged += (_, _) => RebuildLineNumbers();
+        EditorBox.LayoutUpdated += OnEditorLayoutUpdated;
+        WirePreviewInput();
         EditorBox.TextCompositionStarted += (_, _) => composing = true;
         EditorBox.TextCompositionEnded += (_, _) =>
         {

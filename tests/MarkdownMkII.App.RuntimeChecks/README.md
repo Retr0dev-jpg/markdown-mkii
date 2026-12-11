@@ -57,6 +57,21 @@ note is drawn twice: the second pass follows `PreviewCaches.Clear()`, which runs
 when protected notes are locked. Import the note too and check the preview in
 light and dark theme, with zoom, and the HTML export.
 
+## Line numbers and current line
+
+Open a long note with wrapped lines in the editor, scroll to the middle, and
+switch between Editor and the split views. Paused on the UI thread as above,
+evaluate:
+
+```csharp
+?MarkdownMkII.RuntimeChecks.EditorChecks.Run()
+```
+
+The result must start with `PASS`. Every number shown must sit on the first row
+of its line, the first visible line must have a number, and the current-line
+band must sit on the caret line. Repeat after scrolling with the wheel and by
+dragging the minimap, and after resizing the window.
+
 ## Editor context menu regression
 
 Run with F5 in Visual Studio, using a disposable Markdown note. These checks

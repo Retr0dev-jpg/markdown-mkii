@@ -54,7 +54,7 @@ NuGet caches a package by id and version: after repacking the same version, dele
 | `tests/MarkdownMkII.Core.Tests` | Parsing, Markdown commands, preview, formulas and diagrams in the IR and the SVG export, the save queue, it/en resource parity and localized error codes |
 | `tests/MarkdownMkII.Storage.Tests` | SQLite, search, history, attachments, import/export, encryption, integrity, 100,000 notes |
 | `tests/MarkdownMkII.App.Logic.Tests` | Editor state, settings, recovery files, the integrity anchor |
-| `tests/MarkdownMkII.App.RuntimeChecks` | Resource and formula/diagram drawing checks to run inside the app started from the debugger ([instructions](../tests/MarkdownMkII.App.RuntimeChecks/README.md)) |
+| `tests/MarkdownMkII.App.RuntimeChecks` | Resource, formula/diagram drawing, and line number checks to run inside the app started from the debugger ([instructions](../tests/MarkdownMkII.App.RuntimeChecks/README.md)) |
 
 The first three projects also run on Linux; the Windows-registry anchor test exits there without performing checks.
 
@@ -172,4 +172,5 @@ Repeat these with F5 after changes to the editor, menus, or security:
 5. **Opening from Explorer:** with the app closed, open a `.md` file with Markdown MkII; it must open directly, with its path in the status bar and no import dialog. Edit it and confirm that the file on disk changes and keeps its encoding and line endings. While the app is running, open another file, then change it in another editor and type in the app: the Reload/Overwrite dialog must appear. Select two files in Explorer and open them together: the import dialog must appear.
 6. **Security:** see [protected notes](protected-notes.md#checks) (Windows Hello, lock, integrity dialog).
 7. **Interface:** Italian and English, light and dark theme, a narrow window.
-8. **Formulas and diagrams:** import `tests/MarkdownMkII.App.RuntimeChecks/Samples/Formulas and diagrams.md` and check the preview in both themes and with zoom, an invalid formula and diagram (localized error box), and the HTML export.
+8. **Scrolling and line numbers:** in a long note with wrapped lines, select text by dragging slowly, scroll with the wheel, drag the minimap, and switch between Editor and the split views. Selection and scrolling stay smooth, the minimap leaves the caret where it was, the preview follows the editor without bouncing back, the top line stays in place across a view switch, and the line numbers stay on the first row of their lines (`EditorChecks`, see the [runtime checks](../tests/MarkdownMkII.App.RuntimeChecks/README.md)).
+9. **Formulas and diagrams:** import `tests/MarkdownMkII.App.RuntimeChecks/Samples/Formulas and diagrams.md` and check the preview in both themes and with zoom, an invalid formula and diagram (localized error box), and the HTML export.

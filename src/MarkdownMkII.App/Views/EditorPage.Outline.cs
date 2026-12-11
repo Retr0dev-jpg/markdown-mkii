@@ -125,6 +125,7 @@ public sealed partial class EditorPage
         try
         {
             HeadingRailCanvas.Children.Clear();
+            currentHeadingLine = -1;
             var tab = ViewModel.CurrentNote;
             if (tab is null || HeadingRailCanvas.ActualHeight <= 1)
             {
