@@ -45,7 +45,7 @@ public static class ArchiveReset
         catch (Exception ex)
         {
             DiagnosticsService.LogError("Archive", "Factory reset failed", ex);
-            await ArchiveDialogs.MessageAsync(Strings.T("FactoryResetTitle"), Strings.T("FactoryResetFailed") + "\n\n" + ex.Message);
+            await ArchiveDialogs.MessageAsync(Strings.T("FactoryResetTitle"), Strings.T("FactoryResetFailed") + "\n\n" + ErrorMessages.Text(ex));
         }
     }
 
