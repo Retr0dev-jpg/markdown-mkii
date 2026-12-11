@@ -18,19 +18,11 @@ public sealed class EmbedContextBuilder(
     public const int MaxNotes = 32;
     public const int MaxNoteLength = 200_000;
 
-    /// <summary>The key <see cref="NotePreviewContext.Resolve"/> looks up: unescaped, without "note:" and ".md".</summary>
-    public static string Key(string target)
-    {
-        target = Uri.UnescapeDataString(target.Split('#')[0]);
-        if (target.StartsWith("note:", StringComparison.OrdinalIgnoreCase)) target = target[5..].TrimStart('/');
-        if (target.EndsWith(".md", StringComparison.OrdinalIgnoreCase)) target = target[..^3];
-        return target;
-    }
-
     public async Task<NotePreviewContext> BuildAsync(string id, string markdown)
     {
         var embedded = new Dictionary<string, EmbeddedNote>(StringComparer.OrdinalIgnoreCase) { [id] = new(id, "", markdown) };
-        // Distinct notes: every note is stored under its id and under each target that names it.
+        // Distinct notes: every note is stored under its id and under the key of each target that names it, the key
+        // NotePreviewContext.Resolve looks up.
         var notes = 0;
         await Visit(markdown, 0);
         throwIfStale();
@@ -44,7 +36,7 @@ public sealed class EmbedContextBuilder(
             {
                 if (notes >= MaxNotes)
                     return;
-                var key = Key(link.Target);
+                var key = NotePreviewContext.Key(link.Target);
                 if (embedded.ContainsKey(key))
                     continue;
                 var matches = await resolve(link.Target);
@@ -136,5 +128,5 @@ public sealed class EmbedContextCache
 
     private static string Targets(string markdown) => string.Join('\n', WikiLinks.Find(markdown)
         .Where(link => link.IsEmbed && link.Target.Length > 0 && !WikiIndex.IsMediaTarget(link.Target))
-        .Select(link => EmbedContextBuilder.Key(link.Target)));
+        .Select(link => NotePreviewContext.Key(link.Target)));
 }
