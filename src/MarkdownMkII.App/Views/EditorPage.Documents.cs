@@ -102,6 +102,8 @@ public sealed partial class EditorPage
         var caret = Math.Clamp(tab.CaretStart, 0, tab.Text.Length);
         EditorBox.Document.Selection.SetRange(caret, caret);
 
+        // Before the highlight pass, which counts and marks the matches only while the find bar is shown.
+        FindBar.Visibility = tab.FindBarOpen ? Visibility.Visible : Visibility.Collapsed;
         ApplyHighlight();
         // The previous note's preview must not stay beside this one while it is drawn, or if drawing fails.
         if (!ReferenceEquals(previewShownFor, tab))
@@ -114,7 +116,6 @@ public sealed partial class EditorPage
         RebuildLineNumbers();
         UpdateStatus();
         ApplyViewMode(tab.ViewMode);
-        FindBar.Visibility = tab.FindBarOpen ? Visibility.Visible : Visibility.Collapsed;
         UpdateCurrentLineHighlight();
         RefreshLinkPanels();
     }
