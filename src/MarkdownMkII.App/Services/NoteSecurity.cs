@@ -159,6 +159,7 @@ public static class NoteSecurity
             content.Children.Add(password);
             content.Children.Add(error);
             var dialog = Dialog("SecurityUnlock", content, "SecurityUnlock");
+            dialog.DefaultButton = ContentDialogButton.Primary;
             if (await WindowsHelloProtection.IsEnabledAsync()) dialog.SecondaryButtonText = Strings.T("SecurityHello");
             var result = false;
             async Task TryUnlock(ContentDialogButtonClickEventArgs args, bool hello)
@@ -593,6 +594,7 @@ public static class NoteSecurity
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap };
         panel.Children.Add(box); panel.Children.Add(error);
         var dialog = Dialog(title, panel, "SecurityContinue");
+        dialog.DefaultButton = ContentDialogButton.Primary;
         dialog.PrimaryButtonClick += async (_, args) =>
         {
             if (authenticate is null) return;
@@ -621,6 +623,7 @@ public static class NoteSecurity
         if (recovery) panel.Children.Add(code);
         panel.Children.Add(password); panel.Children.Add(confirm); panel.Children.Add(error);
         var dialog = Dialog(title, panel, "SecurityContinue");
+        dialog.DefaultButton = ContentDialogButton.Primary;
         dialog.PrimaryButtonClick += async (_, e) =>
         {
             if (!PasswordPolicy.IsAcceptable(password.Password) || password.Password != confirm.Password)
