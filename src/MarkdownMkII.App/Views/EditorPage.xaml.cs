@@ -22,12 +22,6 @@ namespace MarkdownMkII.Views;
 
 public sealed partial class EditorPage : Page, IEditorHost
 {
-    private const VirtualKey OemPlus = (VirtualKey)187;
-    private const VirtualKey OemMinus = (VirtualKey)189;
-    private const VirtualKey OemQuestion = (VirtualKey)191;
-    private const VirtualKey OemOpenBrackets = (VirtualKey)219;
-    private const VirtualKey OemCloseBrackets = (VirtualKey)221;
-
     private readonly MarkdownHighlighter highlighter = new();
     private readonly PreviewRenderer previewRenderer = new();
     private readonly DispatcherQueueTimer parseTimer;

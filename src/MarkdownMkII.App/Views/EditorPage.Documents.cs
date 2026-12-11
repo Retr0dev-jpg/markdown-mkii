@@ -4,8 +4,6 @@ using MarkdownMkII.Services;
 using MarkdownMkII.ViewModels;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
-using System.Runtime.InteropServices.WindowsRuntime;
-using Path = System.IO.Path;
 
 namespace MarkdownMkII.Views;
 

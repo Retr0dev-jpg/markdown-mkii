@@ -1,7 +1,5 @@
 ﻿using MarkdownMkII.Services;
-using MarkdownMkII.Services.Localization;
 using MarkdownMkII.ViewModels;
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace MarkdownMkII.Views;

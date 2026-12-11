@@ -1,5 +1,4 @@
-﻿using MarkdownMkII.Core.Markdown;
-using MarkdownMkII.Core.Text;
+﻿using MarkdownMkII.Core.Text;
 using MarkdownMkII.Preview;
 using MarkdownMkII.Services;
 using MarkdownMkII.Services.Localization;

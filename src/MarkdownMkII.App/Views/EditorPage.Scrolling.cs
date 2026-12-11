@@ -1,5 +1,4 @@
 ﻿using MarkdownMkII.Core.Editor;
-using MarkdownMkII.Core.Services;
 using MarkdownMkII.Core.Text;
 using MarkdownMkII.Editor;
 using MarkdownMkII.Services;
@@ -414,12 +413,6 @@ public sealed partial class EditorPage
         {
             CurrentLineHighlight.Visibility = Visibility.Collapsed;
         }
-    }
-
-    private void OnGoToLineAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
-    {
-        _ = ViewModel.GoToLineCommand.ExecuteAsync(null);
-        args.Handled = true;
     }
 
     /// <summary>The nearest descendants that carry a source line, without descending past them.</summary>

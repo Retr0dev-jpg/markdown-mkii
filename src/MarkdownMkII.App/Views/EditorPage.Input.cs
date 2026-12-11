@@ -4,7 +4,6 @@ using MarkdownMkII.Core.Services;
 using MarkdownMkII.Core.Text;
 using MarkdownMkII.Services;
 using MarkdownMkII.Services.Interop;
-using MarkdownMkII.Services.Localization;
 using MarkdownMkII.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -12,7 +11,6 @@ using Microsoft.UI.Xaml.Input;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
 using Windows.System;
-using Path = System.IO.Path;
 
 namespace MarkdownMkII.Views;
 
@@ -194,42 +192,6 @@ public sealed partial class EditorPage
            KeyboardText.FromCurrentKey((uint)e.Key, e.KeyStatus.ScanCode) is { } character &&
            MarkdownEditing.IsAutoPairKey(character) &&
            ViewModel.TryAutoPair(character);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     private void OnDragOver(object sender, DragEventArgs e)
     {

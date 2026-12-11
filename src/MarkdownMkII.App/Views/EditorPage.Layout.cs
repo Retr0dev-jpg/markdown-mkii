@@ -1,6 +1,5 @@
 ﻿using MarkdownMkII.Core.Editor;
 using MarkdownMkII.Core.Models;
-using MarkdownMkII.Core.Text;
 using MarkdownMkII.Services;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Text;
@@ -282,9 +281,6 @@ public sealed partial class EditorPage
         => _ = SafeTask.RunAsync("Editor", () => ViewModel.GoToLineCommand.ExecuteAsync(null));
     private void OnRetrySave(object sender, RoutedEventArgs e)
         => _ = SafeTask.RunAsync("Editor", () => ViewModel.FlushAsync());
-
-    private void OnStatusIssuesTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
-        => ViewModel.GoToNextIssue();
 
     private void OnEditorWheel(object sender, PointerRoutedEventArgs e)
     {

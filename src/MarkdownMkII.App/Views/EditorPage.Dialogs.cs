@@ -1,11 +1,8 @@
-﻿using MarkdownMkII.Core.Services;
-using MarkdownMkII.Core.Text;
+﻿using MarkdownMkII.Core.Text;
 using MarkdownMkII.Services;
 using MarkdownMkII.Services.Localization;
-using MarkdownMkII.ViewModels;
 using Microsoft.UI.Xaml.Controls;
 using Windows.System;
-using Path = System.IO.Path;
 
 namespace MarkdownMkII.Views;
 

@@ -1,5 +1,4 @@
 ﻿using MarkdownMkII.Core.Text;
-using MarkdownMkII.Services.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
 using Windows.System;

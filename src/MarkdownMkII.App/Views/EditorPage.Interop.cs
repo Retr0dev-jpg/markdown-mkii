@@ -6,7 +6,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Printing;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics.Printing;
-using Windows.Storage;
 using WinRT.Interop;
 
 namespace MarkdownMkII.Views;
