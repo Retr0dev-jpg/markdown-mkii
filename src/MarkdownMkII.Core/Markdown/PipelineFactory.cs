@@ -5,8 +5,8 @@ using Markdig.Extensions.EmphasisExtras;
 namespace MarkdownMkII.Core.Markdown;
 
 /// <summary>
-/// Unica pipeline Markdig dell'app. Le estensioni sono elencate una per una
-/// (niente <c>UseAdvancedExtensions</c>) così il comportamento resta deterministico.
+/// The app's Markdig pipelines. Extensions are listed one by one
+/// (no <c>UseAdvancedExtensions</c>) so the behavior stays deterministic.
 /// </summary>
 public static class PipelineFactory
 {

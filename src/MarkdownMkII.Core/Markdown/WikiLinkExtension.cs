@@ -8,8 +8,8 @@ using Markdig.Syntax.Inlines;
 namespace MarkdownMkII.Core.Markdown;
 
 /// <summary>
-/// Parser inline che riconosce <c>[[target]]</c> e <c>[[target|label]]</c> prima del parser dei link Markdig,
-/// così le parentesi non vengono spezzate in riferimenti vuoti.
+/// Reads <c>[[target]]</c> and <c>[[target|label]]</c> before Markdig's link parser,
+/// so the brackets are not split into empty references.
 /// </summary>
 public sealed class WikiLinkExtension : IMarkdownExtension
 {
