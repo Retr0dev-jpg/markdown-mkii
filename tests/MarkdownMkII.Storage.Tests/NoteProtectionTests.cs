@@ -543,6 +543,38 @@ public sealed class NoteProtectionTests : IDisposable
     }
 
     [Fact]
+    public async Task VisibilityTurnedOffInTheFileDuringASessionIsNotAdopted()
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("SECRET_TITLE_MARKER", "body");
+        var other = await db.CreateAsync("Other", "text");
+        await db.SetProtectionSettingsAsync(true, 5);
+        Execute(db, "UPDATE Protection SET HideDetails=0 WHERE Id=1");
+
+        // Protecting reads the settings row again after its transaction.
+        await db.ProtectAsync(other.Summary.Id);
+        Assert.True((await db.ProtectionSettingsAsync()).HideDetails);
+        note = (await db.GetAsync(note.Summary.Id))!;
+        await db.SaveAsync(note.Summary.Id, "edited", note.Version);
+        Assert.Equal("", Scalar(db, $"SELECT Title FROM Notes WHERE Id='{note.Summary.Id}'"));
+    }
+
+    [Fact]
+    public async Task VisibilityTurnedOffInTheFileWhileLockedIsTurnedBackOnAtUnlock()
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync(Password);
+        await db.SetProtectionSettingsAsync(true, 5);
+        await db.LockAsync();
+        Execute(db, "UPDATE Protection SET HideDetails=0 WHERE Id=1");
+
+        // With no protected note to compare, a later start reads the column alone.
+        await db.UnlockAsync(Password);
+        Assert.True((await Database.ProtectionSettingsAsync()).HideDetails);
+    }
+
+    [Fact]
     public async Task ShownDetailsStayShownAcrossUnlocks()
     {
         var db = Database;

@@ -116,7 +116,8 @@ public sealed partial class NoteDatabase
     /// <summary>
     /// Signs the current digests under the next generation. When accepting, the digests are rebuilt from
     /// all records instead of the queued ones and the generation also moves past the anchor; otherwise a
-    /// file older than the anchor is refused, so the anchor never moves back.
+    /// file older than the anchor, or one whose seal key is missing or cannot authenticate the anchor, is
+    /// refused, so the anchor never moves back.
     /// </summary>
     private void Reseal(SqliteConnection db, byte[] master, bool accept)
     {
@@ -132,7 +133,9 @@ public sealed partial class NoteDatabase
             }
             else
             {
-                if (AnchorAhead(anchor, generation, Scalar(db, "SELECT IntegritySeal FROM Protection WHERE Id=1") as byte[]))
+                // As at unlock, an anchor this key cannot authenticate was made under another seal key.
+                if (AnchorAhead(anchor, generation, Scalar(db, "SELECT IntegritySeal FROM Protection WHERE Id=1") as byte[])
+                    || anchor is null && AnchorStored())
                     throw new ArchiveIntegrityException();
                 Execute(db, RefreshQueued);
             }
@@ -145,13 +148,13 @@ public sealed partial class NoteDatabase
         finally { CryptographicOperations.ZeroMemory(key); }
     }
 
-    private byte[] IntegrityKey(SqliteConnection db, byte[] master, bool replaceUnreadable)
+    // Only the first seal and an accepted report create a key: a save finding none, or an unreadable one,
+    // runs on a file swapped or edited since the unlock checked it.
+    private byte[] IntegrityKey(SqliteConnection db, byte[] master, bool create)
     {
-        if (Scalar(db, "SELECT IntegrityKey FROM Protection WHERE Id=1") is byte[] wrapped)
-        {
-            if (TryUnwrap(master, wrapped, Context("vault", "integrity")) is { } existing) return existing;
-            if (!replaceUnreadable) throw new ArchiveIntegrityException();
-        }
+        if (Scalar(db, "SELECT IntegrityKey FROM Protection WHERE Id=1") is byte[] wrapped
+            && TryUnwrap(master, wrapped, Context("vault", "integrity")) is { } existing) return existing;
+        if (!create) throw new ArchiveIntegrityException();
         var key = SecretMemory.Random(32);
         // The sealed verifier records that a seal exists, so stripping the key later is detected.
         Execute(db, "UPDATE Protection SET IntegrityKey=$key,Verifier=$verifier WHERE Id=1",
@@ -171,8 +174,11 @@ public sealed partial class NoteDatabase
     // Columns edited outside the app may hold any type; a value that is not an integer can match no seal.
     private static long StoredGeneration(SqliteConnection db) => Scalar(db, "SELECT IntegrityGeneration FROM Protection WHERE Id=1") is long value ? value : -1;
 
-    private string VerifierContext(SqliteConnection db)
-        => Context("vault", Scalar(db, "SELECT IntegrityKey FROM Protection WHERE Id=1") is byte[] ? "verify:sealed" : "verify");
+    // A credential change keeps the pre-seal verifier only while it still opens under the previous master
+    // key, so it cannot recreate that proof on an archive whose seal was stripped. Setup has no previous key.
+    private string VerifierContext(SqliteConnection db, byte[]? previous)
+        => Context("vault", Scalar(db, "SELECT IntegrityKey FROM Protection WHERE Id=1") is not byte[]
+            && (previous is null || VerifierMatches(db, previous, "verify")) ? "verify" : "verify:sealed");
 
     private bool VerifierMatches(SqliteConnection db, byte[] key, params string[] kinds)
     {
