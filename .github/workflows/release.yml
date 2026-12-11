@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 # One release at a time, in push order: otherwise an older run that finishes last takes the Latest flag.
 concurrency:
@@ -26,12 +26,17 @@ jobs:
     # A manual run from another branch must not become the Latest release that installations update to.
     if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
+    # Write access only for this job; gh and vpk get the token from env, so checkout does not keep it in .git/config.
+    permissions:
+      contents: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           dotnet-version: "10.0.x"
 
@@ -117,7 +122,7 @@ jobs:
 
       # Kept with the workflow run, not in the release: users cannot install an unsigned Store package.
       - name: Upload Store package
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: MarkdownMkII-${{ steps.version.outputs.version }}-Store
           path: ${{ steps.store.outputs.file }}
@@ -127,6 +132,7 @@ jobs:
       - name: Publish Latest GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         shell: pwsh
         run: |
           $version = "${{ steps.version.outputs.version }}"
@@ -164,7 +170,7 @@ jobs:
       # A Store failure (for example a submission still in certification) never blocks the GitHub release.
       - name: Setup Microsoft Store CLI
         if: vars.MSSTORE_APP_ID != ''
-        uses: microsoft/microsoft-store-apppublisher@v1.2
+        uses: microsoft/microsoft-store-apppublisher@271384ce0e6e03162184c55b05392e8f4044aa78 # v1.2
 
       - name: Submit to Microsoft Store
         if: vars.MSSTORE_APP_ID != ''
