@@ -66,6 +66,17 @@ public sealed partial class EditorPage
         if (!ReferenceEquals(boundTab, ViewModel.CurrentNote)) LoadCurrentNote();
         else
         {
+            // ApplyText ignores edits during the lock, so one applied to the model meanwhile (an inserted
+            // attachment) would otherwise be undone by the next keystroke.
+            if (boundTab is not null)
+            {
+                EditorBox.Document.GetText(TextGetOptions.None, out var raw);
+                if (ReadEditorText(raw) != boundTab.Text)
+                {
+                    ApplyText(boundTab.Text, boundTab.CaretStart, 0);
+                    return;
+                }
+            }
             RefreshPreview(force: true);
             RebuildLineNumbers();
             RebuildMinimap();
