@@ -9,19 +9,23 @@ using MarkdownMkII.Core.Services;
 using MarkdownMkII.Core.Text;
 
 namespace MarkdownMkII.Storage;
-public sealed record ImportCandidate(string Path, string Title, long Size);
+/// <param name="Root">The folder the user selected (or the file's own folder): links in the file may read only files inside it.</param>
+public sealed record ImportCandidate(string Path, string Title, long Size, string? Root = null);
 public sealed record ImportResult(IReadOnlyList<string> NoteIds, IReadOnlyList<string> Warnings);
 public sealed class MarkdownTransfer(NoteDatabase database)
 {
     public static Task<IReadOnlyList<ImportCandidate>> InspectAsync(IEnumerable<string> paths, CancellationToken token = default) => Task.Run<IReadOnlyList<ImportCandidate>>(() =>
     {
         var result = new List<ImportCandidate>();
-        foreach (var path in paths.SelectMany(p => Directory.Exists(p) ? WorkspaceScanner.EnumerateMarkdownFiles(p) : [p]).Distinct(StringComparer.OrdinalIgnoreCase))
+        var files = paths.SelectMany(p => Directory.Exists(p)
+            ? WorkspaceScanner.EnumerateMarkdownFiles(p).Select(file => (File: file, Root: Path.GetFullPath(p)))
+            : [(File: p, Root: Path.GetDirectoryName(Path.GetFullPath(p))!)]);
+        foreach (var (path, root) in files.DistinctBy(f => f.File, StringComparer.OrdinalIgnoreCase))
         {
             token.ThrowIfCancellationRequested();
             if (!DocumentStore.IsMarkdown(path) || !File.Exists(path))
                 continue;
-            result.Add(new(Path.GetFullPath(path), Path.GetFileNameWithoutExtension(path), new FileInfo(path).Length));
+            result.Add(new(Path.GetFullPath(path), Path.GetFileNameWithoutExtension(path), new FileInfo(path).Length, root));
         }
 
         return result;
@@ -34,11 +38,12 @@ public sealed class MarkdownTransfer(NoteDatabase database)
 
     private async Task<ImportResult> ImportCoreAsync(IEnumerable<ImportCandidate> selection, CancellationToken token, bool includeAttachments)
     {
-        var notes = new List<(string Path, string Id)>();
+        var notes = new List<(string Path, string Id, string Root)>();
         var warnings = new List<string>();
         foreach (var item in selection.DistinctBy(i => Path.GetFullPath(i.Path), StringComparer.OrdinalIgnoreCase))
         {
             token.ThrowIfCancellationRequested();
+            var root = Path.GetFullPath(item.Root ?? Path.GetDirectoryName(Path.GetFullPath(item.Path))!);
             try
             {
                 var snapshot = await new DocumentStore().LoadAsync(item.Path, token);
@@ -46,7 +51,7 @@ public sealed class MarkdownTransfer(NoteDatabase database)
                 var previous = await database.FindImportAsync(item.Path, hash);
                 if (previous is not null)
                 {
-                    notes.Add((item.Path, previous.Summary.Id));
+                    notes.Add((item.Path, previous.Summary.Id, root));
                     continue;
                 }
 
@@ -64,7 +69,7 @@ public sealed class MarkdownTransfer(NoteDatabase database)
                 Enum.TryParse<NoteColor>(fields.GetValueOrDefault("mkii_color"), true, out var color);
                 await database.UpdateMetadataAsync(note.Summary.Id, note.Summary.Title, favorite, color, categoryId, metadata.Tags);
                 await database.RememberImportAsync(item.Path, hash, note.Summary.Id);
-                notes.Add((item.Path, note.Summary.Id));
+                notes.Add((item.Path, note.Summary.Id, root));
             }
             catch (Exception ex)when (ex is IOException or UnauthorizedAccessException)
             {
@@ -73,7 +78,7 @@ public sealed class MarkdownTransfer(NoteDatabase database)
         }
 
         var paths = notes.ToDictionary(n => Path.GetFullPath(n.Path), n => n.Id, StringComparer.OrdinalIgnoreCase);
-        foreach (var(path, noteId)in notes)
+        foreach (var(path, noteId, root)in notes)
         {
             token.ThrowIfCancellationRequested();
             var note = await database.GetAsync(noteId, token);
@@ -84,44 +89,32 @@ public sealed class MarkdownTransfer(NoteDatabase database)
             foreach (var link in MarkdownReference.Parse(markdown))
             {
                 var url = link.Target;
-                if (url.Length == 0 || url.StartsWith('#') || Uri.TryCreate(url, UriKind.Absolute, out var absolute) && absolute.Scheme != "file")
+                if (url.Length == 0 || url.StartsWith('#') || !link.Wiki && IsExternal(url))
                     continue;
                 var parts = url.Split('#', 2);
-                string full;
-                try
-                {
-                    full = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(path)!, Uri.UnescapeDataString(parts[0])));
-                }
-                catch (ArgumentException)
-                {
-                    continue;
-                }
-
+                var fragment = parts.Length > 1 ? "#" + parts[1] : "";
+                var full = ResolvePath(Path.GetDirectoryName(path)!, parts[0]);
                 string? target = null;
-                var notePath = link.Wiki && !link.Image && !DocumentStore.IsMarkdown(full) ? full + ".md" : full;
-                if (!link.Image && paths.TryGetValue(notePath, out var targetId))
-                    target = "note://" + targetId + (parts.Length > 1 ? "#" + parts[1] : "");
+                if (full is not null && !link.Image && paths.TryGetValue(link.Wiki && !DocumentStore.IsMarkdown(full) ? full + ".md" : full, out var targetId))
+                    target = "note://" + targetId + fragment;
                 else if (link.Wiki && !link.Image)
                 {
                     var matches = await database.ResolveAsync(parts[0], token);
                     if (matches.Count == 1)
-                        target = "note://" + matches[0].Id + (parts.Length > 1 ? "#" + parts[1] : "");
+                        target = "note://" + matches[0].Id + fragment;
                 }
 
-                if (target is null && !DocumentStore.IsMarkdown(full) && File.Exists(full))
+                if (target is null && includeAttachments && full is not null && !DocumentStore.IsMarkdown(full) && IsUnder(root, full) && IsPlainFile(root, full))
                 {
-                    if (includeAttachments)
+                    try
                     {
-                        try
-                        {
-                            using var input = File.OpenRead(full);
-                            var asset = await database.AddAttachmentAsync(input, Path.GetFileName(full), token, noteId);
-                            target = "attachment://" + asset;
-                        }
-                        catch (Exception ex)when (ex is IOException or UnauthorizedAccessException)
-                        {
-                            warnings.Add(Path.GetFileName(full) + ": " + ex.Message);
-                        }
+                        using var input = File.OpenRead(full);
+                        var asset = await database.AddAttachmentAsync(input, Path.GetFileName(full), token, noteId);
+                        target = "attachment://" + asset;
+                    }
+                    catch (Exception ex)when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        warnings.Add(Path.GetFileName(full) + ": " + ex.Message);
                     }
                 }
 
@@ -141,6 +134,59 @@ public sealed class MarkdownTransfer(NoteDatabase database)
         }
 
         return new(notes.Select(n => n.Id).ToArray(), warnings.Distinct().ToArray());
+    }
+
+    private static bool IsExternal(string url) => !LocalPaths.IsNetworkPath(url) && !Path.IsPathRooted(url)
+        && !url.StartsWith("file:", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(url, UriKind.Absolute, out _);
+
+    /// <summary>The local file a link names, inside <paramref name="root"/>; lexical only, so it touches no file.</summary>
+    internal static string? LocalTarget(string root, string baseDirectory, string target)
+        => ResolvePath(baseDirectory, target) is { } full && IsUnder(Path.GetFullPath(root), full) ? full : null;
+
+    // Untrusted text: network and device paths are refused before anything can reach the file system.
+    private static string? ResolvePath(string baseDirectory, string target)
+    {
+        if (LocalPaths.IsNetworkPath(target))
+            return null;
+        var local = Uri.UnescapeDataString(target);
+        if (target.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!Uri.TryCreate(target, UriKind.Absolute, out var uri) || !uri.IsFile || uri.IsUnc)
+                return null;
+            local = uri.LocalPath;
+        }
+
+        if (LocalPaths.IsNetworkPath(local))
+            return null;
+        try
+        {
+            return Path.GetFullPath(Path.Combine(baseDirectory, local));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsUnder(string root, string path)
+        => path.StartsWith(Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+    // A symbolic link or junction under the root could point anywhere, so none is followed. Folders are
+    // checked from the root down, before any path through them is opened.
+    private static bool IsPlainFile(string root, string path)
+    {
+        var chain = new List<string>();
+        for (var item = path; item.Length > Path.TrimEndingDirectorySeparator(root).Length; item = Path.GetDirectoryName(item)!)
+            chain.Add(item);
+        chain.Reverse();
+        foreach (var item in chain)
+        {
+            FileSystemInfo info = item == path ? new FileInfo(item) : new DirectoryInfo(item);
+            if (!info.Exists || info.LinkTarget is not null)
+                return false;
+        }
+
+        return chain.Count > 0;
     }
 
     public async Task ExportAsync(IEnumerable<string> ids, string folder, CancellationToken token = default)
