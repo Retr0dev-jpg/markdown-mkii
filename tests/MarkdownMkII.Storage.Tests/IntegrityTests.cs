@@ -239,8 +239,12 @@ public sealed class IntegrityTests : IDisposable
         Assert.True(restored.IntegrityReport!.RolledBack);
     }
 
-    [Fact]
-    public async Task SavingOnTopOfAnOlderCopyIsRefusedInsteadOfMovingTheAnchorBack()
+    [Theory]
+    [InlineData(null)]
+    // Only the first seal and an accepted report create a seal key, never a save.
+    [InlineData("NULL")]
+    [InlineData("'text'")]
+    public async Task SavingOnTopOfAnOlderCopyIsRefusedInsteadOfMovingTheAnchorBack(string? sealKey)
     {
         var db = Open();
         await db.ConfigureProtectionAsync(Password);
@@ -250,9 +254,29 @@ public sealed class IntegrityTests : IDisposable
         var anchored = AnchorValue();
         // The app keeps no connection to the file between operations, so it can be swapped while unlocked.
         ReplaceArchive("older.db");
+        if (sealKey is not null) Raw(db, $"UPDATE Protection SET IntegrityKey={sealKey} WHERE Id=1");
         var older = (await db.GetAsync(note.Summary.Id))!;
 
         await Assert.ThrowsAsync<ArchiveIntegrityException>(() => db.SaveAsync(note.Summary.Id, "edited", older.Version));
+        Assert.Equal(anchored, AnchorValue());
+    }
+
+    [Fact]
+    public async Task SavingOnTopOfAnOlderCopyUnderAReplacedSealKeyIsRefused()
+    {
+        var db = Open();
+        await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Private", "old");
+        await db.BackupAsync(PathFor("older.db"));
+        await db.LockAsync();
+        Raw(db, "UPDATE Protection SET IntegrityKey=NULL WHERE Id=1");
+        await db.UnlockAsync(Password);
+        await db.AcceptIntegrityAsync();
+        var anchored = AnchorValue();
+        // The copy keeps the seal key that accepting replaced, which cannot authenticate the anchor.
+        ReplaceArchive("older.db");
+
+        await Assert.ThrowsAsync<ArchiveIntegrityException>(() => db.SaveAsync(note.Summary.Id, "edited", note.Version));
         Assert.Equal(anchored, AnchorValue());
     }
 
