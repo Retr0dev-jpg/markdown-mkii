@@ -65,9 +65,10 @@ public partial class EditorViewModel
         var overwrite = localOverwrite?.Allows(path, File.GetLastWriteTimeUtc(path)) == true;
         if (!overwrite && DocumentStore.IsNewerOnDisk(path, tab.FileWriteTimeUtc))
             throw new LocalFileConflictException();
-        await localFiles.SaveAsync(path, pending.Snapshot.Text, tab.FileProfile);
+        // The stamp read right after the write: reading it here, after the await, could take another program's write for ours.
+        var saved = await localFiles.SaveAsync(path, pending.Snapshot.Text, tab.FileProfile);
         localOverwrite = null;
-        tab.CompleteLocalSave(pending.Snapshot, File.GetLastWriteTimeUtc(path));
+        tab.CompleteLocalSave(pending.Snapshot, saved.LastWriteTimeUtc, saved.Profile);
     }
 
     /// <summary>Asks whether to reload or overwrite a file changed by another program; true when the conflict is resolved.</summary>
@@ -160,8 +161,8 @@ public partial class EditorViewModel
             var file = await FilePickerService.SaveMarkdownAsync(Path.GetFileName(path));
             if (file is null || !ReferenceEquals(tab, CurrentNote))
                 return false;
-            await localFiles.SaveAsync(file.Path, snapshot.Text, tab.FileProfile);
-            tab.MoveLocalFile(file.Path, File.GetLastWriteTimeUtc(file.Path), snapshot);
+            var saved = await localFiles.SaveAsync(file.Path, snapshot.Text, tab.FileProfile);
+            tab.MoveLocalFile(file.Path, saved.LastWriteTimeUtc, snapshot, saved.Profile);
             localOverwrite = null;
             localConflictDismissed = false;
             return true;

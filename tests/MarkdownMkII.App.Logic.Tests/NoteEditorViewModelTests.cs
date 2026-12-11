@@ -73,6 +73,22 @@ public sealed class NoteEditorViewModelTests
     }
 
     [Fact]
+    public void LocalSaveKeepsTheEncodingTheFileWasWrittenWith()
+    {
+        // A character Windows-1252 cannot hold makes the codec write UTF-8 with a BOM; later saves must not switch back.
+        var ansi = new TextFileProfile(TextEncodingKind.Windows1252, NewlineKind.Crlf);
+        var utf8 = new TextFileProfile(TextEncodingKind.Utf8Bom, NewlineKind.Crlf);
+        var tab = new NoteEditorViewModel();
+        tab.LoadLocalFile(new() { Path = Path.Combine(Path.GetTempPath(), "ansi.md"), Text = "café", Profile = ansi });
+        tab.SetTextFromEditor("café 你好", 7, 0);
+
+        tab.CompleteLocalSave(tab.CaptureSaveSnapshot(), DateTimeOffset.UtcNow, utf8);
+        Assert.Equal(utf8, tab.FileProfile);
+        tab.CompleteLocalSave(tab.CaptureSaveSnapshot(), DateTimeOffset.UtcNow);
+        Assert.Equal(utf8, tab.FileProfile);
+    }
+
+    [Fact]
     public void ClearingLocalFileForgetsItsPath()
     {
         var tab = new NoteEditorViewModel();

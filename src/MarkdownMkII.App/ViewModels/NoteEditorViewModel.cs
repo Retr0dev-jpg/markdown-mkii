@@ -59,26 +59,25 @@ public partial class NoteEditorViewModel : ObservableObject
     }
     /// <summary>Accepts the disk version after a reload, once the editor already shows its text.</summary>
     internal void MarkLocalFileLoaded(DocumentSnapshot file)
-    {
-        FileProfile = file.Profile;
-        CompleteLocalSave(new EditorSaveSnapshot(file.Text), file.LastWriteTimeUtc);
-    }
+        => CompleteLocalSave(new EditorSaveSnapshot(file.Text), file.LastWriteTimeUtc, file.Profile);
     /// <summary>The text last loaded or saved, which discarding the changes returns to.</summary>
     internal string? SavedText => savedSnapshot?.Text;
 
     /// <summary>Continues editing the copy just written at <paramref name="path"/>, after the original could not be saved.</summary>
-    internal void MoveLocalFile(string path, DateTimeOffset writeTimeUtc, EditorSaveSnapshot snapshot)
+    internal void MoveLocalFile(string path, DateTimeOffset writeTimeUtc, EditorSaveSnapshot snapshot, TextFileProfile? profile = null)
     {
         FilePath = Path.GetFullPath(path);
         Title = Path.GetFileNameWithoutExtension(FilePath);
-        CompleteLocalSave(snapshot, writeTimeUtc);
+        CompleteLocalSave(snapshot, writeTimeUtc, profile);
         // Relative links and images now resolve against the new folder.
         ForgetParseInputs();
         Reparse();
     }
 
-    internal void CompleteLocalSave(EditorSaveSnapshot snapshot, DateTimeOffset writeTimeUtc)
+    /// <param name="profile">The encoding the file was written with, which differs from the requested one when the text needed UTF-8.</param>
+    internal void CompleteLocalSave(EditorSaveSnapshot snapshot, DateTimeOffset writeTimeUtc, TextFileProfile? profile = null)
     {
+        if (profile is not null) FileProfile = profile;
         FileWriteTimeUtc = writeTimeUtc;
         savedSnapshot = snapshot;
         UpdateDirtyState();
