@@ -332,9 +332,6 @@ public static partial class MarkdownEditing
         return RebuildLines(rebuilt, text, map.OffsetOfLine(open), 0);
     }
 
-    public static EditResult? UnwrapCallout(string text, int start, int length)
-        => CalloutToQuote(text, start, length);
-
     public static EditResult? CycleCalloutKind(string text, int start, int length)
     {
         text ??= string.Empty;

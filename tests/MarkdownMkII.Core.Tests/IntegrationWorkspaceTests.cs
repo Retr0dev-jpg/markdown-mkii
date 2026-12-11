@@ -220,7 +220,6 @@ public partial class FoldGitSnippetTests
         Assert.Contains("> said", quoted!.Value.Text, StringComparison.Ordinal);
         Assert.DoesNotContain(":::", quoted.Value.Text, StringComparison.Ordinal);
         Assert.Null(MarkdownEditing.CalloutToQuote("plain\n", 0, 0));
-        Assert.Null(MarkdownEditing.UnwrapCallout("plain\n", 0, 0));
 
         var tasks = MarkdownEditing.LinesToTaskList("hello\nworld\n", 0, 12);
         Assert.NotNull(tasks);
@@ -298,7 +297,7 @@ public partial class FoldGitSnippetTests
     [Fact]
     public void Regex_Descriptions_Worktrees_GitGraph_And_Edits()
     {
-        var duplicated = MarkdownEditing.DuplicateLine("a\nb\n", 0, 0);
+        var duplicated = MarkdownEditing.DuplicateLines("a\nb\n", 0, 0);
         Assert.Contains("a\na\n", duplicated.Text, StringComparison.Ordinal);
         var callout = MarkdownEditing.InsertCallout("body", 0, 4, "tip");
         Assert.Contains(":::tip", callout.Text, StringComparison.Ordinal);

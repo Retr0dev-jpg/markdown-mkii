@@ -19,32 +19,6 @@ public enum NewlineKind
 public sealed record TextFileProfile(TextEncodingKind Encoding, NewlineKind Newline)
 {
     public static TextFileProfile Utf8Lf { get; } = new(TextEncodingKind.Utf8, NewlineKind.Lf);
-
-    public string StatusLabel
-        => EncodingLabel(Encoding) + " · " + (Newline == NewlineKind.Crlf ? "CRLF" : "LF");
-
-    public TextFileProfile WithNewline(NewlineKind newline) => this with { Newline = newline };
-
-    public TextFileProfile NextEncoding()
-        => this with
-        {
-            Encoding = Encoding switch
-            {
-                TextEncodingKind.Utf8 => TextEncodingKind.Utf8Bom,
-                TextEncodingKind.Utf8Bom => TextEncodingKind.Utf16Le,
-                TextEncodingKind.Utf16Le => TextEncodingKind.Utf16Be,
-                _ => TextEncodingKind.Utf8
-            }
-        };
-
-    private static string EncodingLabel(TextEncodingKind encoding)
-        => encoding switch
-        {
-            TextEncodingKind.Utf8Bom => "UTF-8 BOM",
-            TextEncodingKind.Utf16Le => "UTF-16 LE",
-            TextEncodingKind.Utf16Be => "UTF-16 BE",
-            _ => "UTF-8"
-        };
 }
 
 public static class TextFileCodec

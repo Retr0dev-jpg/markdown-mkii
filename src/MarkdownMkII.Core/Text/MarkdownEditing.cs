@@ -422,22 +422,6 @@ public static partial class MarkdownEditing
         return new EditResult(rebuilt, caret, 0);
     }
 
-    public static EditResult DuplicateLine(string text, int start, int length)
-    {
-        text ??= string.Empty;
-        if (text.Length == 0)
-        {
-            return new EditResult(text, 0, 0);
-        }
-
-        var map = new LineMap(text);
-        var (first, last) = SelectedLines(map, start, length);
-        var spanStart = map.OffsetOfLine(first);
-        var spanEnd = map.OffsetOfLine(last + 1);
-        var result = DuplicateLines(text, spanStart, spanEnd - spanStart);
-        return result with { SelectionLength = 0 };
-    }
-
     public static (int Start, int Length) LineSelection(string text, int start, int length)
     {
         text ??= string.Empty;

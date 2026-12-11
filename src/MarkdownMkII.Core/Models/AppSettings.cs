@@ -90,8 +90,6 @@ public sealed class AppearanceSettings
 
     public WindowBackdrop Backdrop { get; set; } = WindowBackdrop.Mica;
 
-    public bool ShowNavigationLabels { get; set; }
-
     public bool RememberWindowPlacement { get; set; } = true;
 
     public WindowPlacement? Window { get; set; }

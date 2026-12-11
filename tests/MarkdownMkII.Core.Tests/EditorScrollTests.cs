@@ -9,7 +9,7 @@ public class ScrollSyncGateTests
     {
         var gate = new ScrollSyncGate();
         Assert.False(gate.Changed(ScrollPane.Editor, intermediate: true));
-        Assert.Null(gate.Pending);
+        Assert.Null(gate.Take());
         Assert.True(gate.Changed(ScrollPane.Editor, intermediate: false));
         Assert.False(gate.Changed(ScrollPane.Editor, intermediate: false));
         Assert.Equal(ScrollPane.Editor, gate.Take());
@@ -23,9 +23,9 @@ public class ScrollSyncGateTests
         gate.Driving(ScrollPane.Preview);
         Assert.False(gate.Changed(ScrollPane.Preview, intermediate: true));
         Assert.False(gate.Changed(ScrollPane.Preview, intermediate: false));
-        Assert.Null(gate.Pending);
+        Assert.Null(gate.Take());
         Assert.True(gate.Changed(ScrollPane.Preview, intermediate: false));
-        Assert.Equal(ScrollPane.Preview, gate.Pending);
+        Assert.Equal(ScrollPane.Preview, gate.Take());
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public class ScrollSyncGateTests
         var gate = new ScrollSyncGate();
         Assert.True(gate.Changed(ScrollPane.Editor, intermediate: false));
         gate.Driving(ScrollPane.Editor);
-        Assert.Null(gate.Pending);
+        Assert.Null(gate.Take());
     }
 
     [Fact]
@@ -68,7 +68,7 @@ public class ScrollSyncGateTests
         gate.Driving(ScrollPane.Editor);
         gate.Changed(ScrollPane.Preview, intermediate: false);
         gate.Reset();
-        Assert.Null(gate.Pending);
+        Assert.Null(gate.Take());
         Assert.True(gate.Changed(ScrollPane.Editor, intermediate: false));
     }
 }

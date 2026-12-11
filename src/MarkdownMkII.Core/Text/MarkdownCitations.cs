@@ -30,24 +30,6 @@ public static class MarkdownCitations
         return keys.ToList();
     }
 
-    public static string Format(IReadOnlyList<string> keys, string heading = "References")
-    {
-        heading = string.IsNullOrWhiteSpace(heading) ? "References" : heading.Trim();
-        var builder = new System.Text.StringBuilder();
-        builder.Append("## ").Append(heading).AppendLine().AppendLine();
-        if (keys is null || keys.Count == 0)
-        {
-            return builder.ToString();
-        }
-
-        foreach (var key in keys)
-        {
-            builder.Append("- [@").Append(key).AppendLine("]");
-        }
-
-        return builder.ToString();
-    }
-
     public static EditResult Upsert(string markdown, string heading = "References")
     {
         var keys = Keys(markdown);

@@ -12,9 +12,6 @@ public sealed class ScrollSyncGate
     private bool editorEcho, previewEcho;
     private ScrollPane? pending;
 
-    /// <summary>The pane whose user scroll waits to be applied to the other pane.</summary>
-    public ScrollPane? Pending => pending;
-
     /// <summary>Call before the app scrolls <paramref name="pane"/> to follow the other one.</summary>
     public void Driving(ScrollPane pane)
     {

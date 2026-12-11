@@ -1,5 +1,4 @@
-﻿using System.Globalization;
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 
 namespace MarkdownMkII.Core.Text;
 
@@ -92,12 +91,5 @@ public static class WordStats
         start = Math.Clamp(start, 0, text.Length);
         var end = start + Math.Clamp(length, 0, text.Length - start);
         return start >= end ? string.Empty : text[start..end];
-    }
-
-    public static string FormatReadingTime(TimeSpan time, CultureInfo? culture = null)
-    {
-        culture ??= CultureInfo.CurrentCulture;
-        var minutes = Math.Max(1, (int)Math.Ceiling(time.TotalMinutes));
-        return minutes.ToString(culture);
     }
 }

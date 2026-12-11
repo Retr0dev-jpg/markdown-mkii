@@ -282,7 +282,7 @@ public class TextEditingRegressionTests
         Assert.Equal("aaa" + newline + "ccc" + newline + "bbb", moved.Text);
         Assert.Equal(moved.Text.Length - 1, moved.SelectionStart);
         Assert.Equal(0, moved.SelectionLength);
-        var duplicate = MarkdownEditing.DuplicateLine("aaa" + newline + "bbb", 3 + newline.Length, 0);
+        var duplicate = MarkdownEditing.DuplicateLines("aaa" + newline + "bbb", 3 + newline.Length, 0);
         Assert.Equal("aaa" + newline + "bbb" + newline + "bbb", duplicate.Text);
         Assert.Equal(duplicate.Text.Length - 3, duplicate.SelectionStart);
     }
