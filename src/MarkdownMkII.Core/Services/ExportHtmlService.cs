@@ -1,7 +1,9 @@
 ﻿using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
-using MarkdownMkII.Core.Highlight;
+using Markdig.Extensions.Yaml;
+using Markdig.Syntax;
+using MarkdownMkII.Core.Markdown;
 using MarkdownMkII.Core.Models;
 using MarkdownMkII.Core.Preview;
 using MarkdownMkII.Core.Text;
@@ -10,28 +12,28 @@ namespace MarkdownMkII.Core.Services;
 
 public static partial class ExportHtmlService
 {
-    [GeneratedRegex(@"<pre><code(?:\s+class=""language-([^""]+)"")?>([\s\S]*?)</code></pre>", RegexOptions.IgnoreCase)]
-    private static partial Regex CodeBlockRegex();
-
-    public static string Export(string markdown, string? title = null, ExportSettings? settings = null, string? documentPath = null)
+    public static string Export(string markdown, string? title = null, ExportSettings? settings = null)
     {
         settings ??= new ExportSettings();
         markdown ??= string.Empty;
-        var parsed = DocumentParser.Parse(markdown, documentPath);
+        // One parse with the export pipeline gives the body, the outline (with the body's heading ids) and the front matter.
+        var document = Markdig.Markdown.Parse(markdown, PipelineFactory.Export);
+        var frontMatter = ReadFrontMatter(document);
+        var outline = TocExtractor.Extract(document);
         if (string.IsNullOrWhiteSpace(title))
         {
-            title = parsed.FrontMatter.TryGetValue("title", out var frontTitle)
+            title = frontMatter.TryGetValue("title", out var frontTitle)
                 ? frontTitle
-                : parsed.Outline.FirstOrDefault()?.Title ?? "Documento";
+                : outline.FirstOrDefault()?.Title ?? "Documento";
         }
 
         var dark = settings.EmbedCss && IsDark(settings.CssTheme);
-        var body = RewriteMarkdownHrefs(HighlightCodeBlocks(ExportRenderers.ToHtml(markdown, dark)));
+        var body = RewriteMarkdownHrefs(ExportRenderers.ToHtml(document, dark));
         var css = settings.EmbedCss ? EmbeddedCss(settings.CssTheme) : string.Empty;
-        var front = settings.IncludeFrontMatter && parsed.FrontMatter.Count > 0
-            ? RenderFrontMatter(parsed.FrontMatter)
+        var front = settings.IncludeFrontMatter && frontMatter.Count > 0
+            ? RenderFrontMatter(frontMatter)
             : string.Empty;
-        var toc = settings.IncludeToc ? RenderToc(parsed.Outline) : string.Empty;
+        var toc = settings.IncludeToc ? RenderToc(outline) : string.Empty;
 
         return "<!DOCTYPE html>\n<html lang=\"it\">\n<head>\n<meta charset=\"utf-8\" />\n"
             + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n"
@@ -40,54 +42,11 @@ public static partial class ExportHtmlService
             + front + "\n" + toc + body + "\n</article>\n</body>\n</html>\n";
     }
 
-    internal static string HighlightCodeBlocks(string html)
+    private static IReadOnlyDictionary<string, string> ReadFrontMatter(MarkdownDocument document)
     {
-        return CodeBlockRegex().Replace(html, match =>
-        {
-            var language = match.Groups[1].Success ? match.Groups[1].Value : string.Empty;
-            var decoded = WebUtility.HtmlDecode(match.Groups[2].Value);
-            var tokens = CodeTokenizer.Tokenize(decoded, language);
-            var builder = new StringBuilder(decoded.Length + 64);
-            builder.Append("<pre><code");
-            if (!string.IsNullOrWhiteSpace(language))
-            {
-                builder.Append(" class=\"language-").Append(LinkResolver.EncodeHtml(language)).Append('"');
-            }
-
-            builder.Append('>');
-            var cursor = 0;
-            foreach (var token in tokens)
-            {
-                if (token.Start > cursor)
-                {
-                    builder.Append(LinkResolver.EncodeHtml(decoded[cursor..token.Start]));
-                }
-
-                var slice = decoded.Substring(token.Start, token.Length);
-                if (token.Kind == CodeTokenKind.Plain)
-                {
-                    builder.Append(LinkResolver.EncodeHtml(slice));
-                }
-                else
-                {
-                    builder.Append("<span class=\"tok-")
-                        .Append(token.Kind.ToString().ToLowerInvariant())
-                        .Append("\">")
-                        .Append(LinkResolver.EncodeHtml(slice))
-                        .Append("</span>");
-                }
-
-                cursor = token.Start + token.Length;
-            }
-
-            if (cursor < decoded.Length)
-            {
-                builder.Append(LinkResolver.EncodeHtml(decoded[cursor..]));
-            }
-
-            builder.Append("</code></pre>");
-            return builder.ToString();
-        });
+        var block = document.OfType<YamlFrontMatterBlock>().FirstOrDefault();
+        FrontMatter.TryParse(block?.Lines.ToString(), out var fields);
+        return fields;
     }
 
     private static string RenderFrontMatter(IReadOnlyDictionary<string, string> fields)

@@ -1,4 +1,5 @@
-﻿using MarkdownMkII.Core.Models;
+﻿using System.Text.RegularExpressions;
+using MarkdownMkII.Core.Models;
 using MarkdownMkII.Core.Services;
 
 namespace MarkdownMkII.Core.Tests;
@@ -30,6 +31,31 @@ public class ExportTests
         var html = ExportHtmlService.Export("```csharp\nvar x = 1;\n```");
         Assert.Contains("tok-keyword", html);
         Assert.Contains("language-csharp", html);
+    }
+
+    [Fact]
+    public void Toc_Links_Match_The_Ids_Of_Headings_With_Inline_Html()
+    {
+        var html = ExportHtmlService.Export("# A <span>b</span>\n\ntext");
+        var target = Regex.Match(html, "<nav class=\"toc\"><ol><li class=\"toc-1\"><a href=\"#([^\"]+)\">").Groups[1].Value;
+        Assert.NotEmpty(target);
+        Assert.Contains("<h1 id=\"" + target + "\"", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Code_Block_Language_Is_Encoded_Once()
+    {
+        var html = ExportHtmlService.Export("```a&b\nz\n```\n");
+        Assert.Contains("class=\"language-a&amp;b\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("&amp;amp;", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Raw_Html_Code_Blocks_Keep_Their_Markup()
+    {
+        var html = ExportHtmlService.Export("<pre><code><span style=\"color:red\">warn</span></code></pre>\n");
+        Assert.Contains("<span style=\"color:red\">warn</span>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("&lt;span", html, StringComparison.Ordinal);
     }
 
     [Theory]
