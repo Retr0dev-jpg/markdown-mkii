@@ -281,6 +281,7 @@
   <data name="CmdHistory.Label" xml:space="preserve"><value>Local history</value></data>
   <data name="VaultIssuesEmpty" xml:space="preserve"><value>No issues in the vault.</value></data>
   <data name="HistoryEmpty" xml:space="preserve"><value>No previous versions.</value></data>
+  <data name="HistorySearch" xml:space="preserve"><value>Search versions…</value></data>
   <data name="CmdExtractNote.Label" xml:space="preserve"><value>Extract to note</value></data>
   <data name="CmdLinkify.Label" xml:space="preserve"><value>Linkify mentions</value></data>
   <data name="CmdCopyWikilink.Label" xml:space="preserve"><value>Copy wikilink</value></data>
@@ -1127,6 +1128,7 @@
   <data name="ArchiveImportWarnings" xml:space="preserve"><value>Import results</value></data>
   <data name="ArchiveNewCategory" xml:space="preserve"><value>Or create a category…</value></data>
   <data name="ArchiveOpenFailed" xml:space="preserve"><value>Could not open the archive.</value></data>
+  <data name="NoteOpenFailed" xml:space="preserve"><value>Could not open the note</value></data>
   <data name="ArchiveRemoveTag" xml:space="preserve"><value>Remove tag</value></data>
   <data name="ArchiveRestoreBackup" xml:space="preserve"><value>Restore backup</value></data>
   <data name="ArchiveRestoreDescription" xml:space="preserve"><value>The backup will replace your archive and preferences. A copy of the current data will be saved first.</value></data>

@@ -281,6 +281,7 @@
   <data name="CmdHistory.Label" xml:space="preserve"><value>Cronologia locale</value></data>
   <data name="VaultIssuesEmpty" xml:space="preserve"><value>Nessun avviso nel vault.</value></data>
   <data name="HistoryEmpty" xml:space="preserve"><value>Nessuna versione precedente.</value></data>
+  <data name="HistorySearch" xml:space="preserve"><value>Cerca versioni…</value></data>
   <data name="CmdExtractNote.Label" xml:space="preserve"><value>Estrai in nota</value></data>
   <data name="CmdLinkify.Label" xml:space="preserve"><value>Collega menzioni</value></data>
   <data name="CmdCopyWikilink.Label" xml:space="preserve"><value>Copia wikilink</value></data>
@@ -1127,6 +1128,7 @@
   <data name="ArchiveImportWarnings" xml:space="preserve"><value>Risultato dell’importazione</value></data>
   <data name="ArchiveNewCategory" xml:space="preserve"><value>Oppure crea una categoria…</value></data>
   <data name="ArchiveOpenFailed" xml:space="preserve"><value>Impossibile aprire l’archivio.</value></data>
+  <data name="NoteOpenFailed" xml:space="preserve"><value>Impossibile aprire la nota</value></data>
   <data name="ArchiveRemoveTag" xml:space="preserve"><value>Rimuovi tag</value></data>
   <data name="ArchiveRestoreBackup" xml:space="preserve"><value>Ripristina backup</value></data>
   <data name="ArchiveRestoreDescription" xml:space="preserve"><value>Il backup sostituirà l’archivio e le preferenze. Prima verrà conservata una copia dei dati attuali.</value></data>

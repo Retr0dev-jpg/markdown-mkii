@@ -191,6 +191,7 @@ public partial class EditorViewModel
         if (NoteSecurity.Blocking || !await NoteSecurity.EnsureNoteAccessAsync(id)) return;
         if (HasVolatileProtectedDraft && !await NoteSecurity.EnsureUnlockedAsync()) return;
         var session = NoteArchive.Database.SessionVersion;
+        string? failure = null;
         await navigationGate.WaitAsync();
         try
         {
@@ -217,13 +218,17 @@ public partial class EditorViewModel
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Archive", "Apertura nota non riuscita", ex);
-            SaveError = Strings.T("ArchiveOpenFailed");
+            DiagnosticsService.LogError("Archive", "Opening the note failed", ex);
+            failure = ex.Message;
         }
         finally
         {
             navigationGate.Release();
         }
+
+        // Not the save status: its Retry button would retry a save, not the open.
+        if (failure is not null)
+            await ArchiveDialogs.MessageAsync(Strings.T("NoteOpenFailed"), failure);
     }
 
     [RelayCommand]
@@ -322,8 +327,14 @@ public partial class EditorViewModel
         if (!ReferenceEquals(tab, CurrentNote) || NoteSecurity.Blocking)
             return;
         var items = await NoteArchive.Database.RevisionsAsync(id);
+        if (items.Count == 0)
+        {
+            await ArchiveDialogs.MessageAsync(Strings.T("CmdHistory.Label"), Strings.T("HistoryEmpty"));
+            return;
+        }
+
         var labels = items.Select((r, i) => $"{r.Created.LocalDateTime:g} · {i + 1}").ToArray();
-        var chosen = await host.PickAsync(Strings.T("CmdHistory.Label"), Strings.T("HistoryEmpty"), labels);
+        var chosen = await host.PickAsync(Strings.T("CmdHistory.Label"), Strings.T("HistorySearch"), labels);
         var index = Array.IndexOf(labels, chosen);
         if (index < 0)
             return;
