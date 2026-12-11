@@ -32,12 +32,12 @@ dotnet build src/MarkdownMkII.App -p:Platform=x64 -p:WindowsPackageType=MSIX -p:
 
 Formulas and diagrams come from two separate LGPL v3 libraries, each with its own repository, tests, and NuGet releases: [MkTeX](https://github.com/Retr0dev-jpg/mktex) and [MkMermaid](https://github.com/Retr0dev-jpg/mkmermaid). Changes to formula or diagram syntax, layout, or SVG belong there; the app only adapts the scene to XAML (see [architecture](architecture.md#formulas-and-diagrams)).
 
-`MarkdownMkII.Core.csproj` references exact versions. `nuget.config` maps the `MkTeX` and `MkMermaid` packages to the local `.packages` folder (not versioned) and everything else to nuget.org, so restore never depends on a feed that might change. `scripts/fetch-libraries.ps1` reads the versions from the project and downloads the matching `.nupkg` from the library's GitHub release `v<version>`; files already present are skipped. `verify.ps1`, `build-store.ps1`, and both workflows run it before restoring.
+`MarkdownMkII.Core.csproj` references exact versions. `nuget.config` maps the `MkTeX` and `MkMermaid` packages to the local `.packages` folder (not versioned) and everything else to nuget.org, so restore never depends on a feed that might change. `scripts/fetch-libraries.ps1` reads the versions from the project and downloads the matching `.nupkg` from the library's GitHub release `v<version>`. A release asset can be replaced without any commit in this repository, so the script accepts a package only if its SHA-256 matches `scripts/libraries.sha256`. A package already in the feed is checked the same way and downloaded again if it differs, and a different copy of the same version in the NuGet cache is removed, because restore would keep using it. `verify.ps1`, `build-store.ps1`, and the workflows run the script before restoring.
 
 To update a library:
 
 1. Release it from its repository: raise `VersionPrefix`, update `CHANGELOG.md`, and push the `v<version>` tag. The release workflow attaches the package to the GitHub release and, when the `NUGET_API_KEY` secret is set, publishes it to nuget.org.
-2. Change the version in `MarkdownMkII.Core.csproj`, run `fetch-libraries.ps1`, and run the tests.
+2. Change the version in `MarkdownMkII.Core.csproj`, add the SHA-256 of the released package to `scripts/libraries.sha256` (the digest GitHub shows for the release asset, or `Get-FileHash` on the file you released), run `fetch-libraries.ps1`, and run the tests.
 
 To try a library change before releasing it, pack it (`dotnet pack -c Release -o <folder>` in the library repository, both libraries in the same folder) and copy the packages into the feed:
 
@@ -45,7 +45,7 @@ To try a library change before releasing it, pack it (`dotnet pack -c Release -o
 powershell -File scripts/fetch-libraries.ps1 -Source <folder>
 ```
 
-NuGet caches a package by id and version: after repacking the same version, delete `%USERPROFILE%\.nuget\packages\mktex\<version>` (or `mkmermaid`) before restoring, or raise the version.
+Copied packages are not verified. The script also removes a different copy of the same version from the NuGet cache, so the next restore uses the copied package; close Visual Studio first if it holds the files. The next run without `-Source` puts the verified release back in the feed and in the cache, so a local build cannot end up in a Store package by mistake.
 
 ## Tests
 
