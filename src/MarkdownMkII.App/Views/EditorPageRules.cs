@@ -31,6 +31,25 @@ internal static class EditorPageRules
     }
 
     /// <summary>
+    /// The folds as the outline list shows them. Folds move with every edit, while the outline comes from the last
+    /// parse, which typing can outdate: pruning against it would drop a moved fold, so the folds are pruned only against
+    /// a current outline, and a stale one gets them mapped back to its own lines.
+    /// </summary>
+    public static IReadOnlySet<int> OutlineFolds(NoteEditorViewModel tab)
+    {
+        if (tab.Parsed is not { } parsed) return tab.FoldedHeadings;
+        if (parsed.Text == tab.Text)
+        {
+            HeadingFold.Prune(tab.FoldedHeadings, tab.Outline, tab.Text);
+            return tab.FoldedHeadings;
+        }
+
+        var shown = new HashSet<int>(tab.FoldedHeadings);
+        HeadingFold.Remap(shown, tab.Text, parsed.Text);
+        return shown;
+    }
+
+    /// <summary>
     /// The line in the current text of the outline row for the heading on <paramref name="line"/>, with identifier
     /// <paramref name="id"/>; null when that heading is gone. The list comes from the last parse, which can predate the
     /// latest keystrokes (always so without Live preview): the row's line then follows the edits made since and must

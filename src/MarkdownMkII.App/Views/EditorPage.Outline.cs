@@ -90,8 +90,8 @@ public sealed partial class EditorPage
             return;
         }
 
-        HeadingFold.Prune(tab.FoldedHeadings, tab.Outline, tab.Text);
-        var visible = HeadingFold.Visible(tab.Outline, tab.FoldedHeadings);
+        var folds = EditorPageRules.OutlineFolds(tab);
+        var visible = HeadingFold.Visible(tab.Outline, folds);
         var filter = OutlineFilterBox?.Text?.Trim() ?? string.Empty;
         if (filter.Length > 0)
         {
@@ -106,7 +106,7 @@ public sealed partial class EditorPage
                 node.Title,
                 node.Id,
                 node.SourceLine,
-                tab.FoldedHeadings.Contains(node.SourceLine),
+                folds.Contains(node.SourceLine),
                 HeadingFold.HasBody(node)))
             .ToList();
         RebuildHeadingRail();
