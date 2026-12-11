@@ -55,4 +55,22 @@ public class InsertCommandTests
         Assert.Equal("This is an important claim[^1].\n\n[^1]: ", result.Text);
         Assert.Equal(result.Text.Length, result.SelectionStart);
     }
+
+    [Theory]
+    [InlineData("fi-FI")]
+    [InlineData("th-TH")]
+    public void TimestampIgnoresTheRegionalFormat(string culture)
+    {
+        var current = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(culture);
+            var stamp = MarkdownEditing.InsertTimestamp("", 0, 0, new DateTimeOffset(2026, 12, 11, 18, 0, 0, TimeSpan.Zero));
+            Assert.Equal("2026-12-11 18:00", stamp.Text);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = current;
+        }
+    }
 }

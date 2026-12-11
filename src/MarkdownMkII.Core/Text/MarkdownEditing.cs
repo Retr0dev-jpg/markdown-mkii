@@ -1136,7 +1136,7 @@ public static partial class MarkdownEditing
     };
 
     public static EditResult InsertTimestamp(string text, int start, int length, DateTimeOffset now)
-        => InsertText(text, start, length, now.ToString("yyyy-MM-dd HH:mm"));
+        => InsertText(text, start, length, now.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture));
 
     public static EditResult? ContinueBlockOnEnter(string text, int caret)
     {
