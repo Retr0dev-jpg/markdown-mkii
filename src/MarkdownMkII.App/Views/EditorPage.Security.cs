@@ -21,7 +21,7 @@ public sealed partial class EditorPage
                     boundTab.SetTextFromEditor(text, start, length);
                 }
             }
-            catch (Exception ex) { DiagnosticsService.LogError("Security", "Testo dell'editor non letto prima del blocco", ex); }
+            catch (Exception ex) { DiagnosticsService.LogError("Security", "Editor text not read before the lock", ex); }
         }
 
         composing = false;

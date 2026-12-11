@@ -31,7 +31,7 @@ public partial class EditorViewModel
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or FormatException)
         {
-            DiagnosticsService.LogError("Security", "Bozza protetta salvata non leggibile", ex);
+            DiagnosticsService.LogError("Security", "Stored protected draft is unreadable", ex);
             return null;
         }
     }
@@ -48,7 +48,7 @@ public partial class EditorViewModel
         if (protectedDraft is { } draft) CryptographicOperations.ZeroMemory(draft.Data);
         protectedDraft = null;
         try { if (File.Exists(DraftPath)) File.Delete(DraftPath); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { DiagnosticsService.LogError("Security", "Bozza protetta non eliminata", ex); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { DiagnosticsService.LogError("Security", "Protected draft not deleted", ex); }
     }
 
     [RelayCommand(CanExecute = nameof(CanProtectNote))]

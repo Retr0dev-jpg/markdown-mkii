@@ -1,6 +1,7 @@
 ﻿using MarkdownMkII.Services;
 using MarkdownMkII.Storage;
 using Microsoft.Data.Sqlite;
+using System.Globalization;
 using System.Text;
 
 namespace MarkdownMkII.App.Logic.Tests;
@@ -40,6 +41,30 @@ public sealed class RecoveryDocumentTests
             await db.CancelCredentialsAsync(prepared);
         }
         finally { await db.LockAsync(); SqliteConnection.ClearAllPools(); Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task FileNameUsesTheGregorianCalendarInLocalTime()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "mkii-recovery-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var db = new NoteDatabase(Path.Combine(root, "notes.db"));
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            using var prepared = await db.PrepareCredentialsAsync(CredentialChange.Configure, "", "test recovery passphrase");
+            Assert.NotNull(prepared);
+            CultureInfo.CurrentCulture = new CultureInfo("th-TH");
+            var name = RecoveryDocument.FileName(prepared);
+            Assert.EndsWith("-" + prepared.Created.ToLocalTime().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".txt", name);
+            Assert.StartsWith("MarkdownMkII-RecoveryFileStem-" + prepared.ArchiveId[..8], name);
+            await db.CancelCredentialsAsync(prepared);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+            await db.LockAsync(); SqliteConnection.ClearAllPools(); Directory.Delete(root, true);
+        }
     }
 
     [Fact]

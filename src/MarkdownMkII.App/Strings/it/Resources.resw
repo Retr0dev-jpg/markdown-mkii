@@ -1285,6 +1285,7 @@
   <data name="RecoveryDownloadFailed" xml:space="preserve"><value>Impossibile salvare il file. Scegli una destinazione e riprova.</value></data>
   <data name="RecoveryFileNotRemoved" xml:space="preserve"><value>Il nuovo codice di recupero non è stato attivato, ma non è stato possibile eliminarne il file. Eliminalo tu per non confonderlo con il codice attuale: {0}</value></data>
   <data name="RecoveryFileType" xml:space="preserve"><value>Codice di recupero</value></data>
+  <data name="RecoveryFileStem" xml:space="preserve"><value>Recupero</value></data>
   <data name="RecoveryArchive" xml:space="preserve"><value>Identificativo archivio</value></data>
   <data name="RecoveryCreated" xml:space="preserve"><value>Data di generazione</value></data>
   <data name="RecoveryInstructions" xml:space="preserve"><value>ATTIVAZIONE: questo codice diventa valido soltanto dopo aver confermato «Ho salvato il codice» nell’app. Se annulli, il codice precedente resta valido.

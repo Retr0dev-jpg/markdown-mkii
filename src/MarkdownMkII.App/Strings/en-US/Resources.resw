@@ -1285,6 +1285,7 @@
   <data name="RecoveryDownloadFailed" xml:space="preserve"><value>Unable to save the file. Choose a destination and try again.</value></data>
   <data name="RecoveryFileNotRemoved" xml:space="preserve"><value>The new recovery code was not activated, but its file could not be deleted. Delete it yourself so you do not mistake it for the current code: {0}</value></data>
   <data name="RecoveryFileType" xml:space="preserve"><value>Recovery code</value></data>
+  <data name="RecoveryFileStem" xml:space="preserve"><value>Recovery</value></data>
   <data name="RecoveryArchive" xml:space="preserve"><value>Archive identifier</value></data>
   <data name="RecoveryCreated" xml:space="preserve"><value>Generation date</value></data>
   <data name="RecoveryInstructions" xml:space="preserve"><value>ACTIVATION: this code becomes valid only after confirming “I have saved the code” in the app. If you cancel, the previous code remains valid.

@@ -44,7 +44,7 @@ public static class ArchiveReset
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Archive", "Reset completo non riuscito", ex);
+            DiagnosticsService.LogError("Archive", "Factory reset failed", ex);
             await ArchiveDialogs.MessageAsync(Strings.T("FactoryResetTitle"), Strings.T("FactoryResetFailed") + "\n\n" + ex.Message);
         }
     }
@@ -101,7 +101,7 @@ public static class ArchiveReset
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Archive", "Backup prima del reset non riuscito", ex);
+            DiagnosticsService.LogError("Archive", "Backup before the reset failed", ex);
         }
 
         await ArchiveDialogs.MessageAsync(Strings.T("FactoryResetTitle"), Strings.T("FactoryResetNoBackup"));

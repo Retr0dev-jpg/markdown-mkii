@@ -258,7 +258,7 @@ public static class NoteSecurity
             }
             catch (Exception ex)
             {
-                DiagnosticsService.LogError("Security", "Accettazione dello stato dell'archivio non riuscita", ex);
+                DiagnosticsService.LogError("Security", "Accepting the archive state failed", ex);
                 await FailureAsync();
             }
         }
@@ -431,22 +431,22 @@ public static class NoteSecurity
             CloseDialogs();
             Clearing?.Invoke(null, EventArgs.Empty);
         }
-        catch (Exception ex) { DiagnosticsService.LogError("Security", "Pulizia dell'interfaccia al blocco non riuscita", ex); }
+        catch (Exception ex) { DiagnosticsService.LogError("Security", "Clearing the interface on lock failed", ex); }
 
         try { await window!.Editor.SealAndCloseProtectedAsync(); }
         catch (Exception ex)
         {
             sealFailed = true;
-            DiagnosticsService.LogError("Security", "Sigillo della bozza protetta non riuscito", ex);
+            DiagnosticsService.LogError("Security", "Sealing the protected draft failed", ex);
         }
 
         // Formula, diagram and label caches are keyed by note text, protected notes included.
         Preview.PreviewCaches.Clear();
         try { await ClearAttachmentCacheAsync(); }
-        catch (Exception ex) { DiagnosticsService.LogError("Security", "Cache degli allegati non svuotata", ex); }
+        catch (Exception ex) { DiagnosticsService.LogError("Security", "Attachment cache not cleared", ex); }
 
         try { await NoteArchive.Database.LockAsync(); }
-        catch (Exception ex) { DiagnosticsService.LogError("Security", "Blocco delle note fallito", ex); }
+        catch (Exception ex) { DiagnosticsService.LogError("Security", "Locking the notes failed", ex); }
         finally
         {
             Blocking = NoteArchive.Database.IsUnlocked;
