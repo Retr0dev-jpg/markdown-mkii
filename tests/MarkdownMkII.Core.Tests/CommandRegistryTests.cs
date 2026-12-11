@@ -57,6 +57,11 @@ public sealed class CommandRegistryTests
         }
     }
 
+    // On Italian, German and French keyboards '[' and ']' need AltGr, which the dispatcher never borrows from typing.
+    [Fact]
+    public void DefaultShortcutsAvoidKeysThatNeedAltGrOnEuropeanLayouts()
+        => Assert.Empty(Palette.Value.Where(e => e.Shortcut is { } s && (s.EndsWith('[') || s.EndsWith(']'))).Select(e => e.Id + " " + e.Shortcut));
+
     private static Dictionary<string, string> ReadStrings(string language)
         => XDocument.Load(Path.Combine(FindRepoRoot(), "src", "MarkdownMkII.App", "Strings", language, "Resources.resw")).Root!
             .Elements("data").ToDictionary(e => (string)e.Attribute("name")!, e => (string?)e.Element("value") ?? "", StringComparer.Ordinal);

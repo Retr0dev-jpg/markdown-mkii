@@ -134,7 +134,7 @@ public static class EditorPalette
         new("moveHeadingUp", Strings.T("CmdMoveHeadingUp.Label"), vm.MoveHeadingUpCommand, "Alt+Up"),
         new("moveHeadingDown", Strings.T("CmdMoveHeadingDown.Label"), vm.MoveHeadingDownCommand, "Alt+Down"),
         new("selectHeading", Strings.T("CmdSelectHeading.Label"), vm.SelectHeadingCommand),
-        new("foldHeading", Strings.T("CmdFoldHeading.Label"), vm.ToggleFoldHeadingCommand, "Ctrl+Shift+["),
+        new("foldHeading", Strings.T("CmdFoldHeading.Label"), vm.ToggleFoldHeadingCommand, "Ctrl+Shift+Minus"),
         new("foldAll", Strings.T("CmdFoldAll.Label"), vm.FoldAllHeadingsCommand),
         new("unfoldAll", Strings.T("CmdUnfoldAll.Label"), vm.UnfoldAllHeadingsCommand),
         new("goToDefinition", Strings.T("CmdGoToDefinition.Label"), vm.GoToDefinitionCommand, "F12"),
