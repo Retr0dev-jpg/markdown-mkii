@@ -76,7 +76,7 @@ public partial class InfoViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Info", "Copia delle informazioni di diagnostica fallita", ex);
+            DiagnosticsService.LogError("Info", "Copying the diagnostic report failed", ex);
         }
     }
 
@@ -93,7 +93,7 @@ public partial class InfoViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Info", "Apertura della segnalazione fallita", ex);
+            DiagnosticsService.LogError("Info", "Opening the issue report failed", ex);
         }
     }
 
@@ -112,7 +112,7 @@ public partial class InfoViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Info", "Apertura log fallita", ex);
+            DiagnosticsService.LogError("Info", "Opening the log failed", ex);
         }
     }
 
