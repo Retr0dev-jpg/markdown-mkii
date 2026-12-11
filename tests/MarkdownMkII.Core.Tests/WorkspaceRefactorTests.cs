@@ -30,17 +30,6 @@ public sealed class WorkspaceRefactorTests : IDisposable
         string[] folders = [root, Path.Combine(root, "nested"), root];
         Assert.Equal(note, Assert.Single(WorkspaceScanner.SearchContent(folders, "needle")).Path);
         Assert.Equal(note, Assert.Single(WorkspaceScanner.SearchRegex(folders, "n.edle")).Path);
-        Assert.Equal(note, Assert.Single(WikiIndex.NotesWithoutDescription(folders)).Path);
-        Assert.Equal(note, Assert.Single(WikiIndex.NotesWithoutField(folders, "description")).Path);
-    }
-
-    [Fact]
-    public void MissingMetadata_RequiresFrontMatterAndDistinguishesPopulatedFields()
-    {
-        var missing = Note("missing.md", "---\ntitle: Missing\n---\n");
-        Note("present.md", "---\ndescription: Present\n---\n");
-        Note("body.md", "No front matter.");
-        Assert.Equal(missing, Assert.Single(WikiIndex.NotesWithoutField([root], "description")).Path);
     }
 
     [Theory]

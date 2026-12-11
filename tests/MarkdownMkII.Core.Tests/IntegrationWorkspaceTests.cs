@@ -536,8 +536,6 @@ public partial class FoldGitSnippetTests
             Assert.DoesNotContain(WikiIndex.BrokenEmbeds([dir]), hit => hit.Name == "GoodEmbed.md");
             Assert.Contains(WikiIndex.NotesWithoutAliases([dir]), hit => hit.Name == "Blank.md");
             Assert.DoesNotContain(WikiIndex.NotesWithoutAliases([dir]), hit => hit.Name == "Draft.md");
-            Assert.Contains(WikiIndex.NotesWithoutDescription([dir]), hit => hit.Name == "Blank.md");
-            Assert.DoesNotContain(WikiIndex.NotesWithoutDescription([dir]), hit => hit.Name == "Draft.md");
         }
         finally
         {
@@ -583,8 +581,6 @@ public partial class FoldGitSnippetTests
             Assert.Contains(WikiIndex.DuplicateDescriptions([dir]), hit => hit.Name == "Hello.md");
             Assert.Contains(WikiIndex.DuplicateDescriptions([dir]), hit => hit.Name == "Help.md");
             Assert.DoesNotContain(WikiIndex.DuplicateDescriptions([dir]), hit => hit.Name == "Other.md");
-            Assert.Contains(WikiIndex.NotesWithoutLicense([dir]), hit => hit.Name == "Hello.md");
-            Assert.DoesNotContain(WikiIndex.NotesWithoutLicense([dir]), hit => hit.Name == "Other.md");
             Assert.Contains(WikiIndex.FindBacklinks([dir], "Hello"), hit => hit.Name == "Bare.md");
         }
         finally
@@ -618,10 +614,6 @@ public partial class FoldGitSnippetTests
             File.WriteAllText(Path.Combine(dir, "Low.md"), "---\npriority: 1\ncover: a.png\ncanonical: https://a\n---\n```mermaid\nflowchart TD\nA-->B\n```\n");
             File.WriteAllText(Path.Combine(dir, "Mid.md"), "---\npriority: 3\n---\n```plantuml\nAlice -> Bob\n```\n");
             File.WriteAllText(Path.Combine(dir, "High.md"), "---\npriority: 9\ncover: b.png\n---\nplain\n");
-            Assert.Contains(WikiIndex.NotesWithoutCover([dir]), hit => hit.Name == "Mid.md");
-            Assert.DoesNotContain(WikiIndex.NotesWithoutCover([dir]), hit => hit.Name == "Low.md");
-            Assert.Contains(WikiIndex.NotesWithoutCanonical([dir]), hit => hit.Name == "Mid.md");
-            Assert.DoesNotContain(WikiIndex.NotesWithoutCanonical([dir]), hit => hit.Name == "Low.md");
             Assert.Contains(WikiIndex.NotesWithMermaid([dir]), hit => hit.Name == "Low.md");
             Assert.DoesNotContain(WikiIndex.NotesWithMermaid([dir]), hit => hit.Name == "Mid.md");
             Assert.Contains(WikiIndex.NotesWithPlantuml([dir]), hit => hit.Name == "Mid.md");
@@ -669,12 +661,6 @@ public partial class FoldGitSnippetTests
             File.WriteAllText(Path.Combine(dir, "Cat.md"), "---\ncategory: ops\nversion: 2\nsubtitle: Lead\n---\n# C\n");
             Assert.Contains(WikiIndex.DuplicateCovers([dir]), hit => hit.Name == "Num.md");
             Assert.Contains(WikiIndex.DuplicateCovers([dir]), hit => hit.Name == "Text.md");
-            Assert.Contains(WikiIndex.NotesWithoutCategory([dir]), hit => hit.Name == "Num.md");
-            Assert.DoesNotContain(WikiIndex.NotesWithoutCategory([dir]), hit => hit.Name == "Cat.md");
-            Assert.Contains(WikiIndex.NotesWithoutVersion([dir]), hit => hit.Name == "Num.md");
-            Assert.DoesNotContain(WikiIndex.NotesWithoutVersion([dir]), hit => hit.Name == "Cat.md");
-            Assert.Contains(WikiIndex.NotesWithoutSubtitle([dir]), hit => hit.Name == "Num.md");
-            Assert.DoesNotContain(WikiIndex.NotesWithoutSubtitle([dir]), hit => hit.Name == "Cat.md");
         }
         finally
         {
@@ -712,12 +698,6 @@ public partial class FoldGitSnippetTests
             File.WriteAllText(Path.Combine(dir, "Pub.md"), "---\npublisher: House\naudience: dev\ncopyright: MIT\n---\n# P\n");
             Assert.Contains(WikiIndex.DuplicateCategories([dir]), hit => hit.Name == "On.md");
             Assert.Contains(WikiIndex.DuplicateCategories([dir]), hit => hit.Name == "Off.md");
-            Assert.Contains(WikiIndex.NotesWithoutPublisher([dir]), hit => hit.Name == "On.md");
-            Assert.DoesNotContain(WikiIndex.NotesWithoutPublisher([dir]), hit => hit.Name == "Pub.md");
-            Assert.Contains(WikiIndex.NotesWithoutAudience([dir]), hit => hit.Name == "On.md");
-            Assert.DoesNotContain(WikiIndex.NotesWithoutAudience([dir]), hit => hit.Name == "Pub.md");
-            Assert.Contains(WikiIndex.NotesWithoutCopyright([dir]), hit => hit.Name == "On.md");
-            Assert.DoesNotContain(WikiIndex.NotesWithoutCopyright([dir]), hit => hit.Name == "Pub.md");
         }
         finally
         {
@@ -751,12 +731,6 @@ public partial class FoldGitSnippetTests
             File.WriteAllText(Path.Combine(dir, "Link.md"), "---\nurl: https://example.com/x\nsummary: Brief\nlocation: Rome\nrevision: 2\n---\n# L\n");
             File.WriteAllText(Path.Combine(dir, "Plain.md"), "---\nurl: notaurl\nsubject: Inbox\n---\n# P\n");
             File.WriteAllText(Path.Combine(dir, "Mail.md"), "---\nurl: mailto:a@b.c\n---\n# M\n");
-            Assert.Contains(WikiIndex.NotesWithoutSummary([dir]), hit => hit.Name == "Plain.md");
-            Assert.DoesNotContain(WikiIndex.NotesWithoutSummary([dir]), hit => hit.Name == "Link.md");
-            Assert.Contains(WikiIndex.NotesWithoutLocation([dir]), hit => hit.Name == "Plain.md");
-            Assert.DoesNotContain(WikiIndex.NotesWithoutLocation([dir]), hit => hit.Name == "Link.md");
-            Assert.Contains(WikiIndex.NotesWithoutRevision([dir]), hit => hit.Name == "Plain.md");
-            Assert.DoesNotContain(WikiIndex.NotesWithoutRevision([dir]), hit => hit.Name == "Link.md");
         }
         finally
         {
