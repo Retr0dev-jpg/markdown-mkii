@@ -34,11 +34,14 @@ public class WorkspaceScannerTests
             File.WriteAllText(Path.Combine(dir, folder, "note.md"), "x");
         }
 
-        new DirectoryInfo(Path.Combine(dir, "hidden")).Attributes |= FileAttributes.Hidden;
+        var hidden = new DirectoryInfo(Path.Combine(dir, "hidden"));
+        hidden.Attributes |= FileAttributes.Hidden;
+        hidden.Refresh();
         try
         {
             var files = WorkspaceScanner.EnumerateMarkdownFiles(dir);
-            var expected = OperatingSystem.IsWindows() ? new[] { "notes" } : ["hidden", "notes"];
+            // Linux has no hidden attribute for a name without a leading dot.
+            var expected = hidden.Attributes.HasFlag(FileAttributes.Hidden) ? new[] { "notes" } : ["hidden", "notes"];
             Assert.Equal(expected, files.Select(f => Path.GetFileName(Path.GetDirectoryName(f))!).Order(StringComparer.Ordinal));
             Assert.Single(WorkspaceScanner.EnumerateMarkdownFiles(Path.Combine(dir, ".trash")));
         }
