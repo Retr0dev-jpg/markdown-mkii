@@ -1,4 +1,4 @@
-﻿using MarkdownMkII.Core.Markdown;
+﻿using MarkdownMkII.Preview;
 using MarkdownMkII.Services.Localization;
 using MarkdownMkII.Storage;
 using System.Security.Cryptography;
@@ -86,50 +86,17 @@ public static class ArchiveAssets
         finally { CacheGate.Release(); }
     }
 
-    public static async Task<NotePreviewContext> PreviewContextAsync(string id, string markdown)
+    public static Task<NotePreviewContext> PreviewContextAsync(string id, string markdown)
     {
         var session = NoteArchive.Database.SessionVersion;
-        var embedded = new Dictionary<string, EmbeddedNote>(StringComparer.OrdinalIgnoreCase);
-        embedded[id] = new(id, "", markdown);
-        async Task Visit(string text, int depth)
-        {
-            if (depth >= 4 || embedded.Count >= 32)
-                return;
-            foreach (var link in WikiLinks.Find(text).Where(l => l.IsEmbed && !WikiIndex.IsMediaTarget(l.Target)))
+        return new EmbedContextBuilder(
+            target => NoteArchive.Database.ResolveAsync(target),
+            async noteId => (await NoteArchive.Database.GetAsync(noteId))?.Markdown,
+            summary => new EmbeddedNote(summary.Id, string.IsNullOrEmpty(summary.Title) ? Strings.T("SecurityProtectedNote") : summary.Title,
+                "[" + Strings.T("SecurityUnlock") + "](note://" + summary.Id + ")"),
+            () =>
             {
-                if (embedded.ContainsKey(link.Target))
-                    continue;
-                var matches = await NoteArchive.Database.ResolveAsync(link.Target);
-                if (matches.Count != 1)
-                    continue;
-                var summary = matches[0];
-                if (embedded.TryGetValue(summary.Id, out var previous))
-                {
-                    embedded[link.Target] = previous;
-                    continue;
-                }
-
-                if (summary.IsLocked)
-                {
-                    var placeholder = new EmbeddedNote(summary.Id, string.IsNullOrEmpty(summary.Title) ? Strings.T("SecurityProtectedNote") : summary.Title,
-                        "[" + Strings.T("SecurityUnlock") + "](note://" + summary.Id + ")");
-                    embedded[summary.Id] = placeholder;
-                    embedded[link.Target] = placeholder;
-                    continue;
-                }
-                var note = await NoteArchive.Database.GetAsync(summary.Id);
                 if (session != NoteArchive.Database.SessionVersion || NoteSecurity.Blocking) throw new OperationCanceledException();
-                if (note is null || note.Markdown.Length > 200_000)
-                    continue;
-                var resolved = new EmbeddedNote(summary.Id, summary.Title, note.Markdown);
-                embedded[summary.Id] = resolved;
-                embedded[link.Target] = resolved;
-                await Visit(note.Markdown, depth + 1);
-            }
-        }
-
-        await Visit(markdown, 0);
-        if (session != NoteArchive.Database.SessionVersion || NoteSecurity.Blocking) throw new OperationCanceledException();
-        return new(id, embedded);
+            }).BuildAsync(id, markdown);
     }
 }
