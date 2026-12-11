@@ -128,4 +128,12 @@ public class FrontMatterTests
         FrontMatter.TrySplit("---\nkanban: Inbox, Doing\n---\n", out var plain, out _);
         Assert.Equal(["Inbox", "Doing"], FrontMatter.List(plain, "kanban"));
     }
+
+    [Fact]
+    public void List_Helpers_Write_Back_To_The_Spelling_Already_There()
+    {
+        Assert.Equal("---\ncssclasses: [wide, dark]\n---\n", FrontMatter.EnsureCssclass("---\ncssclasses: [wide]\n---\n", "dark"));
+        Assert.Equal("---\nalias: [Old, New]\n---\n", FrontMatter.EnsureAlias("---\nalias: Old\n---\n", "New"));
+        Assert.Equal("---\ntitle: x\naliases: [New]\n---\n", FrontMatter.EnsureAlias("---\ntitle: x\n---\n", "New"));
+    }
 }

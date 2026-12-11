@@ -545,24 +545,7 @@ public static class FrontMatter
     }
 
     public static string EnsureCssclass(string markdown, string cssclass)
-    {
-        markdown ??= string.Empty;
-        cssclass = (cssclass ?? string.Empty).Trim();
-        if (cssclass.Length == 0)
-        {
-            return markdown;
-        }
-
-        TrySplit(markdown, out var fields, out _);
-        var values = List(fields, "cssclass", "cssclasses").ToList();
-        if (values.Any(item => string.Equals(item, cssclass, StringComparison.OrdinalIgnoreCase)))
-        {
-            return markdown;
-        }
-
-        values.Add(cssclass);
-        return Upsert(markdown, "cssclass", FormatList(values));
-    }
+        => EnsureListItem(markdown, cssclass, "cssclass", "cssclasses");
 
     public static string EnsureLang(string markdown, string? lang = "it")
     {
@@ -657,23 +640,31 @@ public static class FrontMatter
     }
 
     public static string EnsureAlias(string markdown, string alias)
+        => EnsureListItem(markdown, alias, "aliases", "alias");
+
+    /// <summary>
+    /// Adds <paramref name="item"/> to the list under whichever of <paramref name="keys"/> the note already uses,
+    /// or under the first key when it uses none.
+    /// </summary>
+    private static string EnsureListItem(string markdown, string item, params string[] keys)
     {
         markdown ??= string.Empty;
-        alias = (alias ?? string.Empty).Trim();
-        if (alias.Length == 0)
+        item = (item ?? string.Empty).Trim();
+        if (item.Length == 0)
         {
             return markdown;
         }
 
         TrySplit(markdown, out var fields, out _);
-        var aliases = Aliases(fields).ToList();
-        if (aliases.Any(item => string.Equals(item, alias, StringComparison.OrdinalIgnoreCase)))
+        var key = keys.FirstOrDefault(name => List(fields, name).Count > 0) ?? keys.FirstOrDefault(fields.ContainsKey) ?? keys[0];
+        var values = List(fields, key).ToList();
+        if (values.Any(value => string.Equals(value, item, StringComparison.OrdinalIgnoreCase)))
         {
             return markdown;
         }
 
-        aliases.Add(alias);
-        return Upsert(markdown, "aliases", FormatList(aliases));
+        values.Add(item);
+        return Upsert(markdown, key, FormatList(values));
     }
 
     public static string RemoveKey(string markdown, string key)
