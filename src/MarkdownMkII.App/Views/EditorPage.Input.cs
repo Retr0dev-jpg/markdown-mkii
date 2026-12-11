@@ -63,17 +63,16 @@ public sealed partial class EditorPage
                 return;
             }
 
-            var pasted = await view.GetTextAsync();
-            pasted = DocumentStore.NormalizeNewlines(pasted);
-            if (view.Contains(StandardDataFormats.Html) && !HtmlToMarkdown.LooksLikeMarkdown(pasted))
+            var plain = DocumentStore.NormalizeNewlines(await view.GetTextAsync());
+            string? converted = null;
+            if (view.Contains(StandardDataFormats.Html) && !HtmlToMarkdown.LooksLikeMarkdown(plain))
             {
                 try
                 {
-                    var html = await view.GetHtmlFormatAsync();
-                    var converted = HtmlToMarkdown.Convert(html);
-                    if (!string.IsNullOrWhiteSpace(converted))
+                    var markdown = HtmlToMarkdown.Convert(await view.GetHtmlFormatAsync());
+                    if (!string.IsNullOrWhiteSpace(markdown))
                     {
-                        pasted = converted;
+                        converted = markdown;
                     }
                 }
                 catch (Exception ex)
@@ -83,18 +82,7 @@ public sealed partial class EditorPage
             }
 
             if (!IsCurrent()) return;
-            if (MarkdownEditing.LooksLikeWebUrl(pasted))
-            {
-                ViewModel.ApplyEdit((t, s, l) => MarkdownEditing.InsertLink(t, s, l, pasted.Trim()));
-            }
-            else if (MarkdownTables.TryFromDelimited(pasted, out var table))
-            {
-                ViewModel.ApplyEdit((t, s, l) => MarkdownEditing.InsertText(t, s, l, table));
-            }
-            else
-            {
-                ViewModel.ApplyEdit((t, s, l) => MarkdownEditing.InsertText(t, s, l, pasted));
-            }
+            ViewModel.ApplyEdit((t, s, l) => SmartPaste.Apply(t, s, l, plain, converted, tab.Parsed?.Text == t ? tab.Parsed.Syntax : null));
         }
         catch (Exception ex)
         {
