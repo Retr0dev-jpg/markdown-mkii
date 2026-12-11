@@ -87,44 +87,25 @@ public static partial class MarkdownEditing
     {
         text ??= string.Empty;
         var map = new LineMap(text);
-        var lines = Lines(map);
-        var fences = FenceFold.Ranges(text);
+        var protectedLines = ProtectedLines(text, map);
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        for (var i = 0; i < lines.Count; i++)
+        for (var i = 0; i < map.LineCount; i++)
         {
-            if (FenceFold.At(fences, i) is { } fence && i > fence.StartLine && i < fence.EndLine)
-            {
-                continue;
-            }
-
-            var match = BlockIdSuffix().Match(lines[i]);
-            if (match.Success)
+            if (!protectedLines[i] && BlockIdSuffix().Match(map.LineText(i)) is { Success: true } match)
             {
                 used.Add(match.Groups[1].Value);
             }
         }
 
         var changed = false;
-        for (var i = 0; i < lines.Count; i++)
+        var result = TransformLines(text, 0, map.LineCount - 1, (i, line) =>
         {
-            if (FenceFold.At(fences, i) is { } fence && i > fence.StartLine && i < fence.EndLine)
+            if (protectedLines[i] || HeadingLevel(line) == 0 || BlockIdSuffix().IsMatch(line))
             {
-                continue;
+                return line;
             }
 
-            var level = HeadingLevel(lines[i]);
-            if (level == 0)
-            {
-                continue;
-            }
-
-            if (BlockIdSuffix().IsMatch(lines[i]))
-            {
-                continue;
-            }
-
-            var title = StripHeading(lines[i]);
-            var slug = HeadingAnchor(title);
+            var slug = HeadingAnchor(StripHeading(line));
             if (slug.Length == 0)
             {
                 slug = "h" + (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -138,46 +119,20 @@ public static partial class MarkdownEditing
                 n++;
             }
 
-            lines[i] = lines[i].TrimEnd() + " ^" + unique;
             changed = true;
-        }
-
-        if (!changed)
-        {
-            return null;
-        }
-
-        return RebuildLines(lines, text, 0, 0);
+            return line.TrimEnd() + " ^" + unique;
+        }, 0, 0);
+        return changed ? result : null;
     }
 
     public static EditResult? StripBlockIds(string text)
     {
         text ??= string.Empty;
         var map = new LineMap(text);
-        var lines = Lines(map);
-        var fences = FenceFold.Ranges(text);
-        var changed = false;
-        for (var i = 0; i < lines.Count; i++)
-        {
-            if (FenceFold.At(fences, i) is { } fence && i > fence.StartLine && i < fence.EndLine)
-            {
-                continue;
-            }
-
-            var next = BlockIdSuffix().Replace(lines[i], string.Empty);
-            if (!string.Equals(next, lines[i], StringComparison.Ordinal))
-            {
-                changed = true;
-                lines[i] = next;
-            }
-        }
-
-        if (!changed)
-        {
-            return null;
-        }
-
-        return RebuildLines(lines, text, 0, 0);
+        var protectedLines = ProtectedLines(text, map);
+        var result = TransformLines(text, 0, map.LineCount - 1,
+            (i, line) => protectedLines[i] ? line : BlockIdSuffix().Replace(line, string.Empty), 0, 0);
+        return string.Equals(result.Text, text, StringComparison.Ordinal) ? null : result;
     }
 
     public static EditResult? UnwrapFence(string text, int start, int length)
