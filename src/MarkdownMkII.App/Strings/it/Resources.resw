@@ -974,8 +974,8 @@
   <data name="SettingsOption.Preview" xml:space="preserve"><value>Anteprima</value></data>
   <data name="SettingsOption.Split" xml:space="preserve"><value>Editor e anteprima affiancati</value></data>
   <data name="SettingsOption.SplitVertical" xml:space="preserve"><value>Editor e anteprima sovrapposti</value></data>
-  <data name="SettingsOption.fluent" xml:space="preserve"><value>Chiaro</value></data>
-  <data name="SettingsOption.dark" xml:space="preserve"><value>Scuro</value></data>
+  <data name="SettingsOption.CssFluent" xml:space="preserve"><value>Chiaro</value></data>
+  <data name="SettingsOption.CssDark" xml:space="preserve"><value>Scuro</value></data>
   <data name="InfoAppCard.Description" xml:space="preserve"><value>Note Markdown, sempre salvate nel tuo archivio locale.</value></data>
   <data name="InfoVersionCard.Header" xml:space="preserve"><value>Versione</value></data>
   <data name="InfoVersionCard.Description" xml:space="preserve"><value>Versione dell’app e architettura del processo.</value></data>

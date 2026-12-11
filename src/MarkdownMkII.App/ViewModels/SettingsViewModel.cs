@@ -16,7 +16,9 @@ public partial class SettingsViewModel : ObservableObject
     public IReadOnlyList<SettingsChoice> Themes { get; } = Choices("System", "Light", "Dark");
     public IReadOnlyList<SettingsChoice> Backdrops { get; } = Choices("Mica", "MicaAlt", "Acrylic", "Solid");
     public IReadOnlyList<SettingsChoice> ViewModes { get; } = Choices("Split", "SplitVertical", "Editor", "Preview");
-    public IReadOnlyList<SettingsChoice> CssThemes { get; } = Choices("fluent", "dark");
+    // Distinct keys: SettingsOption.dark would collide with SettingsOption.Dark in the case-insensitive PRI index.
+    public IReadOnlyList<SettingsChoice> CssThemes { get; } =
+        [new("fluent", Strings.T("SettingsOption.CssFluent")), new("dark", Strings.T("SettingsOption.CssDark"))];
     public IReadOnlyList<SettingsChoice> Templates { get; } = MarkdownMkII.Core.Text.MarkdownTemplates.Ids
         .Select(id => new SettingsChoice(id, Strings.T("Template." + id))).ToList();
 
