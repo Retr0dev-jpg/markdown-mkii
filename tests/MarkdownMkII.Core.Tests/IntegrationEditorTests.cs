@@ -131,7 +131,7 @@ public partial class FoldGitSnippetTests
     }
 
     [Fact]
-    public void Media_FenceFold_NumberHeadings_Citations_And_ExportAssets()
+    public void Media_FenceFold_NumberHeadings_And_Citations()
     {
         var dir = Path.Combine(Path.GetTempPath(), "mkii-media-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(dir, "assets"));
@@ -141,7 +141,6 @@ public partial class FoldGitSnippetTests
             File.WriteAllBytes(picture, [0x89, 0x50, 0x4E, 0x47]);
             var note = Path.Combine(dir, "Note.md");
             File.WriteAllText(note, "![[pic.png]]\nSee [@smith2020] and [@jones].\n");
-            File.WriteAllText(Path.Combine(dir, "Broken.md"), "Missing ![[gone.jpg]]\n");
 
             Assert.Equal(picture, WikiIndex.Resolve("pic.png", note, [dir]));
             Assert.True(WikiIndex.IsMediaTarget("clip.mp4"));
@@ -176,7 +175,7 @@ public partial class FoldGitSnippetTests
     }
 
     [Fact]
-    public void SameNote_Monthly_Due_ListFold_Relocate_DataviewSort_And_BrokenLinks()
+    public void SameNote_Anchor_Template_Periods_ListFold_And_Deployment()
     {
         var dir = Path.Combine(Path.GetTempPath(), "mkii-period-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -190,7 +189,6 @@ public partial class FoldGitSnippetTests
             Assert.Contains(parsed.Preview.Blocks.OfType<ParagraphBlockIr>(), block =>
                 block.Inlines.OfType<LinkInline>().Any(link => (link.Url ?? string.Empty).Contains("#Local", StringComparison.Ordinal)));
 
-            File.WriteAllText(Path.Combine(dir, "2026-09.md"), MarkdownTemplates.Monthly("2026-09", new DateTimeOffset(2026, 9, 10, 12, 0, 0, TimeSpan.Zero)));
             Assert.Contains("2026-W37", MarkdownTemplates.Expand("{{week}} {{month}}", "T", new DateTimeOffset(2026, 9, 10, 12, 0, 0, TimeSpan.Zero)), StringComparison.Ordinal);
             Assert.Contains("2026-09", MarkdownTemplates.Expand("{{week}} {{month}}", "T", new DateTimeOffset(2026, 9, 10, 12, 0, 0, TimeSpan.Zero)), StringComparison.Ordinal);
 
@@ -255,7 +253,7 @@ public partial class FoldGitSnippetTests
     }
 
     [Fact]
-    public void ShiftHeading_Tasks_Table_Alias_And_Vault_Filters()
+    public void ShiftHeading_Tasks_Table_And_Alias()
     {
         var promoted = MarkdownEditing.ShiftHeadingLevel("## Hello\n", 0, 0, -1);
         Assert.StartsWith("# Hello", promoted.Text, StringComparison.Ordinal);
@@ -287,7 +285,7 @@ public partial class FoldGitSnippetTests
     }
 
     [Fact]
-    public void TableRows_Csv_Diff_Images_PlantUmlState_And_FenceLanguages()
+    public void TableRows_Csv_PlantUmlState_And_FenceLanguages()
     {
         var table = "| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n";
         var moved = MarkdownEditing.MoveTableRow(table, table.IndexOf('1', StringComparison.Ordinal), 0, 1);
@@ -349,7 +347,7 @@ public partial class FoldGitSnippetTests
     }
 
     [Fact]
-    public void Lists_Date_Html_Object_Math_Starts_And_Whitespace()
+    public void Lists_Date_Whitespace_Math_And_Object_Diagram()
     {
         var duplicated = MarkdownEditing.DuplicateListItem("- foo\n- bar\n", 0, 0);
         Assert.NotNull(duplicated);

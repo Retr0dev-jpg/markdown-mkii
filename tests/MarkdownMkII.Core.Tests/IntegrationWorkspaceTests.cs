@@ -8,9 +8,8 @@ namespace MarkdownMkII.Core.Tests;
 
 public partial class FoldGitSnippetTests
 {
-
     [Fact]
-    public void Snippets_Export_And_GitLog_Cover_Vault_Tools()
+    public void Snippets_FrontMatter_BlockIds_And_Export_Hrefs()
     {
         var now = new DateTimeOffset(2026, 9, 10, 15, 4, 0, TimeSpan.Zero);
         var week = MarkdownSnippets.TryExpand("w :week", 7, now);
@@ -28,7 +27,7 @@ public partial class FoldGitSnippetTests
     }
 
     [Fact]
-    public void Usecase_Tags_Unwrap_Details_Blame_And_Vault_Keys()
+    public void Usecase_Unwrap_Details_And_Duplicate_Section()
     {
         Assert.True(PlantUmlParser.TryParse("""
             @startuml
@@ -57,7 +56,7 @@ public partial class FoldGitSnippetTests
     }
 
     [Fact]
-    public void Wiki_Urls_Ids_Lists_Setext_And_Git_Stat()
+    public void ListMarkers_Setext_RemoveKey_And_Delimited_Table()
     {
         var lists = MarkdownEditing.NormalizeListMarkers("* item\n+ other\n* [ ] task\n- keep\n1. numbered\n```\n* fenced\n```\n");
         Assert.Contains("- item", lists.Text, StringComparison.Ordinal);
@@ -93,7 +92,7 @@ public partial class FoldGitSnippetTests
     }
 
     [Fact]
-    public void Setext_Details_TableHtml_YamlRename_Fixme_And_NumStat()
+    public void Setext_Details_RenameKey_And_TableHtml()
     {
         var setext = MarkdownEditing.ToSetextHeading("# Title\n\nbody\n", 0);
         Assert.NotNull(setext);
@@ -129,7 +128,7 @@ public partial class FoldGitSnippetTests
     }
 
     [Fact]
-    public void Quotes_Lists_Description_Diff_Details_And_Setext_Query()
+    public void Quotes_SortLists_Description_And_Diff_Tokens()
     {
         var nested = MarkdownEditing.NestQuote("said\n", 0, 0);
         Assert.StartsWith("> said", nested.Text, StringComparison.Ordinal);
@@ -158,7 +157,7 @@ public partial class FoldGitSnippetTests
     }
 
     [Fact]
-    public void Lists_Status_Tables_Comments_Ends_And_GitNameStatus()
+    public void ListItems_Status_Math_And_Language_Aliases()
     {
         var moved = MarkdownEditing.MoveListItem("- a\n- b\n- c\n", 0, 0, 1);
         Assert.NotNull(moved);
@@ -182,7 +181,7 @@ public partial class FoldGitSnippetTests
     }
 
     [Fact]
-    public void Indent_Callout_Author_Block_Images_Reflog_And_Numeric_Query()
+    public void IndentList_QuoteToCallout_Author_And_Language_Aliases()
     {
         var indented = MarkdownEditing.IndentList("- a\n- b\n", 0, 0);
         Assert.NotNull(indented);
@@ -213,7 +212,7 @@ public partial class FoldGitSnippetTests
     }
 
     [Fact]
-    public void Callout_Tasks_Lang_Stash_Hr_And_Duplicate_Blocks()
+    public void CalloutToQuote_TaskList_SentenceCase_Lang_And_Type()
     {
         var quoted = MarkdownEditing.CalloutToQuote(":::info\nsaid\n:::\n", 0, 0);
         Assert.NotNull(quoted);
@@ -251,7 +250,7 @@ public partial class FoldGitSnippetTests
     }
 
     [Fact]
-    public void Dataview_Or_In_Deployment_BlockRefs_Tags_And_Yaml_Project()
+    public void TaskListToLines_SortKeys_Deployment_And_Language_Aliases()
     {
         var stripped = MarkdownEditing.TaskListToLines("- [ ] hello\n- [x] done\nplain\n", 0, 0);
         Assert.NotNull(stripped);
@@ -278,7 +277,7 @@ public partial class FoldGitSnippetTests
     }
 
     [Fact]
-    public void Empty_Embeds_Callout_BlockIds_Branches_And_Mindmap()
+    public void CycleCallout_BlockIds_And_Mindmap()
     {
         var cycled = MarkdownEditing.CycleCalloutKind(":::info\nsaid\n:::\n", 0, 0);
         Assert.NotNull(cycled);
@@ -295,7 +294,7 @@ public partial class FoldGitSnippetTests
     }
 
     [Fact]
-    public void Regex_Descriptions_Worktrees_GitGraph_And_Edits()
+    public void DuplicateLines_Callout_StripBlockIds_And_GitGraph()
     {
         var duplicated = MarkdownEditing.DuplicateLines("a\nb\n", 0, 0);
         Assert.Contains("a\na\n", duplicated.Text, StringComparison.Ordinal);
@@ -313,7 +312,7 @@ public partial class FoldGitSnippetTests
     }
 
     [Fact]
-    public void Between_Cover_Submodules_Timeline_And_Bullets()
+    public void BulletMarkers_And_Timeline()
     {
         var cycled = MarkdownEditing.CycleBulletMarker("- a\n* b\n", 0, 0);
         Assert.NotNull(cycled);
@@ -324,7 +323,7 @@ public partial class FoldGitSnippetTests
     }
 
     [Fact]
-    public void Number_Date_Config_Journey_Unwrap_And_Comments()
+    public void UnwrapFence_HtmlComments_And_Journey()
     {
         var fenced = "```csharp\nx\n```\n";
         var unwrapped = MarkdownEditing.UnwrapFence(fenced, 12, 0);
@@ -344,7 +343,7 @@ public partial class FoldGitSnippetTests
     }
 
     [Fact]
-    public void True_False_Quadrant_Shortlog_Ignore_And_Yaml()
+    public void FenceLanguage_StripEmptyKeys_And_Quadrant()
     {
         var fenced = "```csharp\nx\n```\n";
         var language = MarkdownEditing.SetFenceLanguage(fenced, 12, "python");
@@ -360,7 +359,7 @@ public partial class FoldGitSnippetTests
     }
 
     [Fact]
-    public void Url_Sankey_Cherry_Hooks_And_Yaml()
+    public void Sankey_And_Diff_Aliases()
     {
         Assert.Equal(LanguageId.Diff, LanguageCatalog.FromInfo("cherry"));
         Assert.Equal(LanguageId.Diff, LanguageCatalog.FromInfo("hooks"));
