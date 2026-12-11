@@ -61,15 +61,18 @@ public sealed class TextUndoHistory(int maxEntries = 500, long maxBytes = 8 * 10
             return;
         }
 
-        if (coalesce && !hadRedo && undo.Last is { Value.Typing: true } last && Merge(last.Value, change) is { } merged)
+        if (coalesce && !hadRedo && undo.Last is { Value.Typing: true } last && Merge(last.Value, change) is { } merged &&
+            merged.Bytes <= maxBytes)
         {
             retainedBytes += merged.Bytes - last.Value.Bytes;
             last.Value = merged;
-            return;
+        }
+        else
+        {
+            undo.AddLast(change);
+            retainedBytes += change.Bytes;
         }
 
-        undo.AddLast(change);
-        retainedBytes += change.Bytes;
         while (undo.Count > maxEntries || retainedBytes > maxBytes)
         {
             retainedBytes -= undo.First!.Value.Bytes;
