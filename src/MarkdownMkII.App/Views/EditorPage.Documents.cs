@@ -127,7 +127,7 @@ public sealed partial class EditorPage
         {
             FindBar.Visibility = boundTab.FindBarOpen ? Visibility.Visible : Visibility.Collapsed;
         }
-        else if (e.PropertyName is nameof(NoteEditorViewModel.Header) or nameof(NoteEditorViewModel.Metadata))
+        else if (e.PropertyName is nameof(NoteEditorViewModel.Header) or nameof(NoteEditorViewModel.Metadata) or nameof(NoteEditorViewModel.IssueStatus))
         {
             UpdateStatus();
         }

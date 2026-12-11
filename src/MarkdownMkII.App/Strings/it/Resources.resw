@@ -180,6 +180,16 @@
   <data name="CmdAlignCenter.Label" xml:space="preserve"><value>Allinea colonna al centro</value></data>
   <data name="CmdAlignRight.Label" xml:space="preserve"><value>Allinea colonna a destra</value></data>
   <data name="IssueCount" xml:space="preserve"><value>Avvisi: {0}</value></data>
+  <data name="DiagFence" xml:space="preserve"><value>Blocco di codice non chiuso</value></data>
+  <data name="DiagLink" xml:space="preserve"><value>Link o immagine vuoti</value></data>
+  <data name="DiagCode" xml:space="preserve"><value>Apice inverso senza chiusura</value></data>
+  <data name="DiagWhitespace" xml:space="preserve"><value>Spazi finali</value></data>
+  <data name="DiagWiki" xml:space="preserve"><value>Wikilink non trovato: {0}</value></data>
+  <data name="DiagWikiHeading" xml:space="preserve"><value>Titolo del wikilink non trovato: {0}</value></data>
+  <data name="DiagImage" xml:space="preserve"><value>Immagine locale mancante: {0}</value></data>
+  <data name="DiagAlt" xml:space="preserve"><value>Immagine senza testo alternativo</value></data>
+  <data name="DiagHeading" xml:space="preserve"><value>Titolo duplicato: {0}</value></data>
+  <data name="DiagHeadingSkip" xml:space="preserve"><value>Livello del titolo saltato: {0}</value></data>
   <data name="CmdNewDaily.Label" xml:space="preserve"><value>Nota del giorno</value></data>
   <data name="CmdNewFromTemplate.Label" xml:space="preserve"><value>Nuova nota da modello</value></data>
   <data name="WikiEmbedMissing" xml:space="preserve"><value>Nota mancante: {0}</value></data>

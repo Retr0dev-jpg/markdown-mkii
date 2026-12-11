@@ -496,6 +496,9 @@ public partial class EditorViewModel : ObservableObject
         }
 
         GoToSourceLine(target.Line);
+        CurrentNote.IssueStatus = EditorRules.IssueKey(target.Code) is { } key
+            ? Strings.Format(Strings.DefaultMap, key, EditorRules.IssueSubject(target.Subject))
+            : null;
     }
 
     [RelayCommand(CanExecute = nameof(HasNote))]

@@ -42,7 +42,7 @@ public partial class NoteEditorViewModel : ObservableObject
         metrics = null;
         Text = ""; Parsed = null; DiffAgainstText = null; NoteResources = null;
         savedSnapshot = null; undoHistory.Clear(); historyInitialized = false;
-        FindQuery = null; FoldedHeadings.Clear(); Metadata = null; Title = ""; NoteId = null;
+        FindQuery = null; IssueStatus = null; FoldedHeadings.Clear(); Metadata = null; Title = ""; NoteId = null;
         FilePath = null; FileWriteTimeUtc = default;
         IsDirty = false;
     }
@@ -141,6 +141,10 @@ public partial class NoteEditorViewModel : ObservableObject
 
     [ObservableProperty]
     public partial string? FindQuery { get; set; }
+
+    /// <summary>The issue the last jump went to, worded for the status bar; any edit clears it.</summary>
+    [ObservableProperty]
+    public partial string? IssueStatus { get; set; }
 
     [ObservableProperty]
     public partial bool FindBarOpen { get; set; }
@@ -278,6 +282,7 @@ public partial class NoteEditorViewModel : ObservableObject
     {
         // Folds are stored by line: typing, commands, undo and redo all move them with their lines.
         HeadingFold.Remap(FoldedHeadings, oldValue, newValue);
+        IssueStatus = null;
         if (!historyInitialized || restoringHistory) return;
         var selection = pendingSelection ?? (Math.Clamp(CaretStart + newValue.Length - oldValue.Length, 0, newValue.Length), 0);
         undoHistory.Record(oldValue, newValue, CaretStart, caretSelectionLength, selection.Item1, selection.Item2, coalesce: typing);

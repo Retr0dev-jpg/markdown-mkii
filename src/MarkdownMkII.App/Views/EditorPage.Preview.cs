@@ -344,6 +344,11 @@ public sealed partial class EditorPage
         {
             StatusEncoding.Text += " · " + Strings.Format(Strings.DefaultMap, "IssueCount", issues);
         }
+
+        if (tab.IssueStatus is { } issue)
+        {
+            StatusEncoding.Text += " · " + issue;
+        }
     }
 
     private void ShowStatistics(NoteEditorViewModel tab, DocumentStats stats, bool selected)

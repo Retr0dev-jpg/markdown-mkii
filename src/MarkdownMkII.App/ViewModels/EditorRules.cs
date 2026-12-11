@@ -66,6 +66,31 @@ internal static class EditorRules
         return null;
     }
 
+    /// <summary>The resource key that words an issue code from <c>MarkdownDiagnostics</c>; null for a code it does not know.</summary>
+    public static string? IssueKey(string code) => code switch
+    {
+        "fence" => "DiagFence",
+        "link" => "DiagLink",
+        "code" => "DiagCode",
+        "whitespace" => "DiagWhitespace",
+        "wiki" => "DiagWiki",
+        "wiki-heading" => "DiagWikiHeading",
+        "image" => "DiagImage",
+        "alt" => "DiagAlt",
+        "heading" => "DiagHeading",
+        "heading-skip" => "DiagHeadingSkip",
+        _ => null
+    };
+
+    /// <summary>An issue's subject (a heading, link target or image URL), short enough for the status bar.</summary>
+    public static string IssueSubject(string? subject)
+    {
+        const int MaxLength = 60;
+        if (subject is null || subject.Length <= MaxLength) return subject ?? "";
+        var cut = char.IsHighSurrogate(subject[MaxLength - 1]) ? MaxLength - 1 : MaxLength;
+        return subject[..cut] + "…";
+    }
+
     public static string EscapeLinkText(string text)
     {
         var escaped = new StringBuilder(text.Length);
