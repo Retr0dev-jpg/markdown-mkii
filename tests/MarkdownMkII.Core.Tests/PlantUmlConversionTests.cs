@@ -1,4 +1,5 @@
-﻿using MarkdownMkII.Core.Preview;
+﻿using Markdig.Syntax;
+using MarkdownMkII.Core.Preview;
 using MarkdownMkII.Core.Text;
 using MkMermaid;
 
@@ -65,6 +66,23 @@ public class PlantUmlConversionTests
         var edge = Assert.Single(diagram.Edges);
         Assert.Equal(("A", "B", "x"), (edge.From, edge.To, edge.Label));
         Assert.False(PlantUmlParser.TryParse($"@start{engine}\ndigraph G {{\n  A -> \n}}\n@end{engine}", out _));
+    }
+
+    [Theory]
+    [InlineData("dotpuml")]
+    [InlineData("neato")]
+    [InlineData("circo")]
+    [InlineData("fdp")]
+    [InlineData("twopi")]
+    [InlineData("osage")]
+    [InlineData("sfdp")]
+    [InlineData("patchwork")]
+    public void Graphviz_Engine_Templates_Insert_A_Dot_Graph(string kind)
+    {
+        var inserted = MarkdownEditing.InsertMermaid(string.Empty, 0, 0, kind).Text;
+        var fence = Assert.Single(Markdig.Markdown.Parse(inserted).Descendants<FencedCodeBlock>());
+        var edge = Assert.Single(Parse(fence.Lines.ToString()).Edges);
+        Assert.Equal(("App", "Core"), (edge.From, edge.To));
     }
 
     [Theory]
