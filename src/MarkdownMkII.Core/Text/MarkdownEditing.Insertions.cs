@@ -25,8 +25,9 @@ public static partial class MarkdownEditing
             index++;
         }
 
+        // The marker goes after the selected words, which stay in the text.
         var marker = $"[^{index}]";
-        var withMarker = text[..start] + marker + text[(start + length)..];
+        var withMarker = text.Insert(start + length, marker);
         var definition = (withMarker.EndsWith('\n') ? string.Empty : "\n") + $"\n[^{index}]: ";
         var rebuilt = withMarker + definition;
         return new EditResult(rebuilt, rebuilt.Length, 0);

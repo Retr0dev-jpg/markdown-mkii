@@ -46,4 +46,13 @@ public class InsertCommandTests
         var nested = MarkdownEditing.InsertMermaid("```\nx\n```", 0, 9, "flowchart");
         Assert.Equal("````mermaid\n```\nx\n```\n````", nested.Text);
     }
+
+    [Fact]
+    public void FootnoteMarkerFollowsTheSelectionInsteadOfReplacingIt()
+    {
+        const string text = "This is an important claim.";
+        var result = MarkdownEditing.InsertFootnote(text, text.IndexOf("important", StringComparison.Ordinal), "important claim".Length);
+        Assert.Equal("This is an important claim[^1].\n\n[^1]: ", result.Text);
+        Assert.Equal(result.Text.Length, result.SelectionStart);
+    }
 }
