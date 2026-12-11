@@ -187,8 +187,7 @@ public sealed partial class EditorPage
         new MenuFlyoutSeparator(),
         CommandItem("table"), CommandItem("fence"), CommandItem("callout"), CommandItem("rule"),
         CommandsGroup("EditorMenuMathDiagrams", "math", "mathBlock", "mermaid"),
-        Group("EditorMenuStructure", [CommandItem("toc"), CommandItem("timestamp"),
-            ActionItem("CmdFrontMatter.Label", () => ViewModel.FrontMatterCommand.Execute(null), ViewModel.CurrentNote is not null)])
+        Group("EditorMenuStructure", [CommandItem("toc"), CommandItem("timestamp"), CommandItem("frontMatter")])
     ];
 
     private IEnumerable<MenuFlyoutItemBase> TableItems() =>
@@ -247,7 +246,10 @@ public sealed partial class EditorPage
         yield return CommandsGroup("EditorMenuReading", "focus", "immersive", "slides", "kanban", "diff", "zoomIn", "zoomOut");
         yield return CommandsGroup("EditorMenuSections", "foldHeading", "foldAll", "unfoldAll");
         yield return CommandItem("refreshPreview");
-        yield return ActionItem("WorkspaceLibrary.Label", () => OnOpenLibrary(this, new RoutedEventArgs()), icon: Symbol.Library);
+        // Back to the library is the close command under the name the View menu has always used.
+        var library = CommandItem("close", Symbol.Library);
+        library.Text = Strings.T("WorkspaceLibrary.Label");
+        yield return library;
     }
 
     private static bool CanPasteIntoEditor()

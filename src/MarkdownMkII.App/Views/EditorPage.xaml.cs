@@ -390,9 +390,4 @@ public sealed partial class EditorPage : Page, IEditorHost
             });
         }
     }
-
-    private async void OnOpenLibrary(object sender, RoutedEventArgs e) => await ViewModel.CloseEditorAsync();
-
-
-
 }
