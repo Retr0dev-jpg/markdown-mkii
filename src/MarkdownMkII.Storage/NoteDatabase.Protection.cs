@@ -132,7 +132,8 @@ public sealed partial class NoteDatabase
             """);
     }
 
-    // The settings columns are not authenticated: read them so that an edited file can only make them stricter.
+    // The settings columns are not authenticated: visibility comes from memory, and an idle interval the app
+    // does not offer reads as 5.
     public Task<ProtectionSettings> ProtectionSettingsAsync() => Read(db => new ProtectionSettings(
         Scalar(db, "SELECT PasswordKey FROM Protection WHERE Id=1") is byte[], hideDetails,
         Scalar(db, "SELECT IdleMinutes FROM Protection WHERE Id=1") is long minutes and (1 or 5 or 15 or 30) ? (int)minutes : 5,
@@ -142,19 +143,19 @@ public sealed partial class NoteDatabase
     /// <summary>
     /// With details shown, every readable protected note publishes exactly its private title, favorite,
     /// color and labels. A public copy that differs means the flag was turned off outside the app, so the
-    /// hidden state is restored before anything is published again.
+    /// hidden state is restored before anything is published again. A flag the app still holds hidden is
+    /// written back too, so a later start does not read a column turned off in the meantime.
     /// </summary>
     private void RestoreHiddenDetails(SqliteConnection db)
     {
-        if (hideDetails || Scalar(db, """
+        if (!hideDetails && Scalar(db, """
             SELECT 1 FROM main.Notes n JOIN session.Metadata m ON m.Id=n.Id WHERE n.Protected=1
                 AND (n.Title IS NOT m.Title OR n.Favorite IS NOT m.Favorite OR n.Color IS NOT m.Color
                     OR m.Category IS NOT NULL AND n.CategoryId IS NULL
                     OR m.Tags<>'[]' AND NOT EXISTS(SELECT 1 FROM main.NoteTags t WHERE t.NoteId=n.Id))
             LIMIT 1
-            """) is null) return;
-        hideDetails = true;
-        Execute(db, "UPDATE Protection SET HideDetails=1 WHERE Id=1");
+            """) is not null) hideDetails = true;
+        if (hideDetails && !StoredHideDetails(db)) Execute(db, "UPDATE Protection SET HideDetails=1 WHERE Id=1");
     }
 
     private void StorePassword(SqliteConnection db, string password, byte[] key, byte[] previous)
@@ -572,6 +573,8 @@ public sealed partial class NoteDatabase
             await Task.Run(() =>
             {
                 using var db = Open();
+                var hidden = hideDetails;
+                var committed = false;
                 try
                 {
                     using (var tx = db.BeginTransaction())
@@ -579,12 +582,14 @@ public sealed partial class NoteDatabase
                         action(db);
                         Execute(db, "UPDATE Protection SET Maintenance=1 WHERE Id=1");
                         Commit(db, tx);
+                        committed = true;
                     }
                     Scrub(db);
                 }
                 finally
                 {
-                    hideDetails = StoredHideDetails(db);
+                    // The column is not authenticated: reading it back may hide details, never show them.
+                    hideDetails = (committed ? hideDetails : hidden) || StoredHideDetails(db);
                     if (IsUnlocked) RebuildPrivateCatalog(db);
                 }
             });
