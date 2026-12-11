@@ -175,8 +175,6 @@ public sealed partial class NoteBrowser : UserControl
         try
         {
             var session = NoteArchive.Database.SessionVersion;
-            var category = (CategoryBox.SelectedItem as NamedLabel)?.Id;
-            var tag = (TagBox.SelectedItem as NamedLabel)?.Id;
             var categories = new[]
             {
                 new NamedLabel("*", Strings.T("ArchiveAllCategories"), 0),
@@ -187,6 +185,9 @@ public sealed partial class NoteBrowser : UserControl
                 new NamedLabel("*", Strings.T("ArchiveAllTags"), 0)
             }.Concat(await NoteArchive.Database.LabelsAsync(false)).ToArray();
             if (!CanRefresh || version != labelGeneration || session != NoteArchive.Database.SessionVersion) return;
+            // A filter picked while the labels were read has already refreshed the list; keep it.
+            var category = (CategoryBox.SelectedItem as NamedLabel)?.Id;
+            var tag = (TagBox.SelectedItem as NamedLabel)?.Id;
             filtering = true;
             CategoryBox.ItemsSource = categories;
             TagBox.ItemsSource = tags;
