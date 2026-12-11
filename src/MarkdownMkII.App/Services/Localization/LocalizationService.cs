@@ -3,7 +3,7 @@ using Microsoft.Windows.Globalization;
 
 namespace MarkdownMkII.Services.Localization;
 
-public static class LocalizationService
+public static partial class LocalizationService
 {
     private const string Stage = "Localization";
     private const string FallbackCultureName = "it-IT";
@@ -17,32 +17,24 @@ public static class LocalizationService
     public static IReadOnlyList<(string Tag, string DisplayName)> SupportedLanguages =>
         supportedLanguages ??= SupportedTags.Select(t => (t.Tag, Strings.Get(Strings.DefaultMap, t.Resource))).ToArray();
 
-    /// <summary>
-    /// The interface language to apply for a stored preference. "Match system" is resolved here from the
-    /// Windows language list: clearing the persisted override does not reliably drop a language chosen
-    /// in an earlier session, so an explicit supported tag is always applied.
-    /// </summary>
-    public static string EffectiveLanguage(string preference, IEnumerable<string> systemLanguages)
+    public static bool RestartRequired
     {
-        if (preference.Length != 0) return preference;
-        foreach (var language in systemLanguages)
+        get
         {
-            var primary = language.Split('-')[0];
-            foreach (var (tag, _) in SupportedTags)
-                if (tag.Length != 0 && string.Equals(tag.Split('-')[0], primary, StringComparison.OrdinalIgnoreCase))
-                    return tag;
+            IReadOnlyList<string> system;
+            try
+            {
+                system = Windows.System.UserProfile.GlobalizationPreferences.Languages;
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsService.LogError(Stage, "Windows languages unavailable", ex);
+                system = [];
+            }
+
+            return ChangesLanguage(StartupLanguage, SettingsService.Instance.Appearance.Language, system);
         }
-        return DefaultLanguage;
     }
-
-    private const string DefaultLanguage = "it";
-    private static readonly (string Tag, string Resource)[] SupportedTags =
-        [(string.Empty, "LanguageSystemDefault"), ("it", "LanguageItalian"), ("en-US", "LanguageEnglish")];
-
-    public static bool RestartRequired => !string.Equals(
-        SettingsService.Instance.Appearance.Language,
-        StartupLanguage,
-        StringComparison.OrdinalIgnoreCase);
 
     public static void Initialize()
     {
@@ -62,7 +54,7 @@ public static class LocalizationService
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError(Stage, "Lingua attiva non determinabile", ex);
+            DiagnosticsService.LogError(Stage, "Active language could not be determined", ex);
         }
 
         return CultureInfo.GetCultureInfo(FallbackCultureName);
