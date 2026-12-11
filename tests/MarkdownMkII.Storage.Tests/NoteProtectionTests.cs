@@ -624,6 +624,22 @@ public sealed class NoteProtectionTests : IDisposable
         await Assert.ThrowsAsync<KeyNotFoundException>(() => db.SealDraftAsync(note.Summary.Id, "draft", note.Version + 1));
     }
 
+    [Theory]
+    [InlineData(false)]
+    public async Task DeletingAProtectedNoteDropsItsCachedKey(bool bulk)
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Private", "body");
+        await db.SealDraftAsync(note.Summary.Id, "draft", note.Version);
+        await db.SetStateAsync(note.Summary.Id, false, true);
+
+        if (bulk) Assert.Equal([note.Summary.Id], (await db.ApplyBulkAsync([note.Summary.Id], new(BulkAction.Delete))).ChangedIds);
+        else await db.DeletePermanentlyAsync(note.Summary.Id);
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => db.SealDraftAsync(note.Summary.Id, "draft", note.Version));
+    }
+
     private static object? Scalar(NoteDatabase db, string sql)
     {
         using var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = db.FilePath, Pooling = false }.ToString());

@@ -538,6 +538,7 @@ public sealed partial class NoteDatabase : INoteRepository, INoteResources
         {
             Execute(db, "DELETE FROM session.Metadata WHERE Id=$id; DELETE FROM session.Search WHERE Id=$id; DELETE FROM session.Links WHERE NoteId=$id; DELETE FROM session.Tags WHERE NoteId=$id", ("$id", id));
             RemoveOrphanedAttachments(db, assets);
+            ForgetNoteKey(id);
         }
         return changed;
     });
