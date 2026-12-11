@@ -663,6 +663,30 @@ public sealed class NoteProtectionTests : IDisposable
         await Assert.ThrowsAsync<KeyNotFoundException>(() => db.SealDraftAsync(note.Summary.Id, "draft", note.Version + 1));
     }
 
+    [Fact]
+    public async Task ASelectionHasProtectedContentWhenOneOfItsNotesReachesIt()
+    {
+        var db = Database;
+        await db.ConfigureProtectionAsync(Password);
+        var plain = await db.CreateAsync("Plain", "text");
+        var linked = await db.CreateAsync("Linked", "[[Plain]] is linked, not embedded");
+        var secret = await db.CreateProtectedAsync("Secret", "body");
+        var embedding = await db.CreateAsync("Embedding", "![[Secret]]");
+        string owned;
+        using (var input = new MemoryStream([1, 2, 3]))
+            owned = await db.AddAttachmentAsync(input, "owned.bin", noteId: secret.Summary.Id);
+        var linking = await db.CreateAsync("Linking", "![x](attachment://" + owned + ")");
+
+        Assert.False(await db.HasProtectedContentAsync([plain.Summary.Id, linked.Summary.Id, "missing"]));
+        Assert.False(await db.HasProtectedContentAsync([]));
+        Assert.False(await db.HasProtectedContentAsync(plain.Summary.Id));
+        foreach (var id in new[] { secret.Summary.Id, embedding.Summary.Id, linking.Summary.Id })
+        {
+            Assert.True(await db.HasProtectedContentAsync([plain.Summary.Id, linked.Summary.Id, id]));
+            Assert.True(await db.HasProtectedContentAsync(id));
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

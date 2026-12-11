@@ -5,14 +5,32 @@ namespace MarkdownMkII.Storage;
 
 public sealed partial class NoteDatabase
 {
-    public Task<bool> HasProtectedContentAsync(string id) => Read(db =>
+    public Task<bool> HasProtectedContentAsync(string id) => HasProtectedContentAsync([id]);
+
+    /// <summary>
+    /// True when a note of the selection is protected, links a protected attachment, or embeds a note. One read
+    /// for the whole selection; a protected note answers before any text is parsed.
+    /// </summary>
+    public Task<bool> HasProtectedContentAsync(IReadOnlyCollection<string> ids)
     {
-        if (Protected(db, id)) return true;
-        var text = Scalar(db, "SELECT Markdown FROM Notes WHERE Id=$id", ("$id", id)) as string ?? "";
-        if (AttachmentIds(text).Any(asset => Scalar(db, "SELECT OwnerId FROM Attachments WHERE Id=$id", ("$id", asset)) is string)) return true;
-        // An ordinary note can embed a protected note; treat external rendering as an export too.
-        return MarkdownMkII.Core.Markdown.WikiLinks.Find(text).Any(link => link.IsEmbed);
-    });
+        var requested = System.Text.Json.JsonSerializer.Serialize(ids.Distinct().ToArray());
+        return Read(db =>
+        {
+            const string selection = "FROM json_each($ids) i JOIN Notes n ON n.Id=i.value";
+            if (Scalar(db, $"SELECT 1 {selection} WHERE n.Protected<>0 LIMIT 1", ("$ids", requested)) is not null) return true;
+            using var cmd = Command(db, $"SELECT n.Markdown {selection} WHERE n.Protected=0", ("$ids", requested));
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                var text = r.GetValue(0) as string ?? "";
+                // An ordinary note can embed a protected note; treat external rendering as an export too.
+                if (MarkdownMkII.Core.Markdown.WikiLinks.Find(text).Any(link => link.IsEmbed)
+                    || AttachmentIds(text).Any(asset => Scalar(db, "SELECT OwnerId FROM Attachments WHERE Id=$id", ("$id", asset)) is string))
+                    return true;
+            }
+            return false;
+        });
+    }
 
     private string CanonicalizeProtectedAttachments(SqliteConnection db, string id, string text)
     {

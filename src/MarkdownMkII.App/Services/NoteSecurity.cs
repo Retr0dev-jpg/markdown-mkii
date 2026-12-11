@@ -475,11 +475,7 @@ public static class NoteSecurity
         if (notes.Count == 0) return false;
         var protectedContent = notes.Any(note => note.IsProtected);
         if (protectedContent && !await EnsureUnlockedAsync()) return false;
-        foreach (var note in notes)
-        {
-            if (protectedContent) break;
-            protectedContent = await NoteArchive.Database.HasProtectedContentAsync(note.Id);
-        }
+        protectedContent = protectedContent || await NoteArchive.Database.HasProtectedContentAsync(notes.Select(n => n.Id).ToList());
         return !protectedContent || await ConfirmPlaintextAsync();
     }
 
