@@ -81,10 +81,18 @@ public static class PreviewBuilder
         public static BuildContext Create(string text, string? documentPath, IEnumerable<string>? folders, NotePreviewContext? notes = null)
         {
             var snapshots = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            // The document being previewed is already expanding: embedding it in itself is a cycle.
+            var expanding = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (!string.IsNullOrEmpty(documentPath))
             {
                 documentPath = DocumentKey(documentPath);
                 snapshots[documentPath] = text;
+                expanding.Add(documentPath);
+            }
+
+            if (notes is not null)
+            {
+                expanding.Add(notes.CurrentId);
             }
 
             return new BuildContext(
@@ -92,7 +100,7 @@ public static class PreviewBuilder
                 documentPath,
                 folders as IReadOnlyList<string> ?? folders?.ToList(),
                 snapshots,
-                new HashSet<string>(string.IsNullOrEmpty(documentPath) ? [] : [documentPath], StringComparer.OrdinalIgnoreCase),
+                expanding,
                 0, notes);
         }
     }
@@ -467,80 +475,102 @@ public static class PreviewBuilder
     {
         var path = (target ?? string.Empty).Trim();
         target = path.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? path[..^3] : path;
+        if (ctx.Depth >= BuildContext.MaxEmbedDepth)
+        {
+            return new WikiEmbedInline(target, heading, url, [], true);
+        }
+
+        // The cycle key is the document, or the document and section: a section may embed a sibling section, but
+        // nothing may embed a document or a section that is already being expanded.
+        string key, markdown, title, embedUrl, missingUrl;
+        string? documentPath = null;
         if (ctx.Notes is not null)
         {
             var note = ctx.Notes.Resolve(path.Length == 0 ? ctx.Notes.CurrentId : path);
-            if (note is null || ctx.Depth >= BuildContext.MaxEmbedDepth || ctx.Expanding.Contains(note.Id) ||
-                !string.IsNullOrEmpty(heading) && !WikiIndex.ContainsHeading(note.Markdown, heading))
-                return new WikiEmbedInline(target, heading, url, [], true);
-            var body = string.IsNullOrEmpty(heading) ? note.Markdown : WikiIndex.ExtractHeadingSection(note.Markdown, heading);
-            var noteContext = new BuildContext(new LineMap(body), null, null, ctx.Snapshots,
-                new HashSet<string>(ctx.Expanding) { note.Id }, ctx.Depth + 1, ctx.Notes);
-            var ast = Markdig.Markdown.Parse(body, PipelineFactory.Preview);
-            var noteBlocks = ast.Where(b => b is not YamlFrontMatterBlock).Select(b => ConvertBlock(b, noteContext)).OfType<PreviewBlock>().ToArray();
-            return new WikiEmbedInline(note.Title, heading, "note://" + note.Id, noteBlocks, false);
-        }
-        var resolved = path.Length == 0 ? ctx.DocumentPath : CachedLocal("embed", path, ctx, () => ResolveLocalDocument(path, ctx));
-        if (string.IsNullOrEmpty(resolved))
-        {
-            return new WikiEmbedInline(target, heading, url, [], true);
-        }
-
-        resolved = DocumentKey(resolved);
-        if (ctx.Depth >= BuildContext.MaxEmbedDepth ||
-            (ctx.Expanding.Contains(resolved) && string.IsNullOrEmpty(heading)))
-        {
-            return new WikiEmbedInline(target, heading, resolved, [], true);
-        }
-
-        string markdown;
-        try
-        {
-            if (!ctx.Snapshots.TryGetValue(resolved, out markdown!))
+            if (note is null)
             {
-                var info = new FileInfo(resolved);
-                if (!info.Exists || info.Length > 200_000)
-                    return new WikiEmbedInline(target, heading, resolved, [], true);
-                markdown = File.ReadAllText(resolved);
-                ctx.Snapshots[resolved] = markdown;
+                return new WikiEmbedInline(target, heading, url, [], true);
             }
+
+            (key, markdown, title, embedUrl, missingUrl) = (note.Id, note.Markdown, note.Title, "note://" + note.Id, url);
         }
-        catch (IOException)
+        else
         {
-            return new WikiEmbedInline(target, heading, url, [], true);
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return new WikiEmbedInline(target, heading, url, [], true);
+            var resolved = path.Length == 0 ? ctx.DocumentPath : CachedLocal("embed", path, ctx, () => ResolveLocalDocument(path, ctx));
+            if (string.IsNullOrEmpty(resolved))
+            {
+                return new WikiEmbedInline(target, heading, url, [], true);
+            }
+
+            documentPath = key = embedUrl = missingUrl = DocumentKey(resolved);
+            title = target;
+            if ((string.IsNullOrEmpty(heading) && ctx.Expanding.Contains(key)) || !TryReadSnapshot(ctx.Snapshots, key, out markdown))
+            {
+                return new WikiEmbedInline(target, heading, key, [], true);
+            }
         }
 
         if (!string.IsNullOrEmpty(heading))
         {
             if (!WikiIndex.ContainsHeading(markdown, heading))
-                return new WikiEmbedInline(target, heading, resolved, [], true);
-            markdown = WikiIndex.ExtractHeadingSection(markdown, heading);
-        }
-
-        var expanding = new HashSet<string>(ctx.Expanding, StringComparer.OrdinalIgnoreCase) { resolved };
-        // Source maps describe the extracted fragment; shared snapshots always retain full documents.
-        var nested = new BuildContext(new LineMap(markdown), resolved, ctx.Folders, ctx.Snapshots, expanding, ctx.Depth + 1);
-        var document = Markdig.Markdown.Parse(markdown, PipelineFactory.Preview);
-        var blocks = new List<PreviewBlock>();
-        foreach (var block in document)
-        {
-            if (block is YamlFrontMatterBlock)
             {
-                continue;
+                return new WikiEmbedInline(target, heading, missingUrl, [], true);
             }
 
-            var converted = ConvertBlock(block, nested);
-            if (converted is not null)
+            markdown = WikiIndex.ExtractHeadingSection(markdown, heading);
+            key += "#" + SectionKey(heading);
+        }
+
+        if (ctx.Expanding.Contains(key))
+        {
+            return new WikiEmbedInline(target, heading, missingUrl, [], true);
+        }
+
+        var expanding = new HashSet<string>(ctx.Expanding, StringComparer.OrdinalIgnoreCase) { key };
+        // Source maps describe the extracted fragment; shared snapshots always retain full documents.
+        var nested = new BuildContext(new LineMap(markdown), documentPath, documentPath is null ? null : ctx.Folders, ctx.Snapshots, expanding, ctx.Depth + 1, ctx.Notes);
+        var blocks = new List<PreviewBlock>();
+        foreach (var block in Markdig.Markdown.Parse(markdown, PipelineFactory.Preview))
+        {
+            if (block is not YamlFrontMatterBlock && ConvertBlock(block, nested) is { } converted)
             {
                 blocks.Add(converted);
             }
         }
 
-        return new WikiEmbedInline(target, heading, resolved, blocks, false);
+        return new WikiEmbedInline(title, heading, embedUrl, blocks, false);
+    }
+
+    // Block references keep their id; headings compare by anchor, as WikiIndex matches them.
+    private static string SectionKey(string heading)
+    {
+        heading = heading.Trim();
+        return heading.StartsWith('^') ? heading.ToLowerInvariant() : MarkdownEditing.HeadingAnchor(heading);
+    }
+
+    private static bool TryReadSnapshot(Dictionary<string, string> snapshots, string path, out string markdown)
+    {
+        if (snapshots.TryGetValue(path, out markdown!))
+        {
+            return true;
+        }
+
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length > 200_000)
+            {
+                return false;
+            }
+
+            markdown = File.ReadAllText(path);
+            snapshots[path] = markdown;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static string DocumentKey(string path)
