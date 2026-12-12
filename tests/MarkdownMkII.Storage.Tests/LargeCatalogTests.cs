@@ -124,14 +124,33 @@ public sealed class LargeCatalogTests(ITestOutputHelper output)
             }
             await db.ApplyBulkAsync(doomed, new(BulkAction.Trash));
 
+            // Machines differ in disk speed, so each operation is timed against the same operation without attachments
+            // in this database. Reading the archive again for every attachment costs seconds more than that.
+            static TimeSpan Budget(TimeSpan baseline) => baseline * 3 + TimeSpan.FromSeconds(2);
+            var plain = new List<string>();
+            for (var i = 0; i < 20; i++)
+                plain.Add((await db.CreateAsync("Plain " + i, "no image " + i)).Summary.Id);
+            await db.ApplyBulkAsync(plain, new(BulkAction.Trash));
             var stopwatch = Stopwatch.StartNew();
+            await db.ApplyBulkAsync(plain, new(BulkAction.Delete));
+            var baseline = stopwatch.Elapsed;
+
+            stopwatch.Restart();
             var result = await db.ApplyBulkAsync(doomed, new(BulkAction.Delete));
             stopwatch.Stop();
             Assert.Equal(20, result.ChangedIds.Count);
             foreach (var asset in assets)
                 Assert.Null(await db.AttachmentNameAsync(asset));
-            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5), $"Deleting 20 notes with 40 attachments took {stopwatch.Elapsed}");
+            Assert.True(stopwatch.Elapsed < Budget(baseline), $"Deleting 20 notes with 40 attachments took {stopwatch.Elapsed}, without attachments {baseline}");
             output.WriteLine($"6,000 web clips: bulk delete of 20 notes with 40 attachments in {stopwatch.ElapsedMilliseconds} ms.");
+
+            var text = await db.CreateAsync("Text", "text");
+            for (var i = 0; i < 30; i++)
+                text = await db.SaveAsync(text.Summary.Id, "text " + i, text.Version, true);
+            stopwatch.Restart();
+            for (var i = 0; i < 30; i++)
+                text = await db.SaveAsync(text.Summary.Id, "more text " + i, text.Version, true);
+            baseline = stopwatch.Elapsed;
 
             // After an image is removed, each of the next 30 checkpoints prunes a revision that still links it.
             var image = await Attach(-1);
@@ -143,7 +162,7 @@ public sealed class LargeCatalogTests(ITestOutputHelper output)
                 note = await db.SaveAsync(note.Summary.Id, "image removed " + i, note.Version, true);
             stopwatch.Stop();
             Assert.Null(await db.AttachmentNameAsync(image));
-            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5), $"30 checkpoints took {stopwatch.Elapsed}");
+            Assert.True(stopwatch.Elapsed < Budget(baseline), $"30 checkpoints took {stopwatch.Elapsed}, without an image {baseline}");
             output.WriteLine($"6,000 web clips: 30 checkpoints pruning a removed image in {stopwatch.ElapsedMilliseconds} ms.");
         }
         finally
