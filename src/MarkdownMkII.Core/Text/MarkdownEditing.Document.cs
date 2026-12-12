@@ -199,6 +199,54 @@ public static partial class MarkdownEditing
         return Replace(text, openStart, open.Length, next, openStart, next.Length);
     }
 
+    public static EditResult ToggleHtmlComment(string text, int start, int length)
+    {
+        text ??= string.Empty;
+        (start, length) = Clamp(text, start, length);
+        if (length > 0)
+        {
+            var selected = text.Substring(start, length);
+            var comment = selected.TrimEnd();
+            if (IsHtmlComment(comment))
+            {
+                var inner = UnwrapHtmlComment(comment) + selected[comment.Length..];
+                return Replace(text, start, length, inner, start, inner.Length);
+            }
+
+            var wrapped = "<!-- " + selected + " -->";
+            return Replace(text, start, length, wrapped, start, wrapped.Length);
+        }
+
+        var map = new LineMap(text);
+        var line = map.LineOfOffset(start);
+        var lineText = map.LineText(line);
+        var span = map.LineSpan(line);
+        if (IsHtmlComment(lineText.Trim()))
+        {
+            var indent = lineText[..(lineText.Length - lineText.TrimStart().Length)];
+            var unwrapped = indent + UnwrapHtmlComment(lineText.Trim());
+            return Replace(text, span.Start, lineText.Length, unwrapped, span.Start, unwrapped.Length);
+        }
+
+        var commented = "<!-- " + lineText + " -->";
+        return Replace(text, span.Start, lineText.Length, commented, span.Start, commented.Length);
+    }
+
+    private static bool IsHtmlComment(string value)
+        => value.Length >= 7 && value.StartsWith("<!--", StringComparison.Ordinal) && value.EndsWith("-->", StringComparison.Ordinal);
+
+    /// <summary>Removes the markers and the one space on each side that wrapping added, so toggling twice is lossless.</summary>
+    private static string UnwrapHtmlComment(string comment)
+    {
+        var inner = comment[4..^3];
+        if (inner.StartsWith(' '))
+        {
+            inner = inner[1..];
+        }
+
+        return inner.EndsWith(' ') ? inner[..^1] : inner;
+    }
+
     public static EditResult? StripHtmlComments(string text)
     {
         text ??= string.Empty;
