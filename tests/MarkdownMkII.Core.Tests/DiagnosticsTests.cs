@@ -125,8 +125,11 @@ public class DiagnosticsTests
     public void Network_Images_Are_Never_Probed()
     {
         var folder = Path.Combine(Path.GetTempPath(), "mkii-diag-" + Guid.NewGuid().ToString("N"));
-        // A missing device path is reported only if the file system was asked about it.
-        var issues = MarkdownDiagnostics.Analyze("![x](\\\\?\\" + Path.Combine(folder, "absent.png") + ")\n", Path.Combine(folder, "doc.md"));
+        // A missing device or UNC path is reported only if the file system was asked about it. Markdown reads a
+        // doubled backslash as one, so the prefixes are written doubled to reach the parser as \\?\ and \\server.
+        var device = @"\\\\?\" + Path.Combine(folder, "absent.png");
+        var issues = MarkdownDiagnostics.Analyze(
+            "![x](<" + device + ">) ![y](<\\\\\\\\server\\share\\absent.png>) ![z](//server/share/absent.png)\n", Path.Combine(folder, "doc.md"));
         Assert.DoesNotContain(issues, issue => issue.Code == "image");
     }
 
