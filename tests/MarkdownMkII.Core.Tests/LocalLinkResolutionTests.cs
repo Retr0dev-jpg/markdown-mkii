@@ -17,6 +17,8 @@ public sealed class LocalLinkResolutionTests : IDisposable
     [Fact]
     public void Root_Relative_Image_Uses_The_Drive_Of_The_Document()
     {
+        // Drive letters exist only on Windows; Root_Relative_Note_Link_Uses_The_Root_Of_The_Document covers the rest.
+        if (!OperatingSystem.IsWindows()) return;
         // Z: need not exist: image URLs are built without touching the disk.
         var preview = PreviewBuilder.Build("![logo](/assets/logo.png)", @"Z:\repo\README.md");
         Assert.Equal(@"Z:\assets\logo.png", SingleLink(preview).Url);
@@ -90,6 +92,7 @@ public sealed class LocalLinkResolutionTests : IDisposable
         Assert.Equal(Path.Combine(root, "pic.png"), WikiIndex.ResolveMedia(fromRoot + "pic.png", Document));
 
         // On another drive the same path names another file, never the one on the process's current drive.
+        if (!OperatingSystem.IsWindows()) return;
         Assert.Null(WikiIndex.Resolve(fromRoot + "note", @"Z:\repo\README.md"));
         Assert.Null(WikiIndex.ResolveMedia(fromRoot + "pic.png", @"Z:\repo\README.md"));
         var embed = SingleLink(PreviewBuilder.Build("![[" + fromRoot + "pic.png]]", @"Z:\repo\README.md"));
@@ -154,7 +157,7 @@ public sealed class LocalLinkResolutionTests : IDisposable
     [InlineData("[n](other.md#Top)", "other.md#Top")]
     [InlineData("[gone](gone)", "gone.md")]
     [InlineData("[gone](gone.txt)", "gone.txt")]
-    [InlineData("[docs](docs/)", @"docs\")]
+    [InlineData("[docs](docs/)", "docs/")]
     public void Existing_Files_Are_Linked_As_Written_Before_Falling_Back_To_Notes(string markdown, string expected)
     {
         File.WriteAllText(Path.Combine(root, "LICENSE"), "MIT");
@@ -163,7 +166,7 @@ public sealed class LocalLinkResolutionTests : IDisposable
         File.WriteAllText(Path.Combine(root, "other.md"), "# Top");
         Directory.CreateDirectory(Path.Combine(root, "docs"));
 
-        Assert.Equal(Path.Combine(root, expected), SingleLink(PreviewBuilder.Build(markdown, Document)).Url);
+        Assert.Equal(Path.Combine(root, expected.Replace('/', Path.DirectorySeparatorChar)), SingleLink(PreviewBuilder.Build(markdown, Document)).Url);
     }
 
     [Fact]

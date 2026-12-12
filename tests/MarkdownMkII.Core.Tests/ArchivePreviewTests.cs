@@ -34,8 +34,15 @@ public class ArchivePreviewTests
         Assert.Equal(expected, SingleLink(PreviewBuilder.Build(markdown, notes: Empty)).Url);
     }
 
+    // C:/pics/a.png is a full path only on Windows; elsewhere it is a relative name like any other.
+    [Fact]
+    public void Media_Keep_A_Full_Windows_Path()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        Assert.Equal("C:/pics/a.png", SingleLink(PreviewBuilder.Build("![a](<C:/pics/a.png>)", notes: Empty)).Url);
+    }
+
     [Theory]
-    [InlineData("![a](<C:/pics/a.png>)", "C:/pics/a.png")]
     [InlineData("![a](https://example.com/a.png)", "https://example.com/a.png")]
     [InlineData("![a](./img/a%20b.png)", PreviewBuilder.AttachmentNameScheme + "n1/a%20b.png")]
     public void Media_Keep_Absolute_Urls_And_Map_Relative_Names_To_Attachments(string markdown, string expected)
