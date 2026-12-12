@@ -210,10 +210,17 @@ public static class LinkResolver
     internal static string ToFileUri(string fullPath)
     {
         var root = Path.GetPathRoot(fullPath) ?? string.Empty;
-        var segments = fullPath[root.Length..].Split('\\', '/').Select(Uri.EscapeDataString);
-        // C:\ becomes file:///C:, \\host\share becomes file://host/share.
-        var prefix = root.StartsWith(@"\\", StringComparison.Ordinal) ? "file:" : "file:///";
-        return prefix + root.Replace('\\', '/').TrimEnd('/') + "/" + string.Join('/', segments);
+        // '\\' separates segments only on Windows; elsewhere it is an ordinary file-name character.
+        char[] separators = Path.DirectorySeparatorChar == '\\' ? ['\\', '/'] : ['/'];
+        var segments = string.Join('/', fullPath[root.Length..].Split(separators).Select(Uri.EscapeDataString));
+        // \\host\share becomes file://host/share/, C:\ becomes file:///C:/, and the Unix root / becomes file:///.
+        if (root.StartsWith(@"\\", StringComparison.Ordinal))
+        {
+            return "file:" + root.Replace('\\', '/').TrimEnd('/') + "/" + segments;
+        }
+
+        var drive = root.Replace('\\', '/').Trim('/');
+        return "file:///" + (drive.Length == 0 ? string.Empty : drive + "/") + segments;
     }
 
     public static string EncodeHtml(string value)
