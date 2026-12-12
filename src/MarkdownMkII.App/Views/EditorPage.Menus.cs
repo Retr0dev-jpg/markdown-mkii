@@ -266,7 +266,9 @@ public sealed partial class EditorPage
         catch (Exception) { return false; }
     }
 
-    private async void CopySelection(bool cut)
+    private void CopySelection(bool cut) => _ = Services.SafeTask.RunAsync("Editor", () => CopySelectionAsync(cut));
+
+    private async Task CopySelectionAsync(bool cut)
     {
         if (ViewModel.CurrentNote is not { } tab) return;
         var (start, length) = GetSelection();

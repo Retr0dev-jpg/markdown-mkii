@@ -16,7 +16,9 @@ public sealed partial class EditorPage
     private string? printNoteId;
     private long shareSession;
     private long printSession;
-    public async void Share()
+    public void Share() => _ = Services.SafeTask.RunAsync("Editor", ShareAsync);
+
+    private async Task ShareAsync()
     {
         try
         {
@@ -70,7 +72,9 @@ public sealed partial class EditorPage
         }
     }
 
-    public async void Print()
+    public void Print() => _ = Services.SafeTask.RunAsync("Editor", PrintAsync);
+
+    private async Task PrintAsync()
     {
         try
         {

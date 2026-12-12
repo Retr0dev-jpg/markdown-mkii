@@ -91,7 +91,10 @@ public sealed partial class EditorPage
     // The note the preview on screen was drawn for: no other note, possibly a protected one, may stay beside the editor.
     private NoteEditorViewModel? previewShownFor;
 
-    private async void RefreshPreview(bool force = false)
+    // Callers start a refresh and move on; the refresh catches and logs its own failures.
+    private void RefreshPreview(bool force = false) => _ = Services.SafeTask.RunAsync("Preview", () => RefreshPreviewAsync(force));
+
+    private async Task RefreshPreviewAsync(bool force = false)
     {
         if (isRefreshingPreview)
         {
