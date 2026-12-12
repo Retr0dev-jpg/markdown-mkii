@@ -7,6 +7,8 @@ public sealed class FileCleanupTests
     [Fact]
     public void DeleteSkipsFilesHeldOpenAndReportsThem()
     {
+        // Unix lets a file be deleted while another program holds it open.
+        if (!OperatingSystem.IsWindows()) return;
         var folder = NewFolder();
         try
         {
@@ -23,6 +25,8 @@ public sealed class FileCleanupTests
     [Fact]
     public void DeleteContentsGoesOnPastAFileOpenInAViewer()
     {
+        // Unix lets a file be deleted while another program holds it open.
+        if (!OperatingSystem.IsWindows()) return;
         var folder = NewFolder();
         try
         {

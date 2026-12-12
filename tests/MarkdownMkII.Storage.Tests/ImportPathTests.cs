@@ -76,16 +76,25 @@ public sealed class ImportPathTests : IDisposable
     [InlineData("sub/../a.png", "a.png")]
     public void RelativeTargetsResolveInsideTheRoot(string target, string expected)
     {
-        Assert.Equal(Path.Combine(root, expected), MarkdownTransfer.LocalTarget(root, root, target));
+        Assert.Equal(Path.Combine(root, expected.Replace('\\', Path.DirectorySeparatorChar)), MarkdownTransfer.LocalTarget(root, root, target));
     }
 
     [Theory]
     [InlineData("../outside.png")]
-    [InlineData("C:/Windows/win.ini")]
     [InlineData("/Windows/win.ini")]
-    [InlineData("file:///C:/Windows/win.ini")]
+    [InlineData("file:///etc/passwd")]
     public void TargetsOutsideTheRootAreRejected(string target)
     {
+        Assert.Null(MarkdownTransfer.LocalTarget(root, root, target));
+    }
+
+    // Drive letters name a root only on Windows; elsewhere C:/Windows is a relative folder name.
+    [Theory]
+    [InlineData("C:/Windows/win.ini")]
+    [InlineData("file:///C:/Windows/win.ini")]
+    public void DrivePathsOutsideTheRootAreRejected(string target)
+    {
+        if (!OperatingSystem.IsWindows()) return;
         Assert.Null(MarkdownTransfer.LocalTarget(root, root, target));
     }
 

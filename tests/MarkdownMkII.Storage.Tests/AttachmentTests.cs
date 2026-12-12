@@ -168,7 +168,7 @@ public sealed class AttachmentTests : IDisposable
     [Theory]
     [InlineData("logo.png", "![](logo.png)")]
     [InlineData("logo.png", "![](./img/LOGO.png#top)")]
-    [InlineData("logo.png", "![logo][ref]\n\n[ref]: /pictures/logo.png")]
+    [InlineData("logo.png", "![logo][ref]\n\n[ref]: pictures/logo.png")]
     [InlineData("Shot 1.png", "![](Shot%201.png)")]
     [InlineData("Shot 1.png", "![](<img/Shot 1.png>)")]
     [InlineData("chart.png", "![](ch&#97;rt&period;png)")]
@@ -176,6 +176,18 @@ public sealed class AttachmentTests : IDisposable
     [InlineData("diagram.svg", "![[diagram.svg]]")]
     [InlineData("Pasted image.png", "![[attachments/Pasted image.png|300]]")]
     public async Task DeletingANoteForeverKeepsAnAttachmentAnotherNoteShowsByName(string name, string reference)
+        => await AssertKeptByNameAsync(name, reference);
+
+    // /pictures/logo.png is relative to the drive root only on Windows; elsewhere it is a full path, which the
+    // preview shows as written rather than as an attachment.
+    [Fact]
+    public async Task DeletingANoteForeverKeepsAnAttachmentARootRelativeReferenceShowsByName()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        await AssertKeptByNameAsync("logo.png", "![logo][ref]\n\n[ref]: /pictures/logo.png");
+    }
+
+    private async Task AssertKeptByNameAsync(string name, string reference)
     {
         var db = Database;
         var asset = await AddAsync(db, name, 21);

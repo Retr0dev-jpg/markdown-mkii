@@ -113,6 +113,8 @@ public sealed class SettingsServiceTests : IDisposable
     [Fact]
     public async Task FailedSavesAreReportedOncePerFailureStreak()
     {
+        // The read-only attribute blocks the replacing rename only on Windows; Unix needs only a writable folder.
+        if (!OperatingSystem.IsWindows()) return;
         var service = new SettingsService(FilePath);
         var failures = 0;
         service.SaveFailed += (_, _) => failures++;

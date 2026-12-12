@@ -122,6 +122,8 @@ public sealed class AttachmentFilesTests : IDisposable
     [Fact]
     public async Task ACachedCopyIsRewrittenUnlessAnotherProgramHoldsItOpen()
     {
+        // Only Windows refuses to delete a file that another program holds open without FileShare.Delete.
+        if (!OperatingSystem.IsWindows()) return;
         byte[] content = [1, 2, 3, 4];
         var id = Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant();
         var path = Path.Combine(folder, id + ".docx");

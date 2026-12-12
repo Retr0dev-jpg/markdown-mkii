@@ -80,13 +80,17 @@ public sealed class RecoveryDocumentTests
             Assert.NotNull(prepared);
             var file = Path.Combine(folder, "code.txt");
             await File.WriteAllTextAsync(file, "previous");
-            using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+            // Only Windows refuses to replace a file that another program holds open; Unix renames over it.
+            if (OperatingSystem.IsWindows())
             {
-                var error = await Assert.ThrowsAnyAsync<Exception>(() => RecoveryDocument.WriteAsync(file, prepared));
-                Assert.True(error is IOException or UnauthorizedAccessException);
+                using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    var error = await Assert.ThrowsAnyAsync<Exception>(() => RecoveryDocument.WriteAsync(file, prepared));
+                    Assert.True(error is IOException or UnauthorizedAccessException);
+                }
+                Assert.Equal("previous", await File.ReadAllTextAsync(file));
+                Assert.Equal([file], Directory.GetFiles(folder));
             }
-            Assert.Equal("previous", await File.ReadAllTextAsync(file));
-            Assert.Equal([file], Directory.GetFiles(folder));
 
             await RecoveryDocument.WriteAsync(file, prepared);
             Assert.Contains(prepared.RecoveryCode, await File.ReadAllTextAsync(file));
