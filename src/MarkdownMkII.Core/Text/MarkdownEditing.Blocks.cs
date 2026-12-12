@@ -164,6 +164,10 @@ public static partial class MarkdownEditing
         {
             (first, last) = ListItemRun(map, code, first);
         }
+        else
+        {
+            last = ProtectedBlockEnd(code, last);
+        }
 
         var converted = false;
         // Open list levels: a child stays nested only if it starts at its parent's content column or deeper.
@@ -180,6 +184,7 @@ public static partial class MarkdownEditing
                     }
                 }
 
+                lines[i] = ShiftNestedLine(lines[i], levels);
                 continue;
             }
 
@@ -229,6 +234,33 @@ public static partial class MarkdownEditing
         }
 
         return RebuildLines(lines, text, map.OffsetOfLine(first), 0);
+    }
+
+    /// <summary>
+    /// Moves a line nested in an item (code, a continuation paragraph) as far as that item's content column moved,
+    /// so the block stays inside the item when the marker width changes.
+    /// </summary>
+    private static string ShiftNestedLine(string line, List<(int OldIndent, int NewIndent, int Number, int OldContent, int NewContent)> levels)
+    {
+        if (line.Trim().Length == 0)
+        {
+            return line;
+        }
+
+        var indent = IndentWidth(line);
+        for (var i = levels.Count - 1; i >= 0; i--)
+        {
+            if (indent < levels[i].OldContent)
+            {
+                continue;
+            }
+
+            var delta = levels[i].NewContent - levels[i].OldContent;
+            return delta >= 0 ? new string(' ', delta) + line
+                : line.StartsWith(new string(' ', -delta), StringComparison.Ordinal) ? line[-delta..] : line;
+        }
+
+        return line;
     }
 
     public static EditResult? CycleBulletMarker(string text, int start, int length)
