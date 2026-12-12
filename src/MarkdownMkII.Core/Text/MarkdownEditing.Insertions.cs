@@ -194,4 +194,162 @@ public static partial class MarkdownEditing
         var marker = FenceMarker(body);
         return InsertFencedBlock(text, start, length, marker + template.Language, marker, body);
     }
+
+    public static EditResult InsertMathBlock(string text, int start, int length)
+    {
+        text ??= string.Empty;
+        (start, length) = Clamp(text, start, length);
+        var body = length > 0 ? text.Substring(start, length).Trim('\r', '\n') : string.Empty;
+        return InsertFencedBlock(text, start, length, "$$", "$$", body);
+    }
+
+    public static EditResult InsertText(string text, int start, int length, string insertion)
+    {
+        text ??= string.Empty;
+        insertion ??= string.Empty;
+        (start, length) = Clamp(text, start, length);
+        return Replace(text, start, length, insertion, start + insertion.Length, 0);
+    }
+
+    public static EditResult InsertCodeFence(string text, int start, int length, string? language = "csharp")
+    {
+        text ??= string.Empty;
+        (start, length) = Clamp(text, start, length);
+        var selected = text.Substring(start, length);
+        language ??= string.Empty;
+        var body = selected.Length == 0 ? string.Empty : selected.Trim('\r', '\n');
+        var marker = FenceMarker(body);
+        return InsertFencedBlock(text, start, length, marker + language, marker, body);
+    }
+
+    /// <summary>A backtick fence longer than any backtick run in <paramref name="body"/>.</summary>
+    private static string FenceMarker(string body)
+    {
+        var longest = 0;
+        var run = 0;
+        foreach (var ch in body)
+        {
+            run = ch == '`' ? run + 1 : 0;
+            longest = Math.Max(longest, run);
+        }
+
+        return new string('`', Math.Max(3, longest + 1));
+    }
+
+    private static EditResult InsertFencedBlock(string text, int start, int length, string opening, string closing, string body)
+    {
+        var newline = PreferredNewline(text);
+        var before = start > 0 && text[start - 1] is not ('\r' or '\n') ? newline : string.Empty;
+        var after = start + length < text.Length && text[start + length] is not ('\r' or '\n') ? newline : string.Empty;
+        var block = before + opening + newline + body + newline + closing + after;
+        return Replace(text, start, length, block, start + before.Length + opening.Length + newline.Length, body.Length);
+    }
+
+    public static EditResult InsertTable(string text, int caret, int rows, int columns)
+    {
+        text ??= string.Empty;
+        caret = Math.Clamp(caret, 0, text.Length);
+        rows = Math.Clamp(rows, 1, 20);
+        columns = Math.Clamp(columns, 1, 12);
+
+        var header = string.Join(" | ", Enumerable.Range(1, columns).Select(i => $"Col{i}"));
+        var separator = string.Join(" | ", Enumerable.Repeat("---", columns));
+        var body = string.Join(
+            "\n",
+            Enumerable.Range(0, rows).Select(_ => string.Join(" | ", Enumerable.Repeat(" ", columns))));
+        var table = $"| {header} |\n| {separator} |\n" +
+                    string.Join("\n", body.Split('\n').Select(r => $"|{r}|"));
+
+        if (caret > 0 && text[caret - 1] != '\n')
+        {
+            table = "\n" + table;
+        }
+
+        table += "\n";
+        var result = text.Insert(caret, table);
+        return new EditResult(result, caret + table.Length, 0);
+    }
+
+    public static EditResult InsertTableOfContents(string text, int caret, string heading)
+    {
+        text ??= string.Empty;
+        caret = Math.Clamp(caret, 0, text.Length);
+        heading = string.IsNullOrWhiteSpace(heading) ? "TOC" : heading.Trim();
+        // An earlier table of contents is not part of the outline; indentation counts from the shallowest heading, so
+        // a note of ### headings does not start with an indented code block.
+        var outline = TocExtractor.Extract(text).Where(node => !string.Equals(node.Title, heading, StringComparison.OrdinalIgnoreCase)).ToList();
+        var minLevel = outline.Count == 0 ? 1 : outline.Min(node => node.Level);
+        var lines = outline.Select(node =>
+        {
+            var indent = new string(' ', (node.Level - minLevel) * 2);
+            return $"{indent}- [{node.Title}](#{node.Id})";
+        });
+        var body = outline.Count == 0
+            ? $"## {heading}\n\n"
+            : $"## {heading}\n\n" + string.Join('\n', lines) + "\n";
+        if (caret > 0 && text[caret - 1] != '\n')
+        {
+            body = "\n" + body;
+        }
+
+        if (caret < text.Length && text[caret] != '\n')
+        {
+            body += "\n";
+        }
+
+        var rebuilt = text.Insert(caret, body);
+        return new EditResult(rebuilt, caret + body.Length, 0);
+    }
+
+    public static EditResult InsertHorizontalRule(string text, int caret)
+    {
+        text ??= string.Empty;
+        caret = Math.Clamp(caret, 0, text.Length);
+        var newline = PreferredNewline(text);
+        var map = new LineMap(text);
+        var line = map.LineOfOffset(caret);
+        string inserted;
+        if (caret == 0)
+        {
+            // "---" on the first line would open a front matter block with any later "---" line.
+            inserted = "***" + newline;
+        }
+        else
+        {
+            // Directly under a paragraph line "---" is a setext heading underline, so a blank line goes first.
+            var before = caret > map.OffsetOfLine(line) ? newline + newline
+                : map.LineText(line - 1).Trim().Length > 0 ? newline : string.Empty;
+            inserted = before + "---" + newline;
+        }
+
+        return new EditResult(text.Insert(caret, inserted), caret + inserted.Length, 0);
+    }
+
+    public static EditResult InsertDefinitionList(string text, int start, int length)
+    {
+        text ??= string.Empty;
+        (start, length) = Clamp(text, start, length);
+        var term = length == 0 ? "Term" : text.Substring(start, length).Trim();
+        if (string.IsNullOrWhiteSpace(term))
+        {
+            term = "Term";
+        }
+
+        var block = $"{term}\n: Definition";
+        if (start > 0 && text[start - 1] != '\n')
+        {
+            block = "\n" + block;
+        }
+
+        if (start + length < text.Length && text[start + length] != '\n')
+        {
+            block += "\n";
+        }
+
+        var caret = start + block.LastIndexOf("Definition", StringComparison.Ordinal);
+        return Replace(text, start, length, block, Math.Max(start, caret), "Definition".Length);
+    }
+
+    public static EditResult InsertTimestamp(string text, int start, int length, DateTimeOffset now)
+        => InsertText(text, start, length, now.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture));
 }
