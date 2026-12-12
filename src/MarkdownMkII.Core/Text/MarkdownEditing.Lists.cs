@@ -329,4 +329,88 @@ public static partial class MarkdownEditing
 
         return line[..indent] + rest;
     }
+
+    public static EditResult? DuplicateListItem(string text, int start, int length)
+    {
+        text ??= string.Empty;
+        var map = new LineMap(text);
+        var line = map.LineOfOffset(Math.Clamp(start, 0, text.Length));
+        var raw = map.LineText(line);
+        if (!TryListPrefix(raw, out _, out _, out _, out _) || AnyCodeLine(map, line, line))
+        {
+            return null;
+        }
+
+        var (rebuilt, lineStart) = InsertLineAfter(text, map, line, raw);
+        return new EditResult(rebuilt, lineStart, raw.Length);
+    }
+
+    public static EditResult? MoveListItem(string text, int start, int length, int direction)
+    {
+        if (direction == 0)
+        {
+            return new EditResult(text ?? string.Empty, start, length);
+        }
+
+        text ??= string.Empty;
+        var map = new LineMap(text);
+        var line = map.LineOfOffset(Math.Clamp(start, 0, text.Length));
+        var lines = Lines(map);
+        if (line < 0 || line >= lines.Count || !TryListPrefix(lines[line], out var indent, out _, out _, out _))
+        {
+            return null;
+        }
+
+        var target = line + (direction < 0 ? -1 : 1);
+        if (target < 0 || target >= lines.Count ||
+            !TryListPrefix(lines[target], out var targetIndent, out _, out _, out _) ||
+            indent != targetIndent || AnyCodeLine(map, Math.Min(line, target), Math.Max(line, target)))
+        {
+            return null;
+        }
+
+        (lines[line], lines[target]) = (lines[target], lines[line]);
+        return RebuildLines(lines, text, RebuiltLineStart(lines, target, text), lines[target].Length);
+    }
+
+    public static EditResult? DeleteListItem(string text, int start, int length)
+    {
+        text ??= string.Empty;
+        var map = new LineMap(text);
+        var line = map.LineOfOffset(Math.Clamp(start, 0, text.Length));
+        if (!TryListPrefix(map.LineText(line), out _, out _, out _, out _) || AnyCodeLine(map, line, line))
+        {
+            return null;
+        }
+
+        var span = map.LineSpan(line);
+        var rebuilt = text[..span.Start] + (span.Start + span.Length < text.Length
+            ? text[(span.Start + span.Length)..]
+            : string.Empty);
+        return Selected(rebuilt, Math.Min(span.Start, rebuilt.Length), 0);
+    }
+
+    /// <summary>The list item lines around <paramref name="line"/>, or just that line when it is not a list item.</summary>
+    private static (int First, int Last) ListItemRun(LineMap map, bool[] code, int line)
+    {
+        bool IsItem(int index) => !code[index] && TryListPrefix(map.LineText(index), out _, out _, out _, out _);
+        if (!IsItem(line))
+        {
+            return (line, line);
+        }
+
+        var first = line;
+        while (first > 0 && IsItem(first - 1))
+        {
+            first--;
+        }
+
+        var last = line;
+        while (last + 1 < map.LineCount && IsItem(last + 1))
+        {
+            last++;
+        }
+
+        return (first, last);
+    }
 }

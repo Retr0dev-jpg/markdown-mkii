@@ -151,4 +151,19 @@ public static partial class MarkdownEditing
         var trimmed = line.Trim();
         return trimmed.Length >= 3 && (trimmed.All(static c => c == '=') || trimmed.All(static c => c == '-'));
     }
+
+    public static string HeadingAnchor(string title)
+    {
+        title ??= string.Empty;
+        var chars = title.Trim().ToLowerInvariant()
+            .Select(ch => char.IsLetterOrDigit(ch) ? ch : ch is ' ' or '-' ? '-' : '\0')
+            .Where(ch => ch != '\0');
+        var slug = new string(chars.ToArray());
+        while (slug.Contains("--", StringComparison.Ordinal))
+        {
+            slug = slug.Replace("--", "-", StringComparison.Ordinal);
+        }
+
+        return slug.Trim('-');
+    }
 }

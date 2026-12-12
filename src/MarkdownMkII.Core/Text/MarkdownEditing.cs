@@ -231,15 +231,6 @@ public static partial class MarkdownEditing
         return false;
     }
 
-    private static string PadSeparatorCell(string spec, int width)
-    {
-        spec = (spec ?? string.Empty).Trim();
-        var left = spec.StartsWith(':');
-        var right = spec.EndsWith(':') && spec.Length > 1;
-        var dashes = Math.Max(3, width - (left ? 1 : 0) - (right ? 1 : 0));
-        return (left ? ":" : string.Empty) + new string('-', dashes) + (right ? ":" : string.Empty);
-    }
-
     private static (int Start, int Length) Clamp(string text, int start, int length)
     {
         start = Math.Clamp(start, 0, text.Length);
@@ -278,5 +269,27 @@ public static partial class MarkdownEditing
         var length = builder.Length - start;
         builder.Append(text, end, text.Length - end);
         return (builder.ToString(), start, length);
+    }
+
+    /// <summary>Inserts <paramref name="content"/> as a new line after <paramref name="line"/>, with the document's line ending.</summary>
+    private static (string Text, int LineStart) InsertLineAfter(string text, LineMap map, int line, string content)
+    {
+        var newline = PreferredNewline(text);
+        var insertAt = map.OffsetOfLine(line + 1);
+        var prefix = insertAt == text.Length && text.Length > 0 && text[^1] is not ('\r' or '\n') ? newline : string.Empty;
+        return (text[..insertAt] + prefix + content + newline + text[insertAt..], insertAt + prefix.Length);
+    }
+
+    /// <summary>Offset of <paramref name="line"/> in the text that <see cref="RebuildLines"/> builds from <paramref name="lines"/>.</summary>
+    private static int RebuiltLineStart(IReadOnlyList<string> lines, int line, string source)
+    {
+        var newline = PreferredNewline(source).Length;
+        var position = 0;
+        for (var i = 0; i < line; i++)
+        {
+            position += lines[i].Length + newline;
+        }
+
+        return position;
     }
 }
