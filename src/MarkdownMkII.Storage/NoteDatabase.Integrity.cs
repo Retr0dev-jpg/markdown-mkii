@@ -351,6 +351,8 @@ public sealed partial class NoteDatabase
         catch (Exception) { }
     }
 
+    // A failure keeps the old anchor, so the next unlock reports the archive as rolled back and asks: it can cause a
+    // false alarm, never hide a rollback.
     private void ForgetAnchor()
     {
         if (Anchor is null || string.IsNullOrEmpty(archiveId)) return;

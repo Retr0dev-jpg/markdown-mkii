@@ -121,20 +121,23 @@ public sealed class MarkdownHighlighter
         }
         finally
         {
+            // The control can be torn down while highlighting; restoring its state must not hide an earlier error.
             try
             {
                 document.ApplyDisplayUpdates();
             }
-            catch
+            catch (Exception ex)
             {
+                Services.DiagnosticsService.LogError("Highlight", "Display updates could not be restored", ex);
             }
 
             try
             {
                 document.UndoLimit = undoLimit;
             }
-            catch
+            catch (Exception ex)
             {
+                Services.DiagnosticsService.LogError("Highlight", "The undo limit could not be restored", ex);
             }
 
             IsApplying = false;

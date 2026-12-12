@@ -38,6 +38,7 @@ public static class DiagnosticsService
         }
         catch
         {
+            // Logging must never fail its caller; Write tries again on every entry.
         }
     }
 
@@ -90,6 +91,7 @@ public static class DiagnosticsService
         }
         catch
         {
+            // Logging must never fail its caller.
         }
     });
 
@@ -168,6 +170,7 @@ public static class DiagnosticsService
         }
         catch
         {
+            // Logging must never fail its caller; the line still reaches the debugger below.
         }
 
         System.Diagnostics.Debug.WriteLine(timestamped);
