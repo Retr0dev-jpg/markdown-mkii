@@ -1,5 +1,6 @@
 ﻿using CommunityToolkit.Mvvm.Input;
 using MarkdownMkII.Core.Text;
+using MarkdownMkII.Services;
 using MarkdownMkII.Services.Localization;
 
 namespace MarkdownMkII.ViewModels;
@@ -14,14 +15,14 @@ public partial class EditorViewModel
             return new EditResult(next, 0, 0);
         });
 
-    [RelayCommand(CanExecute = nameof(HasNote))]
+    [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public Task EnsureNoteTitleAsync() => RenameAsync();
 
     [RelayCommand(CanExecute = nameof(HasNote))]
     public Task EnsureAliasAsync()
-        => PromptFrontMatterAsync("CmdEnsureAlias.Label", Path.GetFileNameWithoutExtension(CurrentNote?.FileName ?? string.Empty), FrontMatter.EnsureAlias);
+        => PromptFrontMatterAsync(Strings.T("YamlAliasTitle"), CurrentNote?.Title ?? string.Empty, FrontMatter.EnsureAlias);
 
-    [RelayCommand(CanExecute = nameof(HasNote))]
+    [RelayCommand(CanExecute = nameof(HasArchiveNote))]
     public Task EnsureTagsAsync()
         => CurrentNote?.NoteId is { } id ? Services.ArchiveDialogs.TagsAsync(id) : Task.CompletedTask;
 
@@ -38,23 +39,23 @@ public partial class EditorViewModel
 
     [RelayCommand(CanExecute = nameof(HasNote))]
     public Task EnsureStatusAsync()
-        => PromptFrontMatterAsync("CmdEnsureStatus.Label", "draft", FrontMatter.EnsureStatus);
+        => PromptFrontMatterAsync(Strings.T("YamlStatusTitle"), "draft", FrontMatter.EnsureStatus);
 
     [RelayCommand(CanExecute = nameof(HasNote))]
     public Task EnsureAuthorAsync()
-        => PromptFrontMatterAsync("CmdEnsureAuthor.Label", Environment.UserName, FrontMatter.EnsureAuthor);
+        => PromptFrontMatterAsync(Strings.T("YamlAuthorTitle"), Environment.UserName, FrontMatter.EnsureAuthor);
 
     [RelayCommand(CanExecute = nameof(HasNote))]
     public Task EnsureCssclassAsync()
-        => PromptFrontMatterAsync("CmdEnsureCssclass.Label", string.Empty, FrontMatter.EnsureCssclass);
+        => PromptFrontMatterAsync(Strings.T("YamlCssclassTitle"), string.Empty, FrontMatter.EnsureCssclass);
 
     [RelayCommand(CanExecute = nameof(HasNote))]
     public Task EnsureLangAsync()
-        => PromptFrontMatterAsync("CmdEnsureLang.Label", "it", FrontMatter.EnsureLang);
+        => PromptFrontMatterAsync(Strings.T("YamlLangTitle"), "it", FrontMatter.EnsureLang);
 
     [RelayCommand(CanExecute = nameof(HasNote))]
     public Task EnsureTypeAsync()
-        => PromptFrontMatterAsync("CmdEnsureType.Label", "note", FrontMatter.EnsureType);
+        => PromptFrontMatterAsync(Strings.T("YamlTypeTitle"), "note", FrontMatter.EnsureType);
 
     [RelayCommand(CanExecute = nameof(HasNote))]
     public void StripEmptyYamlKeys()
@@ -113,14 +114,61 @@ public partial class EditorViewModel
         ApplyEdit(tab, (text, _, _) => new EditResult(FrontMatter.RenameKey(text, oldKey, newKey), 0, 0));
     }
 
+    [RelayCommand] public void StripFrontMatter() => ApplyEdit((t, s, l) => MarkdownEditing.StripFrontMatter(t));
+
+    [RelayCommand(CanExecute = nameof(HasNote))]
+    public Task FrontMatterAsync() => EditFrontMatterAsync(null);
+
+    // The editor context menu calls this directly, so failures are reported here.
+    public Task EditFrontMatterAsync(string? key) => ArchiveDialogs.RunAsync(() => EditFrontMatterCoreAsync(key));
+
+    private async Task EditFrontMatterCoreAsync(string? key)
+    {
+        if (CurrentNote is not { } sourceTab) return;
+        if (!FrontMatter.TrySplit(sourceTab.Text, out var fields, out _))
+        {
+            ApplyEdit(sourceTab, (_, _, _) => MarkdownEditing.InsertFrontMatter(sourceTab.Text));
+            return;
+        }
+
+        if (host is null)
+        {
+            return;
+        }
+
+        key ??= await host.PromptAsync(Strings.T("FrontMatterKey"), "title");
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            return;
+        }
+
+        fields.TryGetValue(key, out var current);
+        var value = await host.PromptAsync(Strings.T("FrontMatterValue"), current ?? string.Empty);
+        if (value is null)
+        {
+            return;
+        }
+
+        var next = FrontMatter.Upsert(sourceTab.Text, key.Trim(), value);
+        ApplyEdit(sourceTab, (_, _, _) => new EditResult(next, 0, 0));
+    }
+
+    [RelayCommand(CanExecute = nameof(HasNote))]
+    public void StampUpdated()
+        => ApplyEdit((text, _, _) =>
+        {
+            var next = FrontMatter.StampUpdated(text, DateTimeOffset.Now);
+            return new EditResult(next, 0, 0);
+        });
+
     private async Task PromptFrontMatterAsync(
-        string titleKey,
+        string title,
         string initialValue,
         Func<string, string, string> transform)
     {
         if (CurrentNote is not { } tab || host is null) return;
 
-        var value = await host.PromptAsync(Strings.T(titleKey), initialValue);
+        var value = await host.PromptAsync(title, initialValue);
         if (string.IsNullOrWhiteSpace(value) || !ReferenceEquals(tab, CurrentNote)) return;
 
         ApplyEdit(tab, (text, _, _) => new EditResult(transform(text, value.Trim()), 0, 0));

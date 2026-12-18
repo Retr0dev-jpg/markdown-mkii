@@ -16,7 +16,9 @@ public partial class SettingsViewModel : ObservableObject
     public IReadOnlyList<SettingsChoice> Themes { get; } = Choices("System", "Light", "Dark");
     public IReadOnlyList<SettingsChoice> Backdrops { get; } = Choices("Mica", "MicaAlt", "Acrylic", "Solid");
     public IReadOnlyList<SettingsChoice> ViewModes { get; } = Choices("Split", "SplitVertical", "Editor", "Preview");
-    public IReadOnlyList<SettingsChoice> CssThemes { get; } = Choices("fluent", "dark");
+    // Distinct keys: SettingsOption.dark would collide with SettingsOption.Dark in the case-insensitive PRI index.
+    public IReadOnlyList<SettingsChoice> CssThemes { get; } =
+        [new("fluent", Strings.T("SettingsOption.CssFluent")), new("dark", Strings.T("SettingsOption.CssDark"))];
     public IReadOnlyList<SettingsChoice> Templates { get; } = MarkdownMkII.Core.Text.MarkdownTemplates.Ids
         .Select(id => new SettingsChoice(id, Strings.T("Template." + id))).ToList();
 
@@ -196,9 +198,21 @@ public partial class SettingsViewModel : ObservableObject
         _ = SettingsService.Instance.UpdateAsync(SettingsArea.Editor, s => s.Editor.FontFamily = value);
     }
 
+    // A NumberBox whose text is deleted pushes NaN: keep the setting and show its value again.
+    private bool IgnoreEmptyNumber(double value)
+    {
+        if (double.IsFinite(value))
+        {
+            return false;
+        }
+
+        ReloadFromSettings();
+        return true;
+    }
+
     partial void OnFontSizeChanged(double value)
     {
-        if (syncing)
+        if (syncing || IgnoreEmptyNumber(value))
         {
             return;
         }
@@ -208,19 +222,19 @@ public partial class SettingsViewModel : ObservableObject
 
     partial void OnLineHeightChanged(double value)
     {
-        if (syncing)
+        if (syncing || IgnoreEmptyNumber(value))
         {
             return;
         }
 
         _ = SettingsService.Instance.UpdateAsync(
             SettingsArea.Editor,
-            s => s.Editor.LineHeight = Math.Clamp(value, 1.0, 2.5));
+            s => s.Editor.LineHeight = Math.Round(Math.Clamp(value, 1.0, 2.5), 2));
     }
 
     partial void OnTabSizeChanged(double value)
     {
-        if (syncing)
+        if (syncing || IgnoreEmptyNumber(value))
         {
             return;
         }
@@ -380,12 +394,12 @@ public partial class SettingsViewModel : ObservableObject
 
     partial void OnPreviewZoomChanged(double value)
     {
-        if (syncing)
+        if (syncing || IgnoreEmptyNumber(value))
         {
             return;
         }
 
-        _ = SettingsService.Instance.UpdateAsync(SettingsArea.Preview, s => s.Preview.Zoom = value);
+        _ = SettingsService.Instance.UpdateAsync(SettingsArea.Preview, s => s.Preview.Zoom = Math.Round(value, 2));
     }
 
     partial void OnLogLevelChanged(string value)
@@ -410,7 +424,7 @@ public partial class SettingsViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Settings", "Apertura log fallita", ex);
+            DiagnosticsService.LogError("Settings", "Opening the log failed", ex);
         }
     }
 }

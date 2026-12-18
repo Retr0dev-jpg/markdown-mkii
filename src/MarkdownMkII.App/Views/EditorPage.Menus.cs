@@ -1,4 +1,5 @@
 ﻿using MarkdownMkII.Services;
+using MarkdownMkII.Services.Interop;
 using MarkdownMkII.Core.Models;
 using MarkdownMkII.Core.Text;
 using MarkdownMkII.Editor;
@@ -7,15 +8,14 @@ using MarkdownMkII.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Input;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.System;
 
 namespace MarkdownMkII.Views;
 
 public sealed partial class EditorPage
 {
     private IReadOnlyDictionary<string, PaletteCommand> menuCommands = null!;
+    private readonly List<TextBlock> menuLabels = [];
 
     private void InitializeEditorMenus()
     {
@@ -28,11 +28,14 @@ public sealed partial class EditorPage
         })
         {
             var label=Strings.T(key);
+            var text=new TextBlock{Text=label};
+            menuLabels.Add(text);
             var content=new StackPanel{Orientation=Orientation.Horizontal,Spacing=6};
-            content.Children.Add(new TextBlock{Text=label});
+            content.Children.Add(text);
             content.Children.Add(new FontIcon{Glyph="\uE70D",FontSize=9,VerticalAlignment=VerticalAlignment.Center});
             button.Content=content;
             AutomationProperties.SetName(button,label);
+            ToolTipService.SetToolTip(button,label);
         }
         RefreshCommandTooltips();
         EditorBox.ContextFlyout = CreateMenu(ContextItems);
@@ -51,6 +54,8 @@ public sealed partial class EditorPage
         if(BoldButton is null)return;
         var width=e.NewSize.Width-(MinimapColumn?.Width.Value??0);
         BoldButton.Visibility=ItalicButton.Visibility=width<530?Visibility.Collapsed:Visibility.Visible;
+        // The toolbar has no overflow: narrower, the labelled menus would be clipped. They keep the chevron, tooltip and name.
+        foreach(var text in menuLabels)text.Visibility=width<430?Visibility.Collapsed:Visibility.Visible;
         FloatingToolbar.MaxWidth=Math.Max(260,width-16);
     }
     private void OnToolbarContentSizeChanged(object sender, SizeChangedEventArgs e)
@@ -133,10 +138,10 @@ public sealed partial class EditorPage
 
         yield return ActionItem("EditorMenuCut", () => CopySelection(cut: true), context.HasSelection, "Ctrl+X", Symbol.Cut);
         yield return ActionItem("EditorMenuCopy", () => CopySelection(cut: false), context.HasSelection, "Ctrl+C", Symbol.Copy);
-        yield return ActionItem("EditorMenuPaste", async () =>
+        yield return ActionItem("EditorMenuPaste", () => _ = SafeTask.RunAsync("Editor", async () =>
         {
             if (ReferenceEquals(tab, ViewModel.CurrentNote)) await PasteIntoEditorAsync(tab, Clipboard.GetContent());
-        }, CanPasteIntoEditor(), "Ctrl+V", Symbol.Paste);
+        }), CanPasteIntoEditor(), "Ctrl+V", Symbol.Paste);
         yield return ActionItem("EditorMenuSelectAll", () => { SetSelection(0, tab.Text.Length); FocusEditor(); }, tab.Text.Length > 0, "Ctrl+A");
         yield return new MenuFlyoutSeparator();
         yield return CommandItem("undo", Symbol.Undo);
@@ -186,8 +191,7 @@ public sealed partial class EditorPage
         new MenuFlyoutSeparator(),
         CommandItem("table"), CommandItem("fence"), CommandItem("callout"), CommandItem("rule"),
         CommandsGroup("EditorMenuMathDiagrams", "math", "mathBlock", "mermaid"),
-        Group("EditorMenuStructure", [CommandItem("toc"), CommandItem("timestamp"),
-            ActionItem("CmdFrontMatter.Label", () => ViewModel.FrontMatterCommand.Execute(null), ViewModel.CurrentNote is not null)])
+        Group("EditorMenuStructure", [CommandItem("toc"), CommandItem("timestamp"), CommandItem("frontMatter")])
     ];
 
     private IEnumerable<MenuFlyoutItemBase> TableItems() =>
@@ -217,8 +221,8 @@ public sealed partial class EditorPage
         CommandItem("new", Symbol.Add), CommandItem("open", Symbol.OpenFile), CommandItem("quickOpen", Symbol.Find),
         new MenuFlyoutSeparator(),
         CommandItem("rename"), CommandItem("duplicateNote"), FavoriteItem(),
-        ActionItem("ArchiveCategory", async () => { if (ViewModel.CurrentNote?.NoteId is { } id) await ArchiveDialogs.CategoryAsync(id); }),
-        ActionItem("ArchiveTags", async () => { if (ViewModel.CurrentNote?.NoteId is { } id) await ArchiveDialogs.TagsAsync(id); }),
+        ActionItem("ArchiveCategoryItem", () => _ = ArchiveDialogs.RunAsync(async () => { if (ViewModel.CurrentNote?.NoteId is { } id) await ArchiveDialogs.CategoryAsync(id); }), ViewModel.CurrentNote?.NoteId is not null),
+        ActionItem("ArchiveTagsItem", () => _ = ArchiveDialogs.RunAsync(async () => { if (ViewModel.CurrentNote?.NoteId is { } id) await ArchiveDialogs.TagsAsync(id); }), ViewModel.CurrentNote?.NoteId is not null),
         new MenuFlyoutSeparator(),
         CommandsGroup("EditorMenuExportShare", "exportMd", "export", "print", "share", "copyMd", "copyHtml"),
         CommandItem(ViewModel.CurrentNote?.Metadata?.IsProtected == true ? "unprotectNote" : "protectNote"),
@@ -246,7 +250,10 @@ public sealed partial class EditorPage
         yield return CommandsGroup("EditorMenuReading", "focus", "immersive", "slides", "kanban", "diff", "zoomIn", "zoomOut");
         yield return CommandsGroup("EditorMenuSections", "foldHeading", "foldAll", "unfoldAll");
         yield return CommandItem("refreshPreview");
-        yield return ActionItem("WorkspaceLibrary.Label", () => OnOpenLibrary(this, new RoutedEventArgs()), icon: Symbol.Library);
+        // Back to the library is the close command under the name the View menu has always used.
+        var library = CommandItem("close", Symbol.Library);
+        library.Text = Strings.T("WorkspaceLibrary.Label");
+        yield return library;
     }
 
     private static bool CanPasteIntoEditor()
@@ -259,7 +266,9 @@ public sealed partial class EditorPage
         catch (Exception) { return false; }
     }
 
-    private async void CopySelection(bool cut)
+    private void CopySelection(bool cut) => _ = Services.SafeTask.RunAsync("Editor", () => CopySelectionAsync(cut));
+
+    private async Task CopySelectionAsync(bool cut)
     {
         if (ViewModel.CurrentNote is not { } tab) return;
         var (start, length) = GetSelection();
@@ -271,9 +280,9 @@ public sealed partial class EditorPage
             if (!await NoteSecurity.ConfirmCopyAsync(tab) || !ReferenceEquals(tab, ViewModel.CurrentNote)) return;
             var package = new DataPackage();
             package.SetText(tab.Text.Substring(start, length));
-            Clipboard.SetContent(package);
+            ProtectedClipboard.SetContent(package, tab.Metadata?.IsProtected == true);
             if (cut) ViewModel.ApplyEdit((text, offset, count) => MarkdownEditing.InsertText(text, offset, count, string.Empty));
         }
-        catch (Exception ex) { Services.DiagnosticsService.LogError("Editor", "Copia della selezione non riuscita", ex); }
+        catch (Exception ex) { Services.DiagnosticsService.LogError("Editor", "Selection could not be copied", ex); }
     }
 }

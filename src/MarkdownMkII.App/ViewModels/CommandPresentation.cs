@@ -8,13 +8,13 @@ public static class CommandPresentation
     {
         if (id.StartsWith("ensure", StringComparison.OrdinalIgnoreCase) || id.Contains("Yaml", StringComparison.OrdinalIgnoreCase) || id == "frontMatter")
             return "Metadata";
-        if (id.StartsWith("new") || id is "protectNote" or "unprotectNote" or "lockNotes" or "unlockNotes" or "open" or "quickOpen" or "searchNotes" or "close" or "save" or "rename" or "duplicateNote" or "star" or "history")
+        if (id.StartsWith("new", StringComparison.Ordinal) || id is "protectNote" or "unprotectNote" or "lockNotes" or "unlockNotes" or "open" or "quickOpen" or "searchNotes" or "close" or "save" or "rename" or "duplicateNote" or "star" or "history" or "extractNote")
             return "Notes";
-        if (id.StartsWith("export") || id is "print" or "share" or "copyMd" or "copyHtml")
+        if (id.StartsWith("export", StringComparison.Ordinal) || id is "print" or "share" or "copyMd" or "copyHtml")
             return "Export";
-        if (id.StartsWith("view") || id.StartsWith("zoom") || id is "replace" or "refreshPreview" or "inspector" or "find" or "goToLine" or "goToHeading" or "goToDefinition" or "focus" or "immersive" or "slides" or "kanban" or "wrap" or "nextIssue" or "prevIssue" || id.Contains("fold", StringComparison.OrdinalIgnoreCase))
+        if (id.StartsWith("view", StringComparison.Ordinal) || id.StartsWith("zoom", StringComparison.Ordinal) || id is "palette" or "replace" or "refreshPreview" or "inspector" or "find" or "goToLine" or "goToHeading" or "goToDefinition" or "focus" or "immersive" or "slides" or "nextSlide" or "prevSlide" or "kanban" or "diff" or "wrap" or "nextIssue" or "prevIssue" || id.Contains("fold", StringComparison.OrdinalIgnoreCase))
             return "View";
-        if (id.StartsWith("insert") || id is "link" or "image" or "wiki" or "footnote" or "table" or "fence" or "rule" or "math" or "mathBlock" or "mermaid" or "callout")
+        if (id.StartsWith("insert", StringComparison.Ordinal) || id is "link" or "image" or "wiki" or "footnote" or "table" or "fence" or "rule" or "math" or "mathBlock" or "mermaid" or "callout" or "toc" or "timestamp" or "definition" or "blockId" or "bibliography")
             return "Insert";
         return "Format";
     }

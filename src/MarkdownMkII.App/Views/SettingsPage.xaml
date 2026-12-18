@@ -148,8 +148,14 @@
                         </controls:SettingsCard>
                     </StackPanel>
                     <StackPanel x:Name="DataSection" Tag="Data" Spacing="6" Visibility="Collapsed">
-                        <controls:SettingsCard x:Uid="ArchiveBackupCard"><Button x:Uid="ArchiveBackupButton" Click="OnBackup"/></controls:SettingsCard>
-                        <controls:SettingsCard x:Uid="ArchiveRestoreCard"><Button x:Uid="ArchiveRestoreButton" Click="OnRestoreBackup"/></controls:SettingsCard>
+                        <controls:SettingsCard x:Uid="ArchiveBackupCard">
+                            <controls:SettingsCard.HeaderIcon><SymbolIcon Symbol="Save" /></controls:SettingsCard.HeaderIcon>
+                            <Button x:Uid="ArchiveBackupButton" Click="OnBackup"/>
+                        </controls:SettingsCard>
+                        <controls:SettingsCard x:Uid="ArchiveRestoreCard">
+                            <controls:SettingsCard.HeaderIcon><SymbolIcon Symbol="Import" /></controls:SettingsCard.HeaderIcon>
+                            <Button x:Uid="ArchiveRestoreButton" Click="OnRestoreBackup"/>
+                        </controls:SettingsCard>
                         <controls:SettingsCard x:Uid="SettingsLogLevel">
                             <controls:SettingsCard.HeaderIcon><SymbolIcon Symbol="Filter" /></controls:SettingsCard.HeaderIcon>
                             <ComboBox SelectedValuePath="Tag" SelectedValue="{x:Bind ViewModel.LogLevel, Mode=TwoWay}">

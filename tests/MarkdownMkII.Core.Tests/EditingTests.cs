@@ -1,4 +1,4 @@
-﻿using MarkdownMkII.Core.Markdown;
+﻿using Markdig.Syntax;
 using MarkdownMkII.Core.Text;
 
 namespace MarkdownMkII.Core.Tests;
@@ -157,6 +157,20 @@ public class EditingTests
         Assert.Contains("example.com", emptyLink.Text);
     }
 
+    // The alt text often comes from a file name, which can hold brackets or a backslash.
+    [Fact]
+    public void InsertImage_Escapes_The_Alt_Text_Unless_It_Is_Balanced_Markdown()
+    {
+        var image = MarkdownEditing.InsertImage(string.Empty, 0, 0, "./scan.png", @"Scan] receipt [1] \ copy");
+        Assert.Equal(@"![Scan\] receipt \[1\] \\ copy](./scan.png)", image.Text);
+        var parsed = Assert.Single(Markdig.Markdown.Parse(image.Text).Descendants<Markdig.Syntax.Inlines.LinkInline>());
+        Assert.True(parsed.IsImage);
+        Assert.Equal("./scan.png", parsed.Url);
+
+        Assert.Equal("![a [b] c](./x.png)", MarkdownEditing.InsertImage("a [b] c", 0, 7, "./x.png").Text);
+        Assert.Equal(@"![a \[b](./x.png)", MarkdownEditing.InsertImage("a [b", 0, 4, "./x.png").Text);
+    }
+
     [Fact]
     public void InsertTableOfContents_Uses_Heading_Ids()
     {
@@ -193,7 +207,7 @@ public class EditingTests
         Assert.StartsWith("# A", up.Value.Text);
 
         var nested = MarkdownEditing.MoveHeadingSection(text, text.IndexOf("## x", StringComparison.Ordinal), 1);
-        Assert.Null(nested);
+        Assert.Equal(text, nested!.Value.Text);
 
         var selected = MarkdownEditing.SelectHeadingSection(text, 0);
         Assert.NotNull(selected);
@@ -244,7 +258,7 @@ public class EditingTests
     }
 
     [Fact]
-    public void Sort_Join_Case_Wiki_Footnote_Callout_FrontMatter()
+    public void Sort_Join_Case_Footnote_Callout_FrontMatter()
     {
         var sorted = MarkdownEditing.SortSelectedLines("c\na\nb", 0, 5);
         Assert.Equal("a\nb\nc", sorted.Text);
@@ -252,8 +266,6 @@ public class EditingTests
         Assert.Equal("one two", joined.Text);
         var upper = MarkdownEditing.ChangeCase("Hi", 0, 2, upper: true);
         Assert.Equal("HI", upper.Text);
-        var wiki = MarkdownEditing.InsertWikilink("see notes", 4, 5);
-        Assert.Equal("see [[notes]]", wiki.Text);
         var note = MarkdownEditing.InsertFootnote("Hello", 5, 0);
         Assert.Contains("[^1]", note.Text);
         Assert.Contains("[^1]: ", note.Text);
@@ -278,17 +290,6 @@ public class EditingTests
         var quotes = MarkdownEditing.ApplyTypographer("\"Hi\" and it's fine");
         Assert.Contains("“Hi”", quotes.Text);
         Assert.Contains("it’s", quotes.Text);
-        var extracted = MarkdownEditing.ExtractToNote("# Hello\n\nBody here\n\n# Other\n", 0, 0, "Note");
-        Assert.Contains("[[Note]]", extracted.Text);
-        Assert.Contains("# Other", extracted.Text);
-        Assert.Contains("# Hello", extracted.NoteBody);
-        Assert.Contains("Body here", extracted.NoteBody);
-        Assert.DoesNotContain("# Other", extracted.NoteBody);
-        Assert.Equal("Note", extracted.Stem);
-        var linked = WikiIndex.Linkify("See Alpha and [[Alpha]] and `Alpha`.\n```\nAlpha\n```\n", "Alpha");
-        Assert.Contains("[[Alpha]]", linked);
-        Assert.DoesNotContain("[[[[Alpha]]]]", linked);
-        Assert.Contains("```\nAlpha\n```", linked);
     }
 
     [Fact]

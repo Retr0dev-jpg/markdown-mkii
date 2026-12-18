@@ -40,6 +40,44 @@ public class HighlightTests
     }
 
     [Fact]
+    public void Git_Output_Fences_Highlight_As_Diff()
+    {
+        string[] aliases =
+        [
+            "authordate", "logparents", "logskip", "noabbrev", "logsource", "mailmap", "logpretty", "nowalk",
+            "logabbrev", "nocolor", "dateshort", "logencoding", "logfollow", "logboundary", "leftright",
+            "cherrymark", "simpdec", "simpmerges", "fullhist", "ancestry", "remempty", "showpulls", "leftonly",
+            "rightonly", "maxparents", "minparents", "invgrep", "fixedstr", "igncase", "allmatch", "extre", "perlre",
+            "basicre", "grepreflog", "walkreflog", "logsize", "fulldiff", "fuller", "prettyfull", "prettyraw",
+            "prettyemail", "prettyref", "dateiso", "daterel", "prettymedium", "prettymbox", "dateisostrict",
+            "daterfc", "dateunix", "datelocal", "dateraw", "datehuman", "prettyshort", "prettyoneline",
+            "dateisolocal", "datedefault", "dateiso8601", "dateisostrictlocal", "daterfc3339", "dateformat",
+            "dateformatlocal", "prettyformat", "daterfclocal", "dateshortlocal", "datedefaultlocal", "prettytformat",
+            "daterelativelocal", "prettyae", "dateiso8601local", "prettycn", "prettyce", "dateformatym", "prettyan",
+            "dateformaty", "prettycname", "dateformatmd", "prettyaemail", "dateformathm", "prettycemail",
+            "dateformathms", "prettyaname", "dateformata", "prettybody", "dateformatwd", "prettyf", "dateformatmon",
+            "prettyd", "dateformatm", "prettyt", "dateformatd", "prettyp", "dateformath", "prettygd", "dateformati",
+            "prettygn", "dateformatmin", "prettygs", "dateformats", "prettyge", "dateformatt", "prettyci",
+            "dateformatr", "prettycd", "dateformatf", "prettycr", "dateformatz", "prettyct", "dateformatx",
+            "prettyad", "dateformatp", "prettyat", "dateformatj", "prettyai", "dateformatu", "prettyas",
+            "dateformatw", "prettycs", "dateformatv", "prettyn", "dateformatg", "prettye", "dateformatc",
+            "prettytree", "dateformatwn", "prettygk", "dateformatb", "prettygg", "dateformatk", "prettygf",
+            "dateformate", "prettygt", "dateformatns", "prettygp", "dateformatlc", "prettycl", "dateformattz",
+            "prettyah", "dateformatlx", "prettych", "dateformatepoch", "prettyal", "dateformatampm", "prettyalm",
+            "dateformatmdy", "prettyclm", "dateformatap", "prettygsigner", "dateformatweekday", "prettygstatus",
+            "dateformatyy", "prettyghash", "dateformatusweek", "prettyglocal", "dateformattwelve", "prettygnm",
+            "dateformatplus", "prettym", "dateformatn", "notes", "bisect", "describe", "showref", "sparse",
+            "lsfiles", "lsremote", "revlist", "countobjects", "namerev", "foreachref", "lstree", "revparse",
+            "symbolicref", "version", "mergebase", "checkignore", "diffname", "untracked", "cached", "diffcached",
+            "diffstat", "stashshow", "clean", "showname", "modified", "diffcheck", "deleted", "cachedstat",
+            "unmerged", "cachedns", "killed", "diffraw", "skipped", "assumed", "showstat", "oneline", "cachednum",
+            "graphlog", "decorate", "cachedcheck", "firstparent", "ignorespace", "merges", "nomerge", "logrev",
+            "logall", "logtopo", "logdate", "fmtpatch", "whatchanged", "logchildren", "nodecorate"
+        ];
+        Assert.All(aliases, alias => Assert.Equal(LanguageId.Diff, LanguageCatalog.FromInfo(alias)));
+    }
+
+    [Fact]
     public void Css_Url_Is_Not_A_Line_Comment()
     {
         var code = "/* c */ a { b: url(http://x); }";

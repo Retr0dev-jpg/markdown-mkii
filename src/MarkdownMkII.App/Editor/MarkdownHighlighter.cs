@@ -4,18 +4,20 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
+using Windows.UI.ViewManagement;
+using PreviewPalette = MarkdownMkII.Preview.PreviewPalette;
 
 namespace MarkdownMkII.Editor;
 
 public sealed class MarkdownHighlighter
 {
-    public static readonly Color Heading = Color.FromArgb(255, 0, 120, 212);
-    public static readonly Color Strong = Color.FromArgb(255, 196, 43, 28);
-    public static readonly Color Emphasis = Color.FromArgb(255, 136, 23, 152);
-    public static readonly Color Code = Color.FromArgb(255, 13, 128, 84);
-    public static readonly Color Link = Color.FromArgb(255, 0, 120, 212);
-    public static readonly Color Quote = Color.FromArgb(255, 118, 118, 118);
-    public static readonly Color FrontMatter = Color.FromArgb(255, 154, 103, 0);
+    private static readonly Color Heading = Color.FromArgb(255, 0, 120, 212);
+    private static readonly Color Strong = Color.FromArgb(255, 196, 43, 28);
+    private static readonly Color Emphasis = Color.FromArgb(255, 136, 23, 152);
+    private static readonly Color Code = Color.FromArgb(255, 13, 128, 84);
+    private static readonly Color Link = Color.FromArgb(255, 0, 120, 212);
+    private static readonly Color Quote = Color.FromArgb(255, 118, 118, 118);
+    private static readonly Color FrontMatter = Color.FromArgb(255, 154, 103, 0);
 
     public bool IsApplying { get; private set; }
 
@@ -41,6 +43,8 @@ public sealed class MarkdownHighlighter
             document.BatchDisplayUpdates();
             var isDark = box.ActualTheme == ElementTheme.Dark
                 || (box.ActualTheme == ElementTheme.Default && Application.Current.RequestedTheme == ApplicationTheme.Dark);
+            // Contrast themes define every color; fixed span colors could vanish on their backgrounds.
+            var highContrast = PreviewPalette.IsHighContrast;
             var range = document.GetRange(0, Math.Max(0, text.Length));
             // Read resolved control brushes so explicit and system themes use the same native colors.
             if (box.Foreground is SolidColorBrush foreground)
@@ -50,9 +54,7 @@ public sealed class MarkdownHighlighter
                 range.CharacterFormat.BackgroundColor = background.Color;
             range.CharacterFormat.Hidden = FormatEffect.Off;
 
-            var spans = syntax is null
-                ? MarkdownSpanClassifier.Classify(text, largeFile)
-                : MarkdownSpanClassifier.Classify(syntax, text, largeFile);
+            var spans = highContrast ? [] : HighlightSpans.ToPaint(text, largeFile, syntax);
             foreach (var span in spans)
             {
                 if (span.Start < 0 || span.Length <= 0)
@@ -73,7 +75,9 @@ public sealed class MarkdownHighlighter
 
             if (findMatches is { Count: > 0 })
             {
-                var highlight = isDark ? Color.FromArgb(255, 180, 140, 24) : Color.FromArgb(255, 255, 213, 79);
+                var highlight = highContrast
+                    ? PreviewPalette.SystemColor(UIElementType.Highlight)
+                    : isDark ? Color.FromArgb(255, 180, 140, 24) : Color.FromArgb(255, 255, 213, 79);
                 var limit = Math.Min(findMatches.Count, 200);
                 for (var i = 0; i < limit; i++)
                 {
@@ -87,6 +91,10 @@ public sealed class MarkdownHighlighter
 
                     var marked = document.GetRange(start, end);
                     marked.CharacterFormat.BackgroundColor = highlight;
+                    if (highContrast)
+                    {
+                        marked.CharacterFormat.ForegroundColor = PreviewPalette.SystemColor(UIElementType.HighlightText);
+                    }
                 }
             }
 
@@ -113,20 +121,23 @@ public sealed class MarkdownHighlighter
         }
         finally
         {
+            // The control can be torn down while highlighting; restoring its state must not hide an earlier error.
             try
             {
                 document.ApplyDisplayUpdates();
             }
-            catch
+            catch (Exception ex)
             {
+                Services.DiagnosticsService.LogError("Highlight", "Display updates could not be restored", ex);
             }
 
             try
             {
                 document.UndoLimit = undoLimit;
             }
-            catch
+            catch (Exception ex)
             {
+                Services.DiagnosticsService.LogError("Highlight", "The undo limit could not be restored", ex);
             }
 
             IsApplying = false;
@@ -141,7 +152,7 @@ public sealed class MarkdownHighlighter
         MarkdownSpanKind.Code or MarkdownSpanKind.CodeFence => dark ? Color.FromArgb(255, 152, 195, 121) : Code,
         MarkdownSpanKind.Link or MarkdownSpanKind.Image or MarkdownSpanKind.WikiLink => dark ? Color.FromArgb(255, 86, 156, 214) : Link,
         MarkdownSpanKind.Quote or MarkdownSpanKind.ListMarker or MarkdownSpanKind.TablePipe => dark ? Color.FromArgb(255, 153, 153, 153) : Quote,
-        MarkdownSpanKind.FrontMatter or MarkdownSpanKind.Html or MarkdownSpanKind.Math => dark ? Color.FromArgb(255, 209, 154, 102) : FrontMatter,
+        MarkdownSpanKind.FrontMatter or MarkdownSpanKind.Math => dark ? Color.FromArgb(255, 209, 154, 102) : FrontMatter,
         _ => dark ? Color.FromArgb(255, 153, 153, 153) : Quote
     };
 }

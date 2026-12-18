@@ -7,12 +7,15 @@ public sealed record KanbanColumn(string Name, IReadOnlyList<KanbanCard> Cards);
 public static class MarkdownKanban
 {
     public static IReadOnlyList<KanbanColumn> Extract(string markdown)
+        => Extract(markdown, TocExtractor.Extract(markdown ?? string.Empty));
+
+    /// <summary>Builds the board from text whose outline the caller already has, without parsing it again.</summary>
+    public static IReadOnlyList<KanbanColumn> Extract(string markdown, IReadOnlyList<OutlineNode> outline)
     {
         markdown ??= string.Empty;
         FrontMatter.TrySplit(markdown, out var fields, out _);
         var declared = FrontMatter.List(fields, "kanban", "kanban-columns");
         var map = new LineMap(markdown);
-        var outline = TocExtractor.Extract(markdown);
         var codeLines = MarkdownFence.CodeLines(map);
         var buckets = new Dictionary<string, List<KanbanCard>>(StringComparer.OrdinalIgnoreCase);
         var order = new List<string>();
@@ -33,6 +36,8 @@ public static class MarkdownKanban
             }
 
             cards.Add(new KanbanCard(title, done, line, column));
+            // Sub-tasks and notes indented under a card belong to it.
+            line = ListFold.ItemEnd(map, line);
         }
 
         if (declared.Count > 0)
@@ -86,7 +91,8 @@ public static class MarkdownKanban
     public static EditResult Move(string text, int line, int columnDelta)
     {
         text ??= string.Empty;
-        var columns = Extract(text);
+        var outline = TocExtractor.Extract(text);
+        var columns = Extract(text, outline);
         if (columns.Count == 0)
         {
             return new EditResult(text, 0, 0);
@@ -118,7 +124,7 @@ public static class MarkdownKanban
             return new EditResult(text, 0, 0);
         }
 
-        if (TocExtractor.Extract(text).Count == 0)
+        if (outline.Count == 0)
         {
             FrontMatter.TrySplit(text, out var fields, out _);
             var declared = FrontMatter.List(fields, "kanban", "kanban-columns");
@@ -133,7 +139,6 @@ public static class MarkdownKanban
             return new EditResult(text, 0, 0);
         }
 
-        var outline = TocExtractor.Extract(text);
         var heading = outline.FirstOrDefault(node =>
             string.Equals(node.Title, columns[targetIndex].Name, StringComparison.OrdinalIgnoreCase));
         if (heading is null)
@@ -142,25 +147,42 @@ public static class MarkdownKanban
         }
 
         var map = new LineMap(text);
+        var last = ListFold.ItemEnd(map, line);
+        if (heading.SourceLine >= line && heading.SourceLine <= last)
+        {
+            return new EditResult(text, 0, 0);
+        }
+
         var start = map.OffsetOfLine(line);
-        var end = line + 1 < map.LineCount ? map.OffsetOfLine(line + 1) : text.Length;
-        var extracted = text[start..end];
+        var end = map.OffsetOfLine(last + 1);
+        var extracted = Outdent(text[start..end], map.LineText(line));
         if (!extracted.EndsWith('\n'))
         {
             extracted += "\n";
         }
 
         var remaining = text[..start] + text[end..];
-        var insertLine = heading.SourceLine + 1;
+        var insertLine = heading.TitleEndLine + 1;
         if (line < insertLine)
         {
-            insertLine--;
+            insertLine -= last - line + 1;
         }
 
         var remainingMap = new LineMap(remaining);
         var insert = remainingMap.OffsetOfLine(Math.Clamp(insertLine, 0, remainingMap.LineCount));
-        var next = remaining[..insert] + extracted + remaining[insert..];
-        return new EditResult(next, insert, extracted.TrimEnd('\n').Length);
+        // A heading on the last line has no line break of its own to insert after.
+        var glue = insert == remaining.Length && remaining.Length > 0 && remaining[^1] is not ('\n' or '\r') ? "\n" : string.Empty;
+        var next = remaining[..insert] + glue + extracted + remaining[insert..];
+        return new EditResult(next, insert + glue.Length, extracted.TrimEnd('\n').Length);
+    }
+
+    /// <summary>Removes the card's own indentation from every line, so a nested card lands at the column's margin.</summary>
+    private static string Outdent(string block, string cardLine)
+    {
+        var indent = cardLine[..(cardLine.Length - cardLine.TrimStart().Length)];
+        return indent.Length == 0
+            ? block
+            : string.Join('\n', block.Split('\n').Select(line => line.StartsWith(indent, StringComparison.Ordinal) ? line[indent.Length..] : line));
     }
 
     private static string ColumnFor(

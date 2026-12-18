@@ -59,6 +59,90 @@ public sealed class SettingsServiceTests : IDisposable
         Assert.Equal(14, persisted.Editor.FontSize);
     }
 
+    [Theory]
+    [InlineData("""{"Shortcuts":{"bold":"Ctrl+Shift+B"},""")]
+    [InlineData("""{"Shortcuts":{"bold":"Ctrl+Shift+B"},"Editor":{"FontSize":"big"}}""")]
+    public void DamagedFileIsKeptAsideBeforeDefaultsReplaceIt(string damaged)
+    {
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(FilePath, damaged);
+        var service = new SettingsService(FilePath);
+        Assert.Empty(service.Current.Shortcuts);
+        var copy = Assert.Single(Directory.GetFiles(directory, "settings.json.corrupt-*"));
+        Assert.Equal(damaged, File.ReadAllText(copy));
+    }
+
+    [Fact]
+    public void UnknownEnumNamesFallBackWithoutLosingOtherSettings()
+    {
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(FilePath, """
+            {"IsInitialized":true,"Shortcuts":{"bold":"Ctrl+Shift+B"},
+             "Appearance":{"Theme":"dark","Backdrop":"Tabbed"},
+             "Editor":{"DefaultViewMode":{"Columns":2},"FontSize":20},"Diagnostics":{"LogLevel":"Chatty"}}
+            """);
+        var service = new SettingsService(FilePath);
+        Assert.Equal("Ctrl+Shift+B", service.Current.Shortcuts["bold"]);
+        Assert.Equal(AppTheme.Dark, service.Appearance.Theme);
+        Assert.Equal(WindowBackdrop.Mica, service.Appearance.Backdrop);
+        Assert.Equal(EditorViewMode.Editor, service.Editor.DefaultViewMode);
+        Assert.Equal(LogLevel.ErrorsOnly, service.Diagnostics.LogLevel);
+        Assert.Equal(20, service.Editor.FontSize);
+        Assert.Empty(Directory.GetFiles(directory, "settings.json.corrupt-*"));
+    }
+
+    [Fact]
+    public async Task FileThatCannotBeReadIsNeverReplacedWithDefaults()
+    {
+        Directory.CreateDirectory(directory);
+        const string original = """{"IsInitialized":true,"Shortcuts":{"bold":"Ctrl+Shift+B"}}""";
+        File.WriteAllText(FilePath, original);
+        SettingsService service;
+        using (new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.None))
+            service = new SettingsService(FilePath);
+        var failures = 0;
+        service.SaveFailed += (_, _) => failures++;
+
+        await service.UpdateStateAsync(s => s.RecentCommands.Add("bold"));
+        await service.UpdateAsync(SettingsArea.Appearance, s => s.Appearance.Theme = AppTheme.Dark);
+
+        Assert.Equal(original, File.ReadAllText(FilePath));
+        Assert.Equal(1, failures);
+    }
+
+    [Fact]
+    public async Task FailedSavesAreReportedOncePerFailureStreak()
+    {
+        // The read-only attribute blocks the replacing rename only on Windows; Unix needs only a writable folder.
+        if (!OperatingSystem.IsWindows()) return;
+        var service = new SettingsService(FilePath);
+        var failures = 0;
+        service.SaveFailed += (_, _) => failures++;
+        File.SetAttributes(FilePath, FileAttributes.ReadOnly);
+        try
+        {
+            await service.UpdateAsync(SettingsArea.Appearance, s => s.Appearance.Theme = AppTheme.Dark);
+            await service.UpdateStateAsync(s => s.RecentCommands.Add("bold"));
+            Assert.Equal(1, failures);
+        }
+        finally
+        {
+            File.SetAttributes(FilePath, FileAttributes.Normal);
+        }
+
+        await service.UpdateStateAsync(s => s.RecentCommands.Add("italic"));
+        File.SetAttributes(FilePath, FileAttributes.ReadOnly);
+        try
+        {
+            await service.UpdateStateAsync(s => s.RecentCommands.Add("code"));
+            Assert.Equal(2, failures);
+        }
+        finally
+        {
+            File.SetAttributes(FilePath, FileAttributes.Normal);
+        }
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);

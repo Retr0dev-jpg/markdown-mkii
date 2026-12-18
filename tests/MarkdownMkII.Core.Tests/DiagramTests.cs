@@ -5,6 +5,7 @@ using MkMermaid.Scene;
 
 namespace MarkdownMkII.Core.Tests;
 
+[Collection(RenderCacheCollection.Name)]
 public class DiagramTests
 {
     private static DiagramBlockIr Single(string markdown) =>
@@ -47,6 +48,22 @@ public class DiagramTests
         Assert.Null(scene.Error);
         Assert.True(scene.Width > 0 && scene.Height > 0);
         Assert.NotEmpty(scene.Items);
+    }
+
+    [Theory]
+    [InlineData("xychart-beta\n    title Sales\n    x-axis [jan, feb, mar]\n    bar [10, 20, 30]\n", DiagramKind.XyChart, "jan")]
+    [InlineData("block-beta\ncolumns 3\nA B C\n", DiagramKind.Block, "A")]
+    [InlineData("requirementDiagram\n    requirement Auth {\n    id: 1\n    text: login\n    }\n    element App {\n    type: simulation\n    }\n    App - satisfies -> Auth\n", DiagramKind.Requirement, "Auth", "App")]
+    [InlineData("C4Context\n    title Context\n    Person(user, \"User\", \"A user\")\n    System(app, \"App\", \"The app\")\n    Rel(user, app, \"Uses\")\n", DiagramKind.C4, "User", "App", "Uses")]
+    [InlineData("architecture-beta\n    group api(cloud)[API]\n    service web(server)[Web]\n    service db(database)[Database]\n    web:R --> L:db\n", DiagramKind.Architecture, "API", "Web", "Database")]
+    [InlineData("packet-beta\ntitle DHCP\n0-15: \"Source Port\"\n16-31: \"Destination Port\"\n", DiagramKind.Packet, "Source Port", "Destination Port")]
+    [InlineData("kanban\n  Todo\n    task1[Write docs]\n  Done\n    task2[Setup]\n", DiagramKind.Kanban, "Todo", "Write docs", "Setup")]
+    [InlineData("radar-beta\n  title Skills\n  axis Communication, Leadership, Tech\n  curve team{0.8, 0.6, 0.9}\n", DiagramKind.Radar, "Communication", "Tech", "Leadership", "Skills")]
+    [InlineData("treemap-beta\n    title Files\n    \"Docs\"\n        \"README\": 40\n        \"Guide\": 20\n", DiagramKind.Treemap, "Docs", "README", "Guide")]
+    public void Mermaid_Diagrams_Draw_Their_Labels(string source, DiagramKind kind, params string[] labels)
+    {
+        var text = DiagramAssert.Renders(source, kind);
+        Assert.All(labels, label => Assert.Contains(label, text));
     }
 
     [Fact]
@@ -129,6 +146,22 @@ public class DiagramTests
         Assert.Same(first, Single(markdown).Diagram);
         RenderCache.Clear();
         Assert.NotSame(first, Single(markdown).Diagram);
+    }
+
+    [Fact]
+    public void PlantUml_And_Dot_Conversions_Are_Reused_Until_Cleared()
+    {
+        const string markdown = "```plantuml\n@startuml\nAlice -> Bob: hi\n@enduml\n```\n\n```dot\ndigraph G { A -> B }\n```\n";
+        List<string> Sources() => [.. DocumentParser.Parse(markdown).Preview.Blocks.OfType<DiagramBlockIr>().Select(block => block.Source)];
+        var first = Sources();
+        Assert.Equal(2, first.Count);
+        Assert.All(first.Zip(Sources()), pair => Assert.Same(pair.First, pair.Second));
+        RenderCache.Clear();
+        Assert.All(first.Zip(Sources()), pair => Assert.NotSame(pair.First, pair.Second));
+
+        // The export converts without the cache: it can still be running after a lock has cleared it.
+        const string code = "@startuml\nAlice -> Bob: hi\n@enduml";
+        Assert.NotSame(DiagramSource.FromFence("plantuml", code), DiagramSource.FromFence("plantuml", code));
     }
 
     [Fact]

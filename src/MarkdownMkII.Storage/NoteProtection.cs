@@ -26,28 +26,6 @@ public interface IIntegrityAnchor
     void Forget(string archiveId);
 }
 
-public interface INoteProtection
-{
-    bool IsUnlocked { get; }
-    long SessionVersion { get; }
-    event EventHandler? ProtectionChanged;
-    Task<ProtectionSettings> ProtectionSettingsAsync();
-    Task<string> ConfigureProtectionAsync(string password);
-    Task UnlockAsync(string password);
-    Task<bool> TryUnlockAsync(string password);
-    Task<bool> TryChangePasswordAsync(string current, string replacement);
-    Task<PreparedCredentials?> PrepareCredentialsAsync(CredentialChange change, string credential, string? newPassword = null);
-    Task CommitCredentialsAsync(PreparedCredentials prepared);
-    Task CancelCredentialsAsync(PreparedCredentials prepared);
-    Task LockAsync();
-    Task ChangePasswordAsync(string oldPassword, string newPassword);
-    Task<string> RecoverAsync(string recoveryCode, string newPassword);
-    Task<string> RenewRecoveryCodeAsync(string password);
-    Task SetProtectionSettingsAsync(bool hideDetails, int idleMinutes);
-    Task ProtectAsync(string noteId);
-    Task UnprotectAsync(string noteId);
-}
-
 /// <summary>Shared by the UI and the archive: at least 12 characters, at least 5 of them different.</summary>
 public static class PasswordPolicy
 {
@@ -150,10 +128,16 @@ internal static class NoteCipher
     internal static string RecoveryCode(byte[] bytes) => string.Join("-", Convert.ToHexString(bytes).Chunk(8).Select(c => new string(c)));
     internal static byte[] RecoveryKey(string code)
     {
-        var compact = code.Replace("-", "").Replace(" ", "").Trim();
+        // Only hex digits count: a pasted code may carry line breaks, tabs, non-breaking spaces or typographic
+        // dashes between its groups. The authenticated unwrap still rejects a wrong code.
+        Span<char> digits = stackalloc char[64];
+        var count = 0;
+        foreach (var c in code)
+            if (char.IsAsciiHexDigit(c) && count++ < digits.Length) digits[count - 1] = c;
         var bytes = SecretMemory.Pinned(32);
-        if (compact.Length == 64 && Convert.FromHexString(compact, bytes, out _, out var written) == System.Buffers.OperationStatus.Done && written == 32)
-            return bytes;
+        var parsed = count == digits.Length && Convert.FromHexString(digits, bytes, out _, out var written) == System.Buffers.OperationStatus.Done && written == 32;
+        digits.Clear();
+        if (parsed) return bytes;
         CryptographicOperations.ZeroMemory(bytes);
         throw new ProtectionAuthenticationException();
     }

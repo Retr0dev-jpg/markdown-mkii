@@ -32,7 +32,7 @@ public static class AppUpdates
         try { return new UpdateManager(new GithubSource(AppLinks.Repository.ToString(), null, false)); }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Updates", "Gestore degli aggiornamenti non disponibile", ex);
+            DiagnosticsService.LogError("Updates", "Update manager unavailable", ex);
             return null;
         }
     }
@@ -56,7 +56,7 @@ public static class AppUpdates
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Updates", "Controllo degli aggiornamenti non riuscito", ex);
+            DiagnosticsService.LogError("Updates", "Update check failed", ex);
             SetState(UpdateState.Failed);
         }
     }
@@ -66,15 +66,19 @@ public static class AppUpdates
     {
         if (ready is null || Manager.Value is not { } manager) return;
         try { manager.WaitExitThenApplyUpdates(ready.TargetFullRelease, silent: true, restart: restartAfterUpdate); }
-        catch (Exception ex) { DiagnosticsService.LogError("Updates", "Installazione dell'aggiornamento non avviata", ex); }
+        catch (Exception ex) { DiagnosticsService.LogError("Updates", "Update installation not started", ex); }
     }
 
     /// <summary>Closes through the normal flow (saving and locking), then installs and starts the new version.</summary>
     public static void RestartNow()
     {
         if (ready is null || App.MainWindow is not MainWindow window) return;
-        restartAfterUpdate = true;
-        window.RequestClose();
+        _ = SafeTask.RunAsync("Updates", async () =>
+        {
+            restartAfterUpdate = true;
+            // A cancelled close must not turn a later ordinary close into a restart.
+            if (!await window.RequestCloseAsync()) restartAfterUpdate = false;
+        });
     }
 
     private static void SetState(UpdateState state)

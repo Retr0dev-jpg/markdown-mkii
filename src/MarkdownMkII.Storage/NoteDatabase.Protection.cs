@@ -4,7 +4,7 @@ using Microsoft.Data.Sqlite;
 
 namespace MarkdownMkII.Storage;
 
-public sealed partial class NoteDatabase : INoteProtection
+public sealed partial class NoteDatabase
 {
     private volatile byte[]? masterKey;
     private readonly Dictionary<string, byte[]> noteKeys = new(StringComparer.Ordinal);
@@ -82,9 +82,12 @@ public sealed partial class NoteDatabase : INoteProtection
         if (Convert.ToInt32(Scalar(db, "SELECT count(*) FROM pragma_table_info('Protection') WHERE name='RecoverySecret'")) == 0)
             Execute(db, "ALTER TABLE Protection ADD COLUMN RecoverySecret BLOB;");
         MigrateIntegrity(db);
+        // Protected records are bound to this id and credentials are written to this row: refuse an archive without them.
+        var id = Scalar(db, "SELECT ArchiveId FROM Protection WHERE Id=1") as string;
+        if (string.IsNullOrEmpty(id)) throw new InvalidDataException("Invalid archive protection settings.");
         IsProtectionConfigured = Scalar(db, "SELECT PasswordKey FROM Protection WHERE Id=1") is byte[];
-        archiveId = (string)Scalar(db, "SELECT ArchiveId FROM Protection WHERE Id=1")!;
-        hideDetails = Convert.ToBoolean(Scalar(db, "SELECT HideDetails FROM Protection WHERE Id=1"));
+        archiveId = id;
+        hideDetails = StoredHideDetails(db);
         memory ??= new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = MemoryUri, Pooling = false }.ToString());
         if (memory.State != System.Data.ConnectionState.Open) memory.Open();
         Execute(memory, """
@@ -101,7 +104,13 @@ public sealed partial class NoteDatabase : INoteProtection
             CREATE VIRTUAL TABLE IF NOT EXISTS Search USING fts5(Id UNINDEXED,Title,Tags,Category,tokenize='unicode61 remove_diacritics 2');
             INSERT INTO Search(Search,rank) VALUES('secure-delete',1);
             """);
-        if (Convert.ToBoolean(Scalar(db, "SELECT Maintenance FROM Protection WHERE Id=1"))) Scrub(db);
+        // Best effort, as after a conversion: a cleanup that cannot finish (busy WAL, full disk) stays pending
+        // and is retried later instead of making the whole archive unopenable.
+        if (Convert.ToBoolean(Scalar(db, "SELECT Maintenance FROM Protection WHERE Id=1")))
+        {
+            try { Scrub(db); }
+            catch (Exception ex) when (ex is IOException or SqliteException) { }
+        }
     }
 
     private void AttachCatalog(SqliteConnection db)
@@ -115,7 +124,7 @@ public sealed partial class NoteDatabase : INoteProtection
                 n.Archived,n.Trashed,n.Protected,n.Cipher,n.Metadata,n.WrappedKey
                 FROM main.Notes n LEFT JOIN session.Metadata m ON m.Id=n.Id;
             CREATE TEMP VIEW CatalogCategories AS SELECT Id,Name FROM main.Categories
-                UNION SELECT Id,Name FROM session.Categories;
+                UNION ALL SELECT Id,Name FROM session.Categories WHERE Id NOT IN(SELECT Id FROM main.Categories);
             CREATE TEMP VIEW CatalogTags AS SELECT n.Id AS NoteId,t.Name AS Name, t.Normalized AS Normalized
                 FROM main.NoteTags nt JOIN main.Tags t ON t.Id=nt.TagId JOIN main.Notes n ON n.Id=nt.NoteId
                 WHERE NOT EXISTS(SELECT 1 FROM session.Metadata m WHERE m.Id=n.Id)
@@ -123,65 +132,61 @@ public sealed partial class NoteDatabase : INoteProtection
             """);
     }
 
+    // The settings columns are not authenticated: visibility comes from memory, and an idle interval the app
+    // does not offer reads as 5.
     public Task<ProtectionSettings> ProtectionSettingsAsync() => Read(db => new ProtectionSettings(
         Scalar(db, "SELECT PasswordKey FROM Protection WHERE Id=1") is byte[], hideDetails,
-        Convert.ToInt32(Scalar(db, "SELECT IdleMinutes FROM Protection WHERE Id=1")),
+        Scalar(db, "SELECT IdleMinutes FROM Protection WHERE Id=1") is long minutes and (1 or 5 or 15 or 30) ? (int)minutes : 5,
         Convert.ToBoolean(Scalar(db, "SELECT Maintenance FROM Protection WHERE Id=1"))));
+    private static bool StoredHideDetails(SqliteConnection db) => Scalar(db, "SELECT HideDetails FROM Protection WHERE Id=1") is not 0L;
 
-    public async Task<string> ConfigureProtectionAsync(string password)
+    /// <summary>
+    /// With details shown, every readable protected note publishes exactly its private title, favorite,
+    /// color and labels. A public copy that differs means the flag was turned off outside the app, so the
+    /// hidden state is restored before anything is published again. A flag the app still holds hidden is
+    /// written back too, so a later start does not read a column turned off in the meantime.
+    /// </summary>
+    private void RestoreHiddenDetails(SqliteConnection db)
     {
-        NoteCipher.ValidatePassword(password);
-        var code = await Write(db =>
-        {
-            if (Scalar(db, "SELECT PasswordKey FROM Protection WHERE Id=1") is byte[])
-                throw new InvalidOperationException("Protection is already configured.");
-            var key = SecretMemory.Random(32);
-            try
-            {
-                StorePassword(db, password, key);
-                return StoreRecovery(db, key);
-            }
-            finally { CryptographicOperations.ZeroMemory(key); }
-        });
-        await UnlockAsync(password);
-        return code;
+        if (!hideDetails && Scalar(db, """
+            SELECT 1 FROM main.Notes n JOIN session.Metadata m ON m.Id=n.Id WHERE n.Protected=1
+                AND (n.Title IS NOT m.Title OR n.Favorite IS NOT m.Favorite OR n.Color IS NOT m.Color
+                    OR m.Category IS NOT NULL AND n.CategoryId IS NULL
+                    OR m.Tags<>'[]' AND NOT EXISTS(SELECT 1 FROM main.NoteTags t WHERE t.NoteId=n.Id))
+            LIMIT 1
+            """) is not null) hideDetails = true;
+        if (hideDetails && !StoredHideDetails(db)) Execute(db, "UPDATE Protection SET HideDetails=1 WHERE Id=1");
     }
 
-    private void StorePassword(SqliteConnection db, string password, byte[] key)
+    private void StorePassword(SqliteConnection db, string password, byte[] key, byte[] previous)
     {
-        IsProtectionConfigured = true;
         var salt = RandomNumberGenerator.GetBytes(32);
         var derived = NoteCipher.PasswordKey(password, salt, NoteCipher.Iterations);
         try
         {
             Execute(db, "UPDATE Protection SET Salt=$salt,Iterations=$iterations,PasswordKey=$key,Verifier=$verifier WHERE Id=1",
-                ("$verifier", NoteCipher.EncryptText(key, archiveId, VerifierContext(db))), ("$salt", salt), ("$iterations", NoteCipher.Iterations), ("$key", NoteCipher.Encrypt(derived, key, Context("vault", "password"))));
+                ("$verifier", NoteCipher.EncryptText(key, archiveId, VerifierContext(db, previous))), ("$salt", salt), ("$iterations", NoteCipher.Iterations), ("$key", NoteCipher.Encrypt(derived, key, Context("vault", "password"))));
         }
         finally { CryptographicOperations.ZeroMemory(derived); }
     }
 
-    private string StoreRecovery(SqliteConnection db, byte[] key)
-    {
-        var recovery = SecretMemory.Random(32);
-        try
-        {
-            StoreRecoveryWrappers(db, key, recovery);
-            return NoteCipher.RecoveryCode(recovery);
-        }
-        finally { CryptographicOperations.ZeroMemory(recovery); }
-    }
-
     // The recovery secret is also kept under the master key, so a password change can rotate the master
-    // key and still rewrap recovery. It grants nothing beyond the master key that decrypts it.
+    // key and still rewrap recovery. A copy made before the change therefore leads from the old password
+    // to the current master key until the recovery code is renewed.
     private void StoreRecoveryWrappers(SqliteConnection db, byte[] master, byte[] recovery)
         => Execute(db, "UPDATE Protection SET RecoveryKey=$key,RecoverySecret=$secret WHERE Id=1",
             ("$key", NoteCipher.Encrypt(recovery, master, Context("vault", "recovery"))),
             ("$secret", NoteCipher.Encrypt(master, recovery, Context("vault", "recovery-secret"))));
 
+    // NULL marks an archive from before recovery escrow. Any other value must open, or a damaged escrow
+    // would silently turn a password change into one that keeps the master key.
     private byte[]? RecoverySecret(SqliteConnection db, byte[] master)
-        => Scalar(db, "SELECT RecoverySecret FROM Protection WHERE Id=1") is byte[] escrow
-            ? TryUnwrap(master, escrow, Context("vault", "recovery-secret"))
-            : null;
+    {
+        var escrow = Scalar(db, "SELECT RecoverySecret FROM Protection WHERE Id=1");
+        if (escrow is null or DBNull) return null;
+        return (escrow is byte[] wrapped ? TryUnwrap(master, wrapped, Context("vault", "recovery-secret")) : null)
+            ?? throw new CryptographicException("The recovery secret is damaged; renew the recovery code.");
+    }
 
     /// <summary>
     /// Wraps every note key and the integrity key under a fresh master key and returns it. The caller
@@ -191,28 +196,31 @@ public sealed partial class NoteDatabase : INoteProtection
     private byte[] RekeyNotes(SqliteConnection db, byte[] oldMaster)
     {
         var master = SecretMemory.Random(32);
-        RewrapIntegrityKey(db, oldMaster, master);
-        var rows = new List<(string Id, byte[] Wrapped)>();
-        using (var cmd = Command(db, "SELECT Id,WrappedKey FROM Notes WHERE Protected=1 AND WrappedKey IS NOT NULL"))
-        using (var r = cmd.ExecuteReader())
-            while (r.Read()) rows.Add((r.GetString(0), (byte[])r[1]));
-        foreach (var (id, wrapped) in rows)
+        try
         {
-            byte[] noteKey;
-            try { noteKey = NoteCipher.Decrypt(oldMaster, wrapped, Context(id, "key")); }
-            catch (CryptographicException) { continue; }
-            try { Execute(db, "UPDATE Notes SET WrappedKey=$key WHERE Id=$id", ("$id", id), ("$key", NoteCipher.Encrypt(master, noteKey, Context(id, "key")))); }
-            finally { CryptographicOperations.ZeroMemory(noteKey); }
+            RewrapIntegrityKey(db, oldMaster, master);
+            var rows = new List<(string Id, byte[] Wrapped)>();
+            using (var cmd = Command(db, "SELECT Id,WrappedKey FROM Notes WHERE Protected=1 AND WrappedKey IS NOT NULL"))
+            using (var r = cmd.ExecuteReader())
+                while (r.Read()) rows.Add((r.GetString(0), (byte[])r[1]));
+            foreach (var (id, wrapped) in rows)
+            {
+                byte[] noteKey;
+                try { noteKey = NoteCipher.Decrypt(oldMaster, wrapped, Context(id, "key")); }
+                catch (CryptographicException) { continue; }
+                try { Execute(db, "UPDATE Notes SET WrappedKey=$key WHERE Id=$id", ("$id", id), ("$key", NoteCipher.Encrypt(master, noteKey, Context(id, "key")))); }
+                finally { CryptographicOperations.ZeroMemory(noteKey); }
+            }
+            return master;
         }
-
-        return master;
+        catch { CryptographicOperations.ZeroMemory(master); throw; }
     }
 
     /// <summary>
-    /// Runs a credential change in one transaction, then scrubs the WAL and free pages so the previous
+    /// Runs a password change in one transaction, then scrubs the WAL and free pages so the previous
     /// wrappers do not survive in the main file. A failed scrub stays pending and is retried later.
     /// </summary>
-    private async Task<T> CredentialMutation<T>(Func<SqliteConnection, (T Result, byte[]? Master)> action, bool install)
+    private async Task<T> CredentialMutation<T>(Func<SqliteConnection, (T Result, byte[]? Master)> action)
     {
         await InitializeAsync().ConfigureAwait(false);
         await writer.WaitAsync().ConfigureAwait(false);
@@ -226,14 +234,17 @@ public sealed partial class NoteDatabase : INoteProtection
                 {
                     outcome = action(db);
                     if (outcome.Master is null) return outcome.Result;
-                    Execute(db, "UPDATE Protection SET Maintenance=1 WHERE Id=1");
-                    Commit(db, tx, outcome.Master);
+                    try
+                    {
+                        Execute(db, "UPDATE Protection SET Maintenance=1 WHERE Id=1");
+                        Commit(db, tx, seal: false);
+                    }
+                    catch { CryptographicOperations.ZeroMemory(outcome.Master); throw; }
                 }
 
                 try { Scrub(db); }
                 catch (Exception ex) when (ex is IOException or SqliteException) { }
-                if (install) InstallSession(db, outcome.Master);
-                else ReplaceSessionMaster(outcome.Master);
+                ReplaceSessionMaster(outcome.Master);
                 return outcome.Result;
             }).ConfigureAwait(false);
         }
@@ -253,23 +264,6 @@ public sealed partial class NoteDatabase : INoteProtection
         CryptographicOperations.ZeroMemory(previous);
     }
 
-    private byte[] Authenticate(SqliteConnection db, string password)
-    {
-        using var cmd = Command(db, "SELECT Salt,Iterations,PasswordKey FROM Protection WHERE Id=1");
-        using var r = cmd.ExecuteReader();
-        if (!r.Read() || r.IsDBNull(0)) throw new ProtectionAuthenticationException();
-        var derived = NoteCipher.PasswordKey(password, (byte[])r[0], r.GetInt32(1));
-        try { return NoteCipher.Decrypt(derived, (byte[])r[2], Context("vault", "password")); }
-        catch (CryptographicException) { throw new ProtectionAuthenticationException(); }
-        finally { CryptographicOperations.ZeroMemory(derived); }
-    }
-
-    public async Task UnlockAsync(string password)
-    {
-        await Read(db => { InstallSession(db, Authenticate(db, password)); return true; });
-        ProtectionChanged?.Invoke(this, EventArgs.Empty);
-    }
-
     private void InstallSession(SqliteConnection db, byte[] key)
     {
         ClearSession();
@@ -277,6 +271,7 @@ public sealed partial class NoteDatabase : INoteProtection
         try
         {
             RebuildPrivateCatalog(db);
+            RestoreHiddenDetails(db);
             VerifyIntegrity(db, masterKey);
         }
         catch { ClearSession(); throw; }
@@ -337,14 +332,9 @@ public sealed partial class NoteDatabase : INoteProtection
         ProtectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    public async Task ChangePasswordAsync(string oldPassword, string newPassword)
-    {
-        if (!await TryChangePasswordAsync(oldPassword, newPassword)) throw new ProtectionAuthenticationException();
-    }
-
     /// <summary>
     /// Replaces the password and rotates the master key when the recovery secret is available, so the
-    /// old password cannot open current data even from a copy of the database file.
+    /// old password no longer opens this file. Copies made before the change still open with it.
     /// </summary>
     public Task<bool> TryChangePasswordAsync(string current, string replacement)
     {
@@ -359,63 +349,26 @@ public sealed partial class NoteDatabase : INoteProtection
                 if (recovery is null)
                 {
                     // Archives created before recovery escrow cannot rewrap recovery; keep the master key.
-                    StorePassword(db, replacement, key);
-                    return (true, key.ToArray());
+                    StorePassword(db, replacement, key, key);
+                    return (true, SecretMemory.Copy(key));
                 }
 
                 try
                 {
                     var master = RekeyNotes(db, key);
-                    StorePassword(db, replacement, master);
-                    StoreRecoveryWrappers(db, master, recovery);
-                    return (true, master);
+                    try
+                    {
+                        StorePassword(db, replacement, master, key);
+                        StoreRecoveryWrappers(db, master, recovery);
+                        return (true, master);
+                    }
+                    catch { CryptographicOperations.ZeroMemory(master); throw; }
                 }
                 finally { CryptographicOperations.ZeroMemory(recovery); }
             }
             finally { CryptographicOperations.ZeroMemory(key); }
-        }, install: false);
+        });
     }
-
-    public async Task<string> RecoverAsync(string recoveryCode, string newPassword)
-    {
-        NoteCipher.ValidatePassword(newPassword);
-        var code = await CredentialMutation(db =>
-        {
-            var recovery = NoteCipher.RecoveryKey(recoveryCode);
-            byte[] key;
-            try { key = NoteCipher.Decrypt(recovery, (byte[])Scalar(db, "SELECT RecoveryKey FROM Protection WHERE Id=1")!, Context("vault", "recovery")); }
-            catch (CryptographicException) { throw new ProtectionAuthenticationException(); }
-            finally { CryptographicOperations.ZeroMemory(recovery); }
-            try
-            {
-                var master = RekeyNotes(db, key);
-                StorePassword(db, newPassword, master);
-                return (StoreRecovery(db, master), master);
-            }
-            finally { CryptographicOperations.ZeroMemory(key); }
-        }, install: true);
-        return code;
-    }
-
-    public Task<string> RenewRecoveryCodeAsync(string password) => CredentialMutation(db =>
-    {
-        var key = Authenticate(db, password);
-        try
-        {
-            var master = RekeyNotes(db, key);
-            StorePassword(db, password, master);
-            return (StoreRecovery(db, master), master);
-        }
-        finally { CryptographicOperations.ZeroMemory(key); }
-    }, install: false);
-
-    // Only the Windows adapter supplies wrapping; raw key material is never returned to UI callers.
-    public Task<byte[]> WrapForDeviceAsync(string password, Func<byte[], byte[]> wrap) => Read(db =>
-    {
-        var key = Authenticate(db, password);
-        try { return wrap(key); }
-        finally { CryptographicOperations.ZeroMemory(key); }
-    });
 
     public Task<string> ArchiveIdentityAsync() => Read(db => archiveId);
     public async Task UnlockWithDeviceAsync(Func<byte[]> unwrap)
@@ -426,7 +379,7 @@ public sealed partial class NoteDatabase : INoteProtection
             try
             {
                 if (key.Length != 32) throw new ProtectionAuthenticationException();
-                if (!VerifierMatches(db, key)) throw new ProtectionAuthenticationException();
+                if (!VerifierMatches(db, key, "verify:sealed", "verify")) throw new ProtectionAuthenticationException();
                 InstallSession(db, key);
                 return true;
             }
@@ -443,6 +396,11 @@ public sealed partial class NoteDatabase : INoteProtection
         noteKeys[id] = SecretMemory.Copy(key, resident: true);
         return key;
     }
+    // The cache only saves unwrapping: a key dropped by a transaction that later rolls back is unwrapped again.
+    private void ForgetNoteKey(string id)
+    {
+        if (noteKeys.Remove(id, out var key)) CryptographicOperations.ZeroMemory(key);
+    }
     private bool Protected(SqliteConnection db, string id) => Convert.ToBoolean(Scalar(db, "SELECT Protected FROM Notes WHERE Id=$id", ("$id", id)) ?? false);
     private void RequireAccess(SqliteConnection db, string id) { if (Protected(db, id) && !IsUnlocked) throw new NoteLockedException(); }
     private T WithNoteKey<T>(SqliteConnection db, string id, Func<byte[], T> action)
@@ -452,12 +410,41 @@ public sealed partial class NoteDatabase : INoteProtection
         finally { CryptographicOperations.ZeroMemory(key); }
     }
 
-    private PrivateMetadata ReadMetadata(SqliteConnection db, string id) => WithNoteKey(db, id, key =>
-        JsonSerializer.Deserialize<PrivateMetadata>(NoteCipher.DecryptText(key,
-            (byte[])Scalar(db, "SELECT Metadata FROM Notes WHERE Id=$id", ("$id", id))!, Context(id, "metadata")))!);
+    private PrivateMetadata ReadMetadata(SqliteConnection db, string id) => WithNoteKey(db, id, key => DecryptMetadata(db, id, key));
+    private PrivateMetadata DecryptMetadata(SqliteConnection db, string id, byte[] key)
+    {
+        var value = JsonSerializer.Deserialize<PrivateMetadata>(NoteCipher.DecryptText(key,
+            (byte[])Scalar(db, "SELECT Metadata FROM Notes WHERE Id=$id", ("$id", id))!, Context(id, "metadata"))) ?? throw new JsonException("Empty metadata.");
+        // Earlier versions could store an id of a category that did not exist; it never had a name.
+        return value is { CategoryId: not null, Category: null } ? value with { CategoryId = null } : value;
+    }
+
+    /// <summary>
+    /// Metadata for an edit. When the note key opens but the metadata record does not, the record is
+    /// rebuilt from the public copy (blank while details are hidden), so the intact body stays editable.
+    /// </summary>
+    private (PrivateMetadata Value, bool Rebuilt) EditableMetadata(SqliteConnection db, string id) => WithNoteKey(db, id, key =>
+    {
+        try { return (DecryptMetadata(db, id, key), false); }
+        catch (Exception ex) when (ex is CryptographicException or JsonException or InvalidCastException)
+        {
+            string title; bool favorite; int color; string? categoryId, category;
+            using (var cmd = Command(db, "SELECT n.Title,n.Favorite,n.Color,c.Id,c.Name FROM Notes n LEFT JOIN Categories c ON c.Id=n.CategoryId WHERE n.Id=$id", ("$id", id)))
+            using (var r = cmd.ExecuteReader())
+            {
+                r.Read();
+                (title, favorite, color) = (r.GetString(0), r.GetBoolean(1), r.GetInt32(2));
+                (categoryId, category) = r.IsDBNull(3) ? (null, null) : (r.GetString(3), r.GetString(4));
+            }
+            var tags = Strings(db, "SELECT t.Name FROM NoteTags nt JOIN Tags t ON t.Id=nt.TagId WHERE nt.NoteId=$id ORDER BY t.Normalized", ("$id", id));
+            return (new PrivateMetadata(title, favorite, (NoteColor)color, categoryId, category, tags.ToArray()), true);
+        }
+    });
 
     private void PutMetadata(SqliteConnection db, string id, PrivateMetadata value)
     {
+        // Encrypted metadata is out of reach of the foreign key that rejects an unknown category for plain notes.
+        if (value is { CategoryId: not null, Category: null }) throw new KeyNotFoundException("The category does not exist.");
         if (!hideDetails && value.Category is not null)
             value = value with { CategoryId = EnsureLabel(db, "Categories", value.Category) };
         WithNoteKey(db, id, key => Execute(db, "UPDATE Notes SET Metadata=$data WHERE Id=$id",
@@ -492,7 +479,7 @@ public sealed partial class NoteDatabase : INoteProtection
         Execute(db, "DELETE FROM session.Tags WHERE NoteId=$id", ("$id", id));
         foreach (var tag in value.Tags)
             Execute(db, "INSERT INTO session.Tags VALUES($id,$name,$normalized)", ("$id", id), ("$name", tag), ("$normalized", Normalize(tag)));
-        if (value.CategoryId is not null)
+        if (value is { CategoryId: not null, Category: not null })
             Execute(db, "INSERT OR REPLACE INTO session.Categories VALUES($id,$name)", ("$id", value.CategoryId), ("$name", value.Category));
         Execute(db, "DELETE FROM session.Links WHERE NoteId=$id", ("$id", id));
         foreach (var link in value.Links ?? [])
@@ -530,26 +517,51 @@ public sealed partial class NoteDatabase : INoteProtection
     public async Task SetProtectionSettingsAsync(bool hideDetails, int idleMinutes)
     {
         if (idleMinutes is not (1 or 5 or 15 or 30)) throw new ArgumentOutOfRangeException(nameof(idleMinutes));
+        // Only a visibility change rewrites public copies and needs the cleanup that follows it.
+        var visibilityChanged = await Write(db =>
+        {
+            _ = Master;
+            Execute(db, "UPDATE Protection SET IdleMinutes=$minutes WHERE Id=1", ("$minutes", idleMinutes));
+            return hideDetails != this.hideDetails;
+        });
+        if (!visibilityChanged)
+        {
+            ProtectionChanged?.Invoke(this, EventArgs.Empty);
+            return;
+        }
         await SecurityMutation(db =>
         {
             _ = Master;
             this.hideDetails = hideDetails;
-            Execute(db, "UPDATE Protection SET HideDetails=$hide,IdleMinutes=$minutes WHERE Id=1", ("$hide", hideDetails), ("$minutes", idleMinutes));
-            foreach (var id in ProtectedIds(db).Except(damagedNoteIds)) PutMetadata(db, id, ReadMetadata(db, id));
-            if (hideDetails) CleanPrivateLabels(db);
+            Execute(db, "UPDATE Protection SET HideDetails=$hide WHERE Id=1", ("$hide", hideDetails));
+            if (hideDetails) RemovePublicDetails(db, "Protected=1");
+            else foreach (var id in ProtectedIds(db).Except(damagedNoteIds)) PutMetadata(db, id, ReadMetadata(db, id));
         });
     }
 
-    private void CleanPrivateLabels(SqliteConnection db)
+    /// <summary>
+    /// Blanks the public copy of the matching notes without decrypting anything, so damaged notes are
+    /// covered too, then deletes the categories and tags that no other note uses.
+    /// </summary>
+    private static void RemovePublicDetails(SqliteConnection db, string where, params (string, object?)[] parameters)
     {
-        foreach (var id in ProtectedIds(db).Except(damagedNoteIds))
-        {
-            var metadata = ReadMetadata(db, id);
-            if (metadata.CategoryId is not null)
-                Execute(db, "DELETE FROM Categories WHERE Id=$id AND NOT EXISTS(SELECT 1 FROM Notes WHERE CategoryId=$id)", ("$id", metadata.CategoryId));
-            foreach (var tag in metadata.Tags)
-                Execute(db, "DELETE FROM Tags WHERE Normalized=$name AND Id NOT IN(SELECT TagId FROM NoteTags)", ("$name", Normalize(tag)));
-        }
+        var categories = Strings(db, $"SELECT DISTINCT CategoryId FROM Notes WHERE CategoryId IS NOT NULL AND {where}", parameters);
+        var tags = Strings(db, $"SELECT DISTINCT TagId FROM NoteTags WHERE NoteId IN(SELECT Id FROM Notes WHERE {where})", parameters);
+        Execute(db, $"UPDATE Notes SET Title='',Favorite=0,Color=0,CategoryId=NULL WHERE {where}", parameters);
+        Execute(db, $"DELETE FROM NoteTags WHERE NoteId IN(SELECT Id FROM Notes WHERE {where})", parameters);
+        foreach (var id in categories)
+            Execute(db, "DELETE FROM Categories WHERE Id=$id AND NOT EXISTS(SELECT 1 FROM Notes WHERE CategoryId=$id)", ("$id", id));
+        foreach (var id in tags)
+            Execute(db, "DELETE FROM Tags WHERE Id=$id AND NOT EXISTS(SELECT 1 FROM NoteTags WHERE TagId=$id)", ("$id", id));
+    }
+
+    private static List<string> Strings(SqliteConnection db, string sql, params (string, object?)[] parameters)
+    {
+        using var cmd = Command(db, sql, parameters);
+        using var r = cmd.ExecuteReader();
+        var values = new List<string>();
+        while (r.Read()) values.Add(r.GetString(0));
+        return values;
     }
 
     private async Task SecurityMutation(Action<SqliteConnection> action)
@@ -561,6 +573,8 @@ public sealed partial class NoteDatabase : INoteProtection
             await Task.Run(() =>
             {
                 using var db = Open();
+                var hidden = hideDetails;
+                var committed = false;
                 try
                 {
                     using (var tx = db.BeginTransaction())
@@ -568,12 +582,14 @@ public sealed partial class NoteDatabase : INoteProtection
                         action(db);
                         Execute(db, "UPDATE Protection SET Maintenance=1 WHERE Id=1");
                         Commit(db, tx);
+                        committed = true;
                     }
                     Scrub(db);
                 }
                 finally
                 {
-                    hideDetails = Convert.ToBoolean(Scalar(db, "SELECT HideDetails FROM Protection WHERE Id=1"));
+                    // The column is not authenticated: reading it back may hide details, never show them.
+                    hideDetails = (committed ? hideDetails : hidden) || StoredHideDetails(db);
                     if (IsUnlocked) RebuildPrivateCatalog(db);
                 }
             });
@@ -591,7 +607,14 @@ public sealed partial class NoteDatabase : INoteProtection
     {
         Execute(db, "INSERT INTO NoteSearch(NoteSearch) VALUES('rebuild'); INSERT INTO PublicMetadataSearch(PublicMetadataSearch) VALUES('rebuild');");
         CheckpointWal(db);
-        Execute(db, "VACUUM;");
+        // VACUUM copies the whole archive (ciphertext and public data only) into a temporary database. Its own
+        // connection keeps that copy in a temporary file rather than RAM; the app's connections keep
+        // temp_store=MEMORY, which changing in place would also clear their temporary catalog views.
+        using (var vacuum = new SqliteConnection(db.ConnectionString))
+        {
+            vacuum.Open();
+            Execute(vacuum, "PRAGMA synchronous=FULL; PRAGMA secure_delete=ON; PRAGMA temp_store=FILE; VACUUM;");
+        }
         CheckpointWal(db);
         Execute(db, "UPDATE Protection SET Maintenance=0 WHERE Id=1;");
         CheckpointWal(db);

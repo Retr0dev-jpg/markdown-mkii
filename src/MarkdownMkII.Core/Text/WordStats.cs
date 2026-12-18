@@ -14,21 +14,21 @@ public readonly record struct DocumentStats(
 
 public static class WordStats
 {
-    private static readonly Regex WordPattern = new(@"[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*", RegexOptions.Compiled);
+    // \p{M} keeps a letter and its combining accent (decomposed text, as macOS writes it) in one word.
+    private static readonly Regex WordPattern = new(@"[\p{L}\p{M}\p{N}]+(?:['’\-][\p{L}\p{M}\p{N}]+)*", RegexOptions.Compiled);
 
-    /// <summary>Parole al minuto usate per il tempo di lettura (italiano/inglese, valore medio).</summary>
+    /// <summary>Words per minute for the reading time (an average for Italian and English).</summary>
     public const int WordsPerMinute = 220;
 
     public static DocumentStats Compute(string text, int selectionStart = 0, int selectionLength = 0)
     {
         text ??= string.Empty;
-        var characters = text.Length;
-        var charactersNoSpaces = CountNonWhitespace(text);
+        var (characters, charactersNoSpaces) = CountCharacters(text);
         var words = CountWords(text);
         var lines = text.Length == 0 ? 0 : CountLines(text);
 
         var selected = Slice(text, selectionStart, selectionLength);
-        var selectedCharacters = selected.Length;
+        var selectedCharacters = CountCharacters(selected).All;
         var selectedWords = selected.Length == 0 ? 0 : CountWords(selected);
 
         var minutes = words == 0 ? 0 : Math.Max(1, (int)Math.Ceiling(words / (double)WordsPerMinute));
@@ -46,18 +46,24 @@ public static class WordStats
 
     public static int CountWords(string text) => WordPattern.Count(text ?? string.Empty);
 
-    private static int CountNonWhitespace(string text)
+    /// <summary>Characters as the reader sees them: an emoji or a letter with a combining accent counts once.</summary>
+    public static (int All, int NonWhitespace) CountCharacters(ReadOnlySpan<char> text)
     {
-        var count = 0;
-        foreach (var ch in text)
+        var all = 0;
+        var nonWhitespace = 0;
+        while (!text.IsEmpty)
         {
-            if (!char.IsWhiteSpace(ch))
+            var length = StringInfo.GetNextTextElementLength(text);
+            all++;
+            if (!char.IsWhiteSpace(text[0]))
             {
-                count++;
+                nonWhitespace++;
             }
+
+            text = text[length..];
         }
 
-        return count;
+        return (all, nonWhitespace);
     }
 
     private static int CountLines(string text)
@@ -92,12 +98,5 @@ public static class WordStats
         start = Math.Clamp(start, 0, text.Length);
         var end = start + Math.Clamp(length, 0, text.Length - start);
         return start >= end ? string.Empty : text[start..end];
-    }
-
-    public static string FormatReadingTime(TimeSpan time, CultureInfo? culture = null)
-    {
-        culture ??= CultureInfo.CurrentCulture;
-        var minutes = Math.Max(1, (int)Math.Ceiling(time.TotalMinutes));
-        return minutes.ToString(culture);
     }
 }

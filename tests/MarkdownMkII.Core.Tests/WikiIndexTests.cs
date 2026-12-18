@@ -1,19 +1,13 @@
 ﻿using MarkdownMkII.Core.Markdown;
 using MarkdownMkII.Core.Preview;
-using MarkdownMkII.Core.Text;
 
 namespace MarkdownMkII.Core.Tests;
 
 public class WikiIndexTests
 {
     [Fact]
-    public void Rewrites_Targets_And_Finds_Backlinks()
+    public void Find_Reads_Targets_Headings_Labels_And_Embeds()
     {
-        Assert.Equal("See [[Bar|Label]] and [[Bar]]", WikiLinks.RewriteTarget("See [[Foo|Label]] and [[Foo]]", "Foo", "Bar"));
-        Assert.Equal("[[Foo-note]]", WikiLinks.RewriteTarget("[[Foo-note]]", "Foo", "Bar"));
-        Assert.Equal("[[Bar#Hi|L]]", WikiLinks.RewriteTarget("[[Foo#Hi|L]]", "Foo", "Bar"));
-        Assert.Equal("[x](Bar.md#h)", WikiLinks.RewriteMarkdownFileLinks("[x](Foo.md#h)", "Foo.md", "Bar.md"));
-
         var hits = WikiLinks.Find("See [[note#Hello|Hi]] and ![[other]] and [[#Local]]").ToList();
         Assert.Equal("note", hits[0].Target);
         Assert.Equal("Hello", hits[0].Heading);
@@ -21,24 +15,6 @@ public class WikiIndexTests
         Assert.True(hits[1].IsEmbed);
         Assert.Equal(string.Empty, hits[2].Target);
         Assert.Equal("Local", hits[2].Heading);
-
-        var dir = Path.Combine(Path.GetTempPath(), "mkii-wiki-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        try
-        {
-            File.WriteAllText(Path.Combine(dir, "Alpha.md"), "See [[Beta]] here");
-            File.WriteAllText(Path.Combine(dir, "Beta.md"), "root");
-            File.WriteAllText(Path.Combine(dir, "Gamma.md"), "Also [[Beta|B]]");
-            var backlinks = WikiIndex.FindBacklinks([dir], "Beta", Path.Combine(dir, "Beta.md"));
-            Assert.Equal(2, backlinks.Count);
-            Assert.Equal(2, WikiIndex.RewriteAll([dir], "Beta", "Delta"));
-            Assert.Contains("[[Delta]]", File.ReadAllText(Path.Combine(dir, "Alpha.md")));
-            Assert.Contains("[[Delta|B]]", File.ReadAllText(Path.Combine(dir, "Gamma.md")));
-        }
-        finally
-        {
-            Directory.Delete(dir, recursive: true);
-        }
     }
 
     [Fact]
@@ -52,7 +28,7 @@ public class WikiIndexTests
             var source = Path.Combine(dir, "doc.md");
             File.WriteAllText(target, "# Hello\n\nInside hello\n\n# Other\n\nSkip me\n");
             File.WriteAllText(source, "Intro\n\n![[notes#Hello]]\n");
-            var parsed = DocumentParser.Parse(File.ReadAllText(source), source, vaultFolders: [dir]);
+            var parsed = DocumentParser.Parse(File.ReadAllText(source), source);
             var embed = parsed.Preview.Blocks
                 .OfType<ParagraphBlockIr>()
                 .SelectMany(block => block.Inlines)
@@ -72,61 +48,32 @@ public class WikiIndexTests
         }
     }
 
+    // Ids and anchors collide ("C" and "C#" are both "c"; emoji titles have none), so a title names its heading first.
     [Fact]
-    public void Unresolved_And_Tags_Scan_Vault()
+    public void Heading_Links_Name_A_Title_Before_A_Colliding_Id_Or_Anchor()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "mkii-unresolved-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(dir);
-        try
-        {
-            File.WriteAllText(Path.Combine(dir, "Alpha.md"), "See [[Missing]] and #inbox\n");
-            File.WriteAllText(Path.Combine(dir, "Beta.md"), "root #done\n");
-            File.WriteAllText(Path.Combine(dir, "Gamma.md"), "See [[Beta]]\n");
-            File.WriteAllText(Path.Combine(dir, "Delta.md"), "I mentioned Beta in prose\n");
-            var unresolved = WikiIndex.Unresolved([dir]);
-            Assert.Contains(unresolved, hit => hit.Preview.Contains("[[Missing]]", StringComparison.Ordinal));
-            Assert.DoesNotContain(unresolved, hit => hit.Preview.Contains("[[Beta]]", StringComparison.Ordinal));
-            var tags = WikiIndex.AllTags([dir]);
-            Assert.Contains("inbox", tags);
-            Assert.Contains("done", tags);
-            Assert.Contains("Beta", WikiIndex.Catalog([dir]));
-            var tagged = WikiIndex.FilesWithTag([dir], "inbox");
-            Assert.Contains(tagged, hit => hit.Name.Equals("Alpha.md", StringComparison.OrdinalIgnoreCase));
-            var outgoing = WikiIndex.Outgoing(File.ReadAllText(Path.Combine(dir, "Alpha.md")), Path.Combine(dir, "Alpha.md"), [dir]);
-            Assert.Contains(outgoing, hit => hit.Name.Equals("Missing", StringComparison.OrdinalIgnoreCase));
-            var orphans = WikiIndex.Orphans([dir]);
-            Assert.Contains(orphans, hit => hit.Name.Equals("Alpha.md", StringComparison.OrdinalIgnoreCase));
-            Assert.DoesNotContain(orphans, hit => hit.Name.Equals("Beta.md", StringComparison.OrdinalIgnoreCase));
-            var graph = WikiIndex.Graph([dir]);
-            Assert.Contains(graph.Nodes, node => node.Stem.Equals("Beta", StringComparison.OrdinalIgnoreCase) && node.Incoming >= 1);
-            Assert.Contains(graph.Edges, edge =>
-                edge.FromStem.Equals("Gamma", StringComparison.OrdinalIgnoreCase) &&
-                edge.ToStem.Equals("Beta", StringComparison.OrdinalIgnoreCase) &&
-                edge.Resolved);
-            Assert.Contains(graph.Edges, edge =>
-                edge.FromStem.Equals("Alpha", StringComparison.OrdinalIgnoreCase) &&
-                edge.ToStem.Equals("Missing", StringComparison.OrdinalIgnoreCase) &&
-                !edge.Resolved);
-            var unlinked = WikiIndex.UnlinkedMentions([dir]);
-            Assert.Contains(unlinked, hit =>
-                hit.Name.Equals("Delta.md", StringComparison.OrdinalIgnoreCase) &&
-                hit.Preview.Equals("Beta", StringComparison.OrdinalIgnoreCase));
-            var vault = MarkdownDiagnostics.AnalyzeVault([dir]);
-            Assert.Contains(vault, issue => issue.Issue.Code == "wiki");
-            File.WriteAllText(Path.Combine(dir, "2026-09-10.md"), MarkdownTemplates.Daily("2026-09-10"));
-            var dailies = WikiIndex.DailyNotes([dir]);
-            Assert.Contains(dailies, hit => hit.Name.Equals("2026-09-10.md", StringComparison.OrdinalIgnoreCase));
-            Assert.True(WikiIndex.IsDailyStem("2026-09-10"));
-            Assert.False(WikiIndex.IsDailyStem("note"));
-            Assert.Equal(
-                Path.Combine(dir, "2026-09-10.md"),
-                WikiIndex.ExistingDaily([dir], new DateTime(2026, 9, 10)));
-        }
-        finally
-        {
-            Directory.Delete(dir, recursive: true);
-        }
+        const string text = "## C\n\nplain\n\n## C#\n\nsharp\n\n## 🎉\n\nparty\n\n![[#C#]] ![[#c-1]]\n";
+        Assert.Contains("sharp", WikiIndex.ExtractHeadingSection(text, "C#"));
+        Assert.DoesNotContain("plain", WikiIndex.ExtractHeadingSection(text, "C#"));
+        Assert.False(WikiIndex.ContainsHeading(text, "✅"));
+        Assert.True(WikiIndex.ContainsHeading(text, "🎉"));
+
+        var embeds = PreviewBuilder.Build(text, Path.Combine(Path.GetTempPath(), "doc.md")).Blocks
+            .OfType<ParagraphBlockIr>().SelectMany(block => block.Inlines).OfType<WikiEmbedInline>().ToList();
+        Assert.Equal(2, embeds.Count);
+        Assert.All(embeds, embed => Assert.Equal("sharp", Assert.IsType<TextInline>(Assert.Single(Assert.IsType<ParagraphBlockIr>(embed.Children[1]).Inlines)).Text));
+
+        var issues = Text.MarkdownDiagnostics.Analyze("## 🎉\n\n[[#✅]] [[#🎉]]\n");
+        Assert.Equal(new Text.MarkdownIssue(2, "wiki-heading", "✅"), Assert.Single(issues));
     }
+
+    [Theory]
+    [InlineData("Intro text\n\n## Overview\n\nBody\n", "Meeting notes")]
+    [InlineData("> # Quoted title\n\ntext\n", "Meeting notes")]
+    [InlineData("## Overview\n\n# Real title\n", "Real title")]
+    [InlineData("---\ntitle: From front matter\n---\n# Heading\n", "From front matter")]
+    public void NoteTitle_Uses_Only_A_Top_Level_H1(string markdown, string expected)
+        => Assert.Equal(expected, WikiIndex.NoteTitle(Path.Combine("vault", "Meeting notes.md"), markdown));
 
     [Fact]
     public void WikiLinks_AtCaret_And_MarkdownLinkAt()

@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace MarkdownMkII.Core.Text;
 
-public static class MarkdownTables
+public static partial class MarkdownTables
 {
     public static string FromRows(IReadOnlyList<IReadOnlyList<string>> rows)
     {
@@ -40,11 +40,16 @@ public static class MarkdownTables
         return builder.ToString();
     }
 
+    /// <summary>
+    /// Converts pasted text only when it looks like a spreadsheet copy: tab-separated rows with the same number of cells.
+    /// Prose and code often have a comma on every line, so comma CSV needs the explicit Table from CSV command.
+    /// </summary>
     public static bool TryFromDelimited(string text, out string markdown)
     {
         markdown = string.Empty;
-        text = (text ?? string.Empty).Trim();
-        if (text.Length == 0 || LooksLikeMarkdownTable(text))
+        // Only line breaks: a leading tab is the empty top-left cell of a cross table.
+        text = (text ?? string.Empty).Trim('\r', '\n');
+        if (text.Length == 0 || LooksLikeMarkdownTable(text) || DelimitedText.Separator(text) != '\t')
         {
             return false;
         }
@@ -84,14 +89,20 @@ public static class MarkdownTables
     private static bool TryRows(IReadOnlyList<IReadOnlyList<string>> rows, out string markdown)
     {
         markdown = string.Empty;
-        if (rows.Count < 2 || rows.Any(row => row.Count < 2) || rows.Max(row => row.Count) < 2)
+        if (rows.Count < 2 || rows[0].Count < 2 || rows.Any(row => row.Count != rows[0].Count || BlockMarker().IsMatch(row[0])) ||
+            rows.All(row => string.IsNullOrWhiteSpace(row[0])))
         {
+            // An empty first cell on every row is tab-indented text, such as code.
             return false;
         }
 
         markdown = FromRows(rows);
         return markdown.Length > 0;
     }
+
+    /// <summary>A list item, quote, or heading marker: such lines are Markdown, not spreadsheet rows.</summary>
+    [GeneratedRegex(@"^ {0,3}(?:[-*+>](?:\s|$)|#{1,6}(?:\s|$)|\d{1,9}[.)](?:\s|$))")]
+    private static partial Regex BlockMarker();
 
     private static bool LooksLikeMarkdownTable(string text)
         => text.Contains('|', StringComparison.Ordinal) &&
@@ -100,10 +111,28 @@ public static class MarkdownTables
         => builder.Append("| ").Append(string.Join(" | ", cells)).Append(" |\n");
 
     private static string EscapeCell(string cell)
-        => (cell ?? string.Empty)
+        => EscapePipes((cell ?? string.Empty)
             .Replace("\r\n", " ", StringComparison.Ordinal)
             .Replace('\n', ' ')
             .Replace('\r', ' ')
-            .Replace("|", "\\|", StringComparison.Ordinal)
-            .Trim();
+            .Trim());
+
+    /// <summary>Escapes each pipe and doubles the backslashes before it, so none of them can end the cell.</summary>
+    private static string EscapePipes(string cell)
+    {
+        var builder = new StringBuilder(cell.Length);
+        var backslashes = 0;
+        foreach (var ch in cell)
+        {
+            if (ch == '|')
+            {
+                builder.Append('\\', backslashes + 1);
+            }
+
+            builder.Append(ch);
+            backslashes = ch == '\\' ? backslashes + 1 : 0;
+        }
+
+        return builder.ToString();
+    }
 }

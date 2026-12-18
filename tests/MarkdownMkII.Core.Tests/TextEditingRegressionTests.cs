@@ -160,17 +160,6 @@ public class TextEditingRegressionTests
     }
 
     [Fact]
-    public void ExistingMetadataValuesAreNeverOverwrittenByEnsureField()
-    {
-        const string original = "---\nproject: existing\n---\nbody";
-        Assert.Equal(original, FrontMatter.EnsureField(original, "project", "replacement"));
-        var updated = FrontMatter.EnsureProject("body", " value ");
-        Assert.True(FrontMatter.TrySplit(updated, out var fields, out var body));
-        Assert.Equal("value", fields["project"]);
-        Assert.Equal("body", body);
-    }
-
-    [Fact]
     public void HeadingsClassifyEachInlineOnlyOnce()
     {
         var spans = MarkdownSpanClassifier.Classify("# **bold** and `code`");
@@ -201,12 +190,11 @@ public class TextEditingRegressionTests
     public void TablesShareCsvParsingAndRespectQuotedMultilineCells()
     {
         const string csv = "name,value\r\n\"line one\r\nline two\",\"a|b\"\r\n";
-        Assert.True(MarkdownTables.TryFromDelimited(csv, out var table));
+        Assert.True(MarkdownTables.TryFromDelimited(csv.Replace(',', '\t'), out var table));
         Assert.Equal("| name | value |\n| --- | --- |\n| line one line two | a\\|b |\n", table);
         Assert.Equal(table, MarkdownEditing.InsertTableFromDelimited(string.Empty, 0, 0, csv).Text);
         const string tabInsideQuotedCell = "name,value\n\"a\tb\",42";
-        Assert.True(MarkdownTables.TryFromDelimited(tabInsideQuotedCell, out var commaTable));
-        Assert.Contains("| a\tb | 42 |", commaTable);
+        Assert.Contains("| a\tb | 42 |", MarkdownEditing.InsertTableFromDelimited(string.Empty, 0, 0, tabInsideQuotedCell).Text);
     }
 
     [Fact]
@@ -234,7 +222,6 @@ public class TextEditingRegressionTests
         Assert.Contains("description: \"Actual paragraph #visible\"", described);
         Assert.True(FrontMatter.TrySplit(described, out var fields, out _));
         Assert.Equal("Actual paragraph #visible", fields["description"]);
-        Assert.Contains("title: Right", FrontMatter.EnsureTitle(text));
     }
 
     [Fact]
@@ -294,7 +281,7 @@ public class TextEditingRegressionTests
         Assert.Equal("aaa" + newline + "ccc" + newline + "bbb", moved.Text);
         Assert.Equal(moved.Text.Length - 1, moved.SelectionStart);
         Assert.Equal(0, moved.SelectionLength);
-        var duplicate = MarkdownEditing.DuplicateLine("aaa" + newline + "bbb", 3 + newline.Length, 0);
+        var duplicate = MarkdownEditing.DuplicateLines("aaa" + newline + "bbb", 3 + newline.Length, 0);
         Assert.Equal("aaa" + newline + "bbb" + newline + "bbb", duplicate.Text);
         Assert.Equal(duplicate.Text.Length - 3, duplicate.SelectionStart);
     }

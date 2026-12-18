@@ -20,11 +20,12 @@ internal static class DiagramView
 {
     private static readonly Lru<(string Source, bool Dark, double FontSize), DiagramScene> Scenes = new(64);
 
-    public static FrameworkElement Render(DiagramBlockIr block, bool dark, double fontSize)
+    /// <param name="selectable">Whether the source of a diagram with errors can be selected; off for protected notes.</param>
+    public static FrameworkElement Render(DiagramBlockIr block, PreviewPalette palette, double fontSize, bool selectable)
     {
         var diagram = block.Diagram;
         var scene = diagram.Error is null
-            ? Scenes.GetOrAdd((block.Source, dark, fontSize), key => MermaidEngine.Layout(diagram, new MermaidOptions
+            ? Scenes.GetOrAdd((block.Source, palette.IsDark, fontSize), key => MermaidEngine.Layout(diagram, new MermaidOptions
             {
                 Theme = key.Dark ? "dark" : "default",
                 FontSize = key.FontSize,
@@ -39,9 +40,8 @@ internal static class DiagramView
                 detail = Strings.Format(Strings.DefaultMap, "DiagramErrorLine", error.Line, detail);
             }
 
-            var box = MathView.ErrorBox(Strings.T("DiagramErrorTitle"), detail, block.Source);
-            ToolTipService.SetToolTip(box, error.Message);
-            return box;
+            // error.Message is MkMermaid's English text; the box already shows the localized code and line.
+            return MathView.ErrorBox(Strings.T("DiagramErrorTitle"), detail, block.Source, palette, selectable);
         }
 
         var canvas = Draw(scene!);
@@ -53,7 +53,7 @@ internal static class DiagramView
 
         return new Border
         {
-            Background = MathView.Brush("CardBackgroundFillColorDefaultBrush"),
+            Background = palette.Brush("CardBackgroundFillColorDefaultBrush"),
             CornerRadius = new CornerRadius(8),
             Padding = new Thickness(12),
             Child = new ScrollViewer

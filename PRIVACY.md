@@ -26,7 +26,7 @@ The app never sends your notes, titles, passwords, or files anywhere; formulas a
 
 ## Reporting a problem
 
-**About → Report a problem** opens a GitHub issue in your browser with a technical report already filled in: app and Windows versions, archive statistics (counts and sizes), and recent error messages. It does not contain note text, titles, or passwords, and hides your Windows user name. Nothing is sent until you review it and submit the issue yourself, and it is then public on GitHub under GitHub's [privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+**About → Report a problem** opens a GitHub issue in your browser with a technical report already filled in: app and Windows versions, archive statistics (counts and sizes), and the number of recent errors. The error messages themselves are only copied to your clipboard, to paste after you review them. It does not contain note text, titles, or passwords, and hides your Windows user name. Nothing is sent until you review it and submit the issue yourself, and it is then public on GitHub under GitHub's [privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
 ## Microsoft Store and Windows
 

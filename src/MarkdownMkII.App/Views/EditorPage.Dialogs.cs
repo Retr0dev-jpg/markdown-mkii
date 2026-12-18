@@ -1,11 +1,8 @@
-﻿using MarkdownMkII.Core.Services;
-using MarkdownMkII.Core.Text;
+﻿using MarkdownMkII.Core.Text;
 using MarkdownMkII.Services;
 using MarkdownMkII.Services.Localization;
-using MarkdownMkII.ViewModels;
 using Microsoft.UI.Xaml.Controls;
 using Windows.System;
-using Path = System.IO.Path;
 
 namespace MarkdownMkII.Views;
 
@@ -26,31 +23,13 @@ public sealed partial class EditorPage
             RequestedTheme = ActualTheme,
             XamlRoot = XamlRoot
         };
-        var result = await dialog.ShowAsync();
+        var result = await ArchiveDialogs.ShowAsync(dialog);
         return result == ContentDialogResult.Primary ? box.Text : null;
-    }
-
-    public void ShowCommandPalette()
-    {
-        _ = ShowCommandPaletteAsync();
-    }
-
-    public void ShowQuickOpen()
-    {
-        _ = ShowQuickOpenAsync();
     }
 
     public void ShowGoToHeading()
     {
-        _ = ShowGoToHeadingAsync();
-    }
-
-    private Task ShowCommandPaletteAsync() => CommandPaletteDialog.ShowForAsync(ViewModel);
-
-    private async Task ShowQuickOpenAsync()
-    {
-        var note = await ArchiveDialogs.PickNoteAsync();
-        if (note is not null) await ViewModel.OpenNoteAsync(note.Id);
+        _ = SafeTask.RunAsync("Editor", ShowGoToHeadingAsync);
     }
 
     private async Task ShowGoToHeadingAsync()
@@ -155,7 +134,7 @@ public sealed partial class EditorPage
             }
         };
 
-        var result = await dialog.ShowAsync();
+        var result = await ArchiveDialogs.ShowAsync(dialog);
         if (chosen is null && result == ContentDialogResult.Primary)
         {
             chosen = list.SelectedItem as PickerRow;

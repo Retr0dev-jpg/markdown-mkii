@@ -1,4 +1,4 @@
-using Microsoft.Data.Sqlite;
+﻿using Microsoft.Data.Sqlite;
 
 namespace MarkdownMkII.Storage.Tests;
 
@@ -181,6 +181,275 @@ public sealed class IntegrityTests : IDisposable
         await db.ResetAsync();
         Assert.Empty(anchor.Values);
     }
+
+    [Fact]
+    public async Task PasswordChangeWhileLockedLeavesOutsideEditsForTheNextUnlock()
+    {
+        var db = Open();
+        await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Private", "first");
+        var old = Columns(db, note.Summary.Id);
+        await db.SaveAsync(note.Summary.Id, "second", note.Version);
+        await db.LockAsync();
+        PutBack(db, note.Summary.Id, old);
+        var anchored = AnchorValue();
+
+        Assert.True(await db.TryChangePasswordAsync(Password, NewPassword));
+        Assert.Equal(anchored, AnchorValue());
+        await db.UnlockAsync(NewPassword);
+        Assert.Equal([note.Summary.Id], db.IntegrityReport!.NoteIds);
+    }
+
+    [Fact]
+    public async Task RecoveryWhileLockedReportsOutsideEditsInsteadOfSealingThem()
+    {
+        var db = Open();
+        var code = await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Private", "first");
+        var old = Columns(db, note.Summary.Id);
+        await db.SaveAsync(note.Summary.Id, "second", note.Version);
+        await db.LockAsync();
+        PutBack(db, note.Summary.Id, old);
+        var anchored = AnchorValue();
+
+        using (var prepared = await db.PrepareCredentialsAsync(CredentialChange.Recover, code, NewPassword))
+            await db.CommitCredentialsAsync(prepared!);
+        Assert.Equal([note.Summary.Id], db.IntegrityReport!.NoteIds);
+        Assert.Equal(anchored, AnchorValue());
+    }
+
+    [Fact]
+    public async Task CredentialChangeOnAnOlderCopyNeverMovesTheAnchorBack()
+    {
+        var db = Open();
+        await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Private", "old");
+        await db.BackupAsync(PathFor("older.db"));
+        note = await db.SaveAsync(note.Summary.Id, "new", note.Version);
+        await db.SaveAsync(note.Summary.Id, "newer", note.Version);
+        await db.LockAsync();
+        var anchored = AnchorValue();
+        ReplaceArchive("older.db");
+        var restored = Open();
+        Raw(restored, $"INSERT INTO IntegrityPending SELECT 'n',Id,rowid FROM Notes WHERE Id='{note.Summary.Id}'");
+
+        Assert.True(await restored.TryChangePasswordAsync(Password, NewPassword));
+        Assert.Equal(anchored, AnchorValue());
+        await restored.UnlockAsync(NewPassword);
+        Assert.True(restored.IntegrityReport!.RolledBack);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    // Only the first seal and an accepted report create a seal key, never a save.
+    [InlineData("NULL")]
+    [InlineData("'text'")]
+    public async Task SavingOnTopOfAnOlderCopyIsRefusedInsteadOfMovingTheAnchorBack(string? sealKey)
+    {
+        var db = Open();
+        await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Private", "old");
+        await db.BackupAsync(PathFor("older.db"));
+        await db.SaveAsync(note.Summary.Id, "new", note.Version);
+        var anchored = AnchorValue();
+        // The app keeps no connection to the file between operations, so it can be swapped while unlocked.
+        ReplaceArchive("older.db");
+        if (sealKey is not null) Raw(db, $"UPDATE Protection SET IntegrityKey={sealKey} WHERE Id=1");
+        var older = (await db.GetAsync(note.Summary.Id))!;
+
+        await Assert.ThrowsAsync<ArchiveIntegrityException>(() => db.SaveAsync(note.Summary.Id, "edited", older.Version));
+        Assert.Equal(anchored, AnchorValue());
+    }
+
+    [Fact]
+    public async Task SavingOnTopOfAnOlderCopyUnderAReplacedSealKeyIsRefused()
+    {
+        var db = Open();
+        await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Private", "old");
+        await db.BackupAsync(PathFor("older.db"));
+        await db.LockAsync();
+        Raw(db, "UPDATE Protection SET IntegrityKey=NULL WHERE Id=1");
+        await db.UnlockAsync(Password);
+        await db.AcceptIntegrityAsync();
+        var anchored = AnchorValue();
+        // The copy keeps the seal key that accepting replaced, which cannot authenticate the anchor.
+        ReplaceArchive("older.db");
+
+        await Assert.ThrowsAsync<ArchiveIntegrityException>(() => db.SaveAsync(note.Summary.Id, "edited", note.Version));
+        Assert.Equal(anchored, AnchorValue());
+    }
+
+    [Fact]
+    public async Task StrippedKeyWithAGarbledVerifierIsNotTrustedOnFirstUse()
+    {
+        var db = Open();
+        await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Private", "first");
+        var old = Columns(db, note.Summary.Id);
+        await db.SaveAsync(note.Summary.Id, "second", note.Version);
+        await db.LockAsync();
+        PutBack(db, note.Summary.Id, old);
+        Raw(db, "UPDATE Protection SET IntegrityKey=NULL,IntegritySeal=NULL,IntegrityGeneration=0,Verifier=unhex('01'||hex(randomblob(40))) WHERE Id=1");
+
+        // Without an anchor too: only the master key can produce the verifier of a never-sealed archive.
+        db = Open(new MemoryAnchor());
+        await db.UnlockAsync(Password);
+        Assert.True(db.IntegrityReport!.Unverifiable);
+    }
+
+    [Theory]
+    [InlineData("recover")]
+    [InlineData("renew")]
+    [InlineData("password")]
+    public async Task ACredentialChangeDoesNotRecreateThePreSealVerifierOfAStrippedSeal(string change)
+    {
+        var db = Open();
+        var code = await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Private", "first");
+        var old = Columns(db, note.Summary.Id);
+        await db.SaveAsync(note.Summary.Id, "second", note.Version);
+        await db.LockAsync();
+        PutBack(db, note.Summary.Id, old);
+        Raw(db, "UPDATE Protection SET IntegrityKey=NULL,IntegritySeal=NULL,IntegrityGeneration=0 WHERE Id=1");
+
+        // A device that never sealed this archive has only the verifier to tell a stripped seal from none.
+        db = Open(new MemoryAnchor());
+        await ChangeCredentialsAsync(db, change, code);
+        Assert.True(db.IntegrityReport!.Unverifiable);
+    }
+
+    [Theory]
+    [InlineData("recover")]
+    [InlineData("renew")]
+    [InlineData("password")]
+    public async Task ACredentialChangeKeepsANeverSealedArchiveTrustedOnFirstUse(string change)
+    {
+        var db = Open();
+        await db.InitializeAsync();
+        // Interrupting the first seal leaves a configured archive never sealed, like one from before schema 3.
+        Raw(db, "CREATE TRIGGER BlockSeal BEFORE UPDATE OF IntegrityKey ON Protection BEGIN SELECT RAISE(FAIL,'blocked'); END");
+        string code;
+        using (var setup = await db.PrepareCredentialsAsync(CredentialChange.Configure, "", Password))
+        {
+            code = setup!.RecoveryCode;
+            await Assert.ThrowsAsync<SqliteException>(() => db.CommitCredentialsAsync(setup));
+        }
+        Raw(db, "DROP TRIGGER BlockSeal");
+
+        await ChangeCredentialsAsync(db, change, code);
+        Assert.Null(db.IntegrityReport);
+    }
+
+    // Every change ends in an unlock, whose integrity check then has run.
+    private static async Task ChangeCredentialsAsync(NoteDatabase db, string change, string code)
+    {
+        switch (change)
+        {
+            case "recover": await db.RecoverAsync(code, NewPassword); break;
+            case "renew": await db.RenewRecoveryCodeAsync(Password); break;
+            default: await db.ChangePasswordAsync(Password, NewPassword); await db.UnlockAsync(NewPassword); break;
+        }
+    }
+
+    [Fact]
+    public async Task APreSealCopyIsTrustedOnFirstUseOnlyWhereItWasNeverSealed()
+    {
+        var db = Open();
+        await db.InitializeAsync();
+        // Interrupting the first seal leaves a configured archive never sealed, like one from before schema 3.
+        Raw(db, "CREATE TRIGGER BlockSeal BEFORE UPDATE OF IntegrityKey ON Protection BEGIN SELECT RAISE(FAIL,'blocked'); END");
+        await Assert.ThrowsAsync<SqliteException>(() => db.ConfigureProtectionAsync(Password));
+        Raw(db, "DROP TRIGGER BlockSeal");
+        await db.BackupAsync(PathFor("unsealed.db"));
+        await db.UnlockAsync(Password);
+        Assert.Null(db.IntegrityReport);
+        await db.LockAsync();
+
+        ReplaceArchive("unsealed.db");
+        var copy = Open();
+        await copy.UnlockAsync(Password);
+        Assert.True(copy.IntegrityReport!.Unverifiable);
+        await copy.LockAsync();
+        var elsewhere = Open(new MemoryAnchor());
+        await elsewhere.UnlockAsync(Password);
+        Assert.Null(elsewhere.IntegrityReport);
+    }
+
+    [Fact]
+    public async Task AnOlderCopyUnderAReplacedSealKeyIsReported()
+    {
+        var db = Open();
+        await db.ConfigureProtectionAsync(Password);
+        await db.CreateProtectedAsync("Private", "old");
+        await db.BackupAsync(PathFor("older.db"));
+        await db.LockAsync();
+        Raw(db, "UPDATE Protection SET IntegrityKey=NULL WHERE Id=1");
+        await db.UnlockAsync(Password);
+        Assert.True(db.IntegrityReport!.Unverifiable);
+        // Accepting creates a new seal key; the older copy still carries the previous one.
+        await db.AcceptIntegrityAsync();
+        await db.LockAsync();
+
+        ReplaceArchive("older.db");
+        var restored = Open();
+        await restored.UnlockAsync(Password);
+        Assert.True(restored.IntegrityReport!.RolledBack);
+    }
+
+    [Fact]
+    public async Task MalformedSealKeyIsReportedAndRecoveryStillWorks()
+    {
+        var db = Open();
+        var code = await db.ConfigureProtectionAsync(Password);
+        var note = await db.CreateProtectedAsync("Private", "body");
+        await db.LockAsync();
+        Raw(db, "UPDATE Protection SET IntegrityKey=x'00' WHERE Id=1");
+
+        Assert.True(await db.TryUnlockAsync(Password));
+        Assert.True(db.IntegrityReport!.Unverifiable);
+        await db.LockAsync();
+        using (var prepared = await db.PrepareCredentialsAsync(CredentialChange.Recover, code, NewPassword))
+            await db.CommitCredentialsAsync(prepared!);
+        Assert.True(db.IntegrityReport!.Unverifiable);
+        await db.AcceptIntegrityAsync();
+        await db.LockAsync();
+        await db.UnlockAsync(NewPassword);
+        Assert.Null(db.IntegrityReport);
+        Assert.Equal("body", (await db.GetAsync(note.Summary.Id))!.Markdown);
+    }
+
+    [Fact]
+    public async Task VerifierOrDigestOfTheWrongTypeIsReportedInsteadOfFailingTheUnlock()
+    {
+        var db = Open();
+        await db.ConfigureProtectionAsync(Password);
+        await db.CreateProtectedAsync("Private", "body");
+        await db.LockAsync();
+        Raw(db, "UPDATE Integrity SET Digest='text' WHERE Kind='n'");
+        Assert.True(await db.TryUnlockAsync(Password));
+        Assert.True(db.IntegrityReport!.Unverifiable);
+        await db.AcceptIntegrityAsync();
+        await db.LockAsync();
+        Raw(db, "UPDATE Protection SET IntegrityGeneration='text' WHERE Id=1");
+        Assert.True(await db.TryUnlockAsync(Password));
+        Assert.True(db.IntegrityReport!.Unverifiable);
+        await db.AcceptIntegrityAsync();
+
+        await db.LockAsync();
+        Raw(db, "UPDATE Protection SET Verifier=NULL WHERE Id=1");
+        await Assert.ThrowsAsync<ProtectionAuthenticationException>(() => db.UnlockWithDeviceAsync(() => new byte[32]));
+        Raw(db, "UPDATE Protection SET IntegrityKey=NULL,Verifier=x'01'||randomblob(40) WHERE Id=1");
+        Assert.True(await db.TryUnlockAsync(Password));
+        Assert.True(db.IntegrityReport!.Unverifiable);
+    }
+
+    private byte[] AnchorValue() => Assert.Single(anchor.Values).Value.ToArray();
+
+    // Plain SQL fires the app's triggers, which queue the row as an outside tool would.
+    private static void PutBack(NoteDatabase db, string id, (byte[] Cipher, byte[] Metadata, long Version) old)
+        => Raw(db, "SELECT 1", ("UPDATE Notes SET Cipher=$cipher,Metadata=$metadata,Version=$version WHERE Id=$id",
+            [("$cipher", old.Cipher), ("$metadata", old.Metadata), ("$version", old.Version), ("$id", id)]));
 
     private void ReplaceArchive(string source)
     {

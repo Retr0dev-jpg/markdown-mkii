@@ -53,9 +53,46 @@ above, evaluate:
 ```
 
 The result must start with `PASS` and report zero first-chance exceptions. The
-note is drawn twice: the second pass follows `PreviewCaches.Clear()`, which runs
-when protected notes are locked. Import the note too and check the preview in
-light and dark theme, with zoom, and the HTML export.
+check also draws `Samples/Links and images.md` (badges and formulas inside
+links, network images and links, a missing SVG, `data:` images, superscripts).
+Both notes are drawn with the app theme set to light and then dark on the window
+content, at zoom 100% and 200%, and as print pages; each theme pass ends with
+`PreviewCaches.Clear()`, which runs when protected notes are locked. Run it once
+with the Windows theme opposite to the app theme. Import the notes too and check
+the preview colors, links and the HTML export by eye.
+
+## Line numbers and current line
+
+Open a long note with wrapped lines in the editor, scroll to the middle, and
+switch between Editor and the split views. Paused on the UI thread as above,
+evaluate:
+
+```csharp
+?MarkdownMkII.RuntimeChecks.EditorChecks.Run()
+```
+
+The result must start with `PASS`. Every number shown must sit on the first row
+of its line, the first visible line must have a number, and the current-line
+band must sit on the caret line; the work area must keep following the window
+and a hidden outline must take no room. Repeat after scrolling with the wheel and
+by dragging the minimap, after resizing the window, and after dragging the
+editor/preview and outline splitters with the outline shown and hidden.
+
+Then open a note (a protected one as well), pause, and evaluate:
+
+```csharp
+?MarkdownMkII.RuntimeChecks.EditorChecks.RememberPage()
+```
+
+Continue, switch to Settings or Info, pause again, and evaluate:
+
+```csharp
+?MarkdownMkII.RuntimeChecks.EditorChecks.RunAfterLeaving()
+```
+
+The result must start with `PASS`: the view model no longer holds the editor
+page, and the page left behind holds no text, preview, outline rows, minimap,
+gutter or status.
 
 ## Editor context menu regression
 

@@ -1,29 +1,22 @@
-﻿using System.Text.Json;
+﻿using System.Globalization;
+using System.Text;
+using System.Text.Json;
 
 namespace MarkdownMkII.Core.Text;
 
 public static partial class PlantUmlParser
 {
-    private static bool LooksLikeJson(string code)
-        => code.Contains("@startjson", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startjson", StringComparison.OrdinalIgnoreCase);
-
     private static bool TryParseJson(string code, out GraphDiagram diagram)
     {
         diagram = new GraphDiagram(false, [], [], GraphKind.Flow);
-        var json = ExtractJson(code);
-        if (json is null)
-        {
-            return false;
-        }
-
         JsonDocument doc;
         try
         {
-            doc = JsonDocument.Parse(json);
+            doc = JsonDocument.Parse(JsonBody(code), new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or ArgumentException)
         {
+            // ArgumentException: the text holds invalid UTF-16 (a lone surrogate), which cannot be transcoded.
             return false;
         }
 
@@ -37,7 +30,15 @@ public static partial class PlantUmlParser
             {
                 foreach (var prop in root.EnumerateObject())
                 {
-                    WalkJson(prop.Value, null, prop.Name, nodes, edges, ref index);
+                    WalkProperty(prop, null, nodes, edges, ref index);
+                }
+            }
+            else if (root.ValueKind == JsonValueKind.Array)
+            {
+                var itemIndex = 0;
+                foreach (var item in root.EnumerateArray())
+                {
+                    WalkJson(item, null, ItemLabel(item, itemIndex++), nodes, edges, ref index);
                 }
             }
             else
@@ -55,24 +56,35 @@ public static partial class PlantUmlParser
         }
     }
 
-    private static string? ExtractJson(string code)
+    /// <summary>The JSON value of a @startjson block: what is left without the directives, #highlight lines and style blocks.</summary>
+    private static string JsonBody(string code)
     {
-        var startObj = code.IndexOf('{');
-        var endObj = code.LastIndexOf('}');
-        if (startObj >= 0 && endObj > startObj)
+        var body = new StringBuilder();
+        var inStyle = false;
+        foreach (var raw in Split(code))
         {
-            return code[startObj..(endObj + 1)];
+            var line = raw.Trim();
+            if (inStyle || line.StartsWith("<style>", StringComparison.OrdinalIgnoreCase))
+            {
+                inStyle = !line.Contains("</style>", StringComparison.OrdinalIgnoreCase);
+                continue;
+            }
+
+            if (!line.StartsWith("@start", StringComparison.OrdinalIgnoreCase) &&
+                !line.StartsWith("@end", StringComparison.OrdinalIgnoreCase) &&
+                !line.StartsWith("#highlight", StringComparison.OrdinalIgnoreCase))
+            {
+                body.Append(raw).Append('\n');
+            }
         }
 
-        var startArr = code.IndexOf('[');
-        var endArr = code.LastIndexOf(']');
-        if (startArr >= 0 && endArr > startArr)
-        {
-            return code[startArr..(endArr + 1)];
-        }
-
-        return null;
+        return body.ToString();
     }
+
+    private static string ItemLabel(JsonElement item, int index)
+        => item.ValueKind is JsonValueKind.Object or JsonValueKind.Array
+            ? "[" + index.ToString(CultureInfo.InvariantCulture) + "]"
+            : JsonPrimitive(item);
 
     private static void WalkJson(
         JsonElement element,
@@ -82,7 +94,7 @@ public static partial class PlantUmlParser
         List<GraphEdge> edges,
         ref int index)
     {
-        var id = "j" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var id = "j" + index.ToString(CultureInfo.InvariantCulture);
         index++;
         if (element.ValueKind == JsonValueKind.Object)
         {
@@ -94,17 +106,7 @@ public static partial class PlantUmlParser
 
             foreach (var prop in element.EnumerateObject())
             {
-                if (prop.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
-                {
-                    WalkJson(prop.Value, id, prop.Name, nodes, edges, ref index);
-                }
-                else
-                {
-                    var childId = "j" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                    index++;
-                    nodes.Add(new GraphNode(childId, prop.Name + ": " + JsonPrimitive(prop.Value)));
-                    edges.Add(new GraphEdge(id, childId, null));
-                }
+                WalkProperty(prop, id, nodes, edges, ref index);
             }
 
             return;
@@ -121,17 +123,31 @@ public static partial class PlantUmlParser
             var itemIndex = 0;
             foreach (var item in element.EnumerateArray())
             {
-                var itemLabel = item.ValueKind is JsonValueKind.Object or JsonValueKind.Array
-                    ? "[" + itemIndex.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]"
-                    : JsonPrimitive(item);
-                WalkJson(item, id, itemLabel, nodes, edges, ref index);
-                itemIndex++;
+                WalkJson(item, id, ItemLabel(item, itemIndex++), nodes, edges, ref index);
             }
 
             return;
         }
 
         nodes.Add(new GraphNode(id, label.Length > 0 ? label : JsonPrimitive(element)));
+        if (parentId is not null)
+        {
+            edges.Add(new GraphEdge(parentId, id, null));
+        }
+    }
+
+    /// <summary>A property: objects and arrays become a subtree named after the key, values a "key: value" node.</summary>
+    private static void WalkProperty(JsonProperty prop, string? parentId, List<GraphNode> nodes, List<GraphEdge> edges, ref int index)
+    {
+        if (prop.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
+        {
+            WalkJson(prop.Value, parentId, prop.Name, nodes, edges, ref index);
+            return;
+        }
+
+        var id = "j" + index.ToString(CultureInfo.InvariantCulture);
+        index++;
+        nodes.Add(new GraphNode(id, prop.Name + ": " + JsonPrimitive(prop.Value)));
         if (parentId is not null)
         {
             edges.Add(new GraphEdge(parentId, id, null));
@@ -148,10 +164,6 @@ public static partial class PlantUmlParser
             JsonValueKind.Null => "null",
             _ => element.GetRawText()
         };
-
-    private static bool LooksLikeYaml(string code)
-        => code.Contains("@startyaml", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startyaml", StringComparison.OrdinalIgnoreCase);
 
     private static bool TryParseYaml(string code, out GraphDiagram diagram)
     {
@@ -220,10 +232,6 @@ public static partial class PlantUmlParser
         diagram = new GraphDiagram(false, nodes, edges, GraphKind.Flow);
         return true;
     }
-
-    private static bool LooksLikeMindmap(string code)
-        => code.Contains("@startmindmap", StringComparison.OrdinalIgnoreCase) ||
-           code.Contains("startmindmap", StringComparison.OrdinalIgnoreCase);
 
     private static bool TryParseMindmap(string code, out GraphDiagram diagram)
     {

@@ -16,8 +16,9 @@ public sealed class EditorTextMetrics(string text)
         start = Math.Clamp(start, 0, Text.Length);
         length = Math.Clamp(length, 0, Text.Length - start);
         token.ThrowIfCancellationRequested();
-        var words = length == 0 ? 0 : length < 8192 ? WordStats.CountWords(Text.AsSpan(start, length)) :
-            await Task.Run(() => { token.ThrowIfCancellationRequested(); return WordStats.CountWords(Text.AsSpan(start, length)); }, token).ConfigureAwait(false);
-        return totals with { SelectedCharacters = length, SelectedWords = words };
+        (int Characters, int Words) Count() => (WordStats.CountCharacters(Text.AsSpan(start, length)).All, WordStats.CountWords(Text.AsSpan(start, length)));
+        var (characters, words) = length == 0 ? (0, 0) : length < 8192 ? Count() :
+            await Task.Run(() => { token.ThrowIfCancellationRequested(); return Count(); }, token).ConfigureAwait(false);
+        return totals with { SelectedCharacters = characters, SelectedWords = words };
     }
 }

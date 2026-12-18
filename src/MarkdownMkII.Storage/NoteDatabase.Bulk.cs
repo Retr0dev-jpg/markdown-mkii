@@ -43,6 +43,8 @@ public sealed partial class NoteDatabase
             {
             await Write(db =>
             {
+                // Attachments the deleted notes linked; a note rolled back still links its own.
+                var unlinked = new List<string>();
                 foreach (var id in chunk)
                 {
                     if (token.IsCancellationRequested) break;
@@ -65,7 +67,10 @@ public sealed partial class NoteDatabase
                                 case BulkAction.Trash: case BulkAction.Restore:
                                     Execute(db, "UPDATE Notes SET Trashed=$value WHERE Id=$id", ("$value", request.Action == BulkAction.Trash), ("$id", id)); break;
                                 case BulkAction.Delete:
-                                    Execute(db, "DELETE FROM Notes WHERE Id=$id AND Trashed=1; DELETE FROM session.Metadata WHERE Id=$id; DELETE FROM session.Search WHERE Id=$id; DELETE FROM session.Links WHERE NoteId=$id; DELETE FROM session.Tags WHERE NoteId=$id", ("$id", id)); break;
+                                    unlinked.AddRange(PublicAttachmentLinks(db, id));
+                                    Execute(db, "DELETE FROM Notes WHERE Id=$id AND Trashed=1; DELETE FROM session.Metadata WHERE Id=$id; DELETE FROM session.Search WHERE Id=$id; DELETE FROM session.Links WHERE NoteId=$id; DELETE FROM session.Tags WHERE NoteId=$id", ("$id", id));
+                                    ForgetNoteKey(id);
+                                    break;
                                 case BulkAction.Export: throw new InvalidOperationException("Export uses the transfer service.");
                                 default:
                                     var tags = request.Action switch
@@ -85,14 +90,17 @@ public sealed partial class NoteDatabase
                         }
                         Execute(db, "RELEASE bulk_note");
                     }
-                    catch (Exception ex) when (ex is SqliteException or IOException or InvalidOperationException or System.Security.Cryptography.CryptographicException or KeyNotFoundException)
+                    // Any failure of one note (a damaged row or record, a foreign key) fails that note alone.
+                    // The savepoint also covers the attached session catalog, so nothing needs rebuilding.
+                    catch (Exception ex) when (ex is not OperationCanceledException)
                     {
                         Execute(db, "ROLLBACK TO bulk_note; RELEASE bulk_note");
-                        if (IsUnlocked) RebuildPrivateCatalog(db);
                         chunkFailed.Add(id);
                     }
                     chunkExecuted++;
                 }
+                // Once per chunk: each check reads the whole archive.
+                RemoveOrphanedAttachments(db, unlinked);
                 return true;
             });
             }

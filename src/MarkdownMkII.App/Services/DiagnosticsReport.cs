@@ -25,7 +25,11 @@ public static class DiagnosticsReport
     public static string Commit { get; } = InformationalVersion.Length > 1 ? InformationalVersion[1][..Math.Min(7, InformationalVersion[1].Length)] : "unknown";
     public static bool IsPackaged { get; } = ReadIsPackaged();
 
-    public static async Task<string> BuildAsync()
+    /// <param name="includeErrors">
+    /// False for text that leaves the machine before the user reviews it (the prefilled issue address):
+    /// only the number of recent errors is given, and the lines stay in the copied report.
+    /// </param>
+    public static async Task<string> BuildAsync(bool includeErrors = true)
     {
         var text = new StringBuilder();
         text.AppendLine("### Markdown MkII diagnostics").AppendLine();
@@ -61,6 +65,11 @@ public static class DiagnosticsReport
         Row("Data folder", Anonymize(AppPaths.Root));
 
         var errors = await Task.Run(ReadRecentErrors);
+        if (!includeErrors)
+        {
+            Row("Recent errors", errors.Count == 0 ? "none" : $"{errors.Count} (in the copied report: review them, then paste them here)");
+            return text.ToString();
+        }
         text.AppendLine().AppendLine($"<details><summary>Recent errors ({errors.Count})</summary>").AppendLine();
         text.AppendLine("```");
         foreach (var line in errors) text.AppendLine(line);
@@ -134,7 +143,8 @@ public static class DiagnosticsReport
             while (reader.ReadLine() is { } line)
             {
                 if (!line.Contains("| ERROR", StringComparison.Ordinal)) continue;
-                errors.Enqueue(Anonymize(line));
+                // Lines written before paths were redacted at log time are cleaned here too.
+                errors.Enqueue(Anonymize(LogRedaction.RedactPaths(line)));
                 if (errors.Count > RecentErrors) errors.Dequeue();
             }
             return [.. errors];
@@ -145,14 +155,8 @@ public static class DiagnosticsReport
         }
     }
 
-    // Paths inside the profile reveal the Windows user name; keep them recognizable but anonymous.
-    private static string Anonymize(string value)
-    {
-        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if (profile.Length > 0) value = value.Replace(profile, "%USERPROFILE%", StringComparison.OrdinalIgnoreCase);
-        var user = Environment.UserName;
-        return user.Length > 2 ? value.Replace(user, "<user>", StringComparison.OrdinalIgnoreCase) : value;
-    }
+    private static string Anonymize(string value) =>
+        LogRedaction.Anonymize(value, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.UserName);
 
     private static async Task<bool> SafeAsync(Func<Task<bool>> check)
     {

@@ -37,6 +37,31 @@ public sealed class NoteDatabaseTests : IDisposable
     }
 
     [Fact]
+    public async Task ArchivePathsWithPercentSequencesOpenTheRightFile()
+    {
+        var folder = Path.Combine(root, "a%41b #1 50% caffè");
+        var path = Path.Combine(folder, "notes.db");
+        var note = await new NoteDatabase(path).CreateAsync("Note", "text");
+
+        Assert.True(File.Exists(path));
+        Assert.False(Directory.Exists(Path.Combine(root, "aAb #1 50% caffè")));
+        Assert.Equal("text", (await new NoteDatabase(path).GetAsync(note.Summary.Id))!.Markdown);
+    }
+
+    [Fact]
+    public async Task PreviewsDoNotEndInHalfACharacter()
+    {
+        var db = Database;
+        var emoji = char.ConvertFromUtf32(0x1F600);
+        var note = await db.CreateAsync("Emoji", new string('a', 179) + emoji + " tail");
+        var saved = await db.SaveAsync(note.Summary.Id, new string('b', 179) + emoji + " tail", note.Version);
+
+        Assert.Equal(new string('a', 179), note.Summary.Preview);
+        Assert.Equal(new string('b', 179), saved.Summary.Preview);
+        Assert.Equal(new string('b', 179), (await db.SummaryAsync(note.Summary.Id))!.Preview);
+    }
+
+    [Fact]
     public async Task InitializationCanRetryAfterAnIoFailure()
     {
         Directory.CreateDirectory(root);
@@ -47,6 +72,28 @@ public sealed class NoteDatabaseTests : IDisposable
         File.Delete(blocked);
         await db.InitializeAsync();
         Assert.Equal(0, (await db.QueryAsync(new())).Total);
+    }
+
+    [Theory]
+    [InlineData("DELETE FROM Protection")]
+    [InlineData("UPDATE Protection SET ArchiveId=x'01'")]
+    [InlineData("UPDATE Protection SET ArchiveId=''")]
+    public async Task AnArchiveWithInvalidProtectionSettingsIsRefusedAndCanStillBeReset(string damage)
+    {
+        var db = Database;
+        await db.CreateAsync("Note", "text");
+        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = db.FilePath, Pooling = false }.ToString()))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = damage;
+            command.ExecuteNonQuery();
+        }
+
+        var reopened = Database;
+        await Assert.ThrowsAsync<InvalidDataException>(() => reopened.InitializeAsync());
+        await reopened.ResetAsync();
+        Assert.Equal(0, (await reopened.QueryAsync(new())).Total);
     }
 
     [Fact]
@@ -82,6 +129,24 @@ public sealed class NoteDatabaseTests : IDisposable
         Assert.True(saved.Summary.Favorite);
         var unchanged = await db.SaveAsync(note.Summary.Id, "Seconda versione", saved.Version);
         Assert.Equal(saved.Version, unchanged.Version);
+    }
+
+    [Fact]
+    public async Task ParsingALargeNoteDoesNotHoldTheArchiveDuringASave()
+    {
+        var db = Database;
+        var note = await db.CreateAsync("Large", "start");
+        var text = string.Concat(Enumerable.Range(0, 60000).Select(i => $"## Section {i}\n\nSee [[Note {i}]] and [link](note://n{i}) with **bold** text.\n\n"));
+
+        var save = db.SaveAsync(note.Summary.Id, text, note.Version);
+        var query = db.QueryAsync(new());
+        var first = await Task.WhenAny(save, query);
+
+        Assert.Same(query, first);
+        var saved = await save;
+        Assert.Equal(text, (await db.GetAsync(note.Summary.Id))!.Markdown);
+        Assert.Equal(saved.Version, (await db.GetAsync(note.Summary.Id))!.Version);
+        Assert.Contains(await db.BacklinksAsync("n59999", "x"), link => link.Id == note.Summary.Id);
     }
 
     [Fact]

@@ -1,8 +1,11 @@
-﻿using MarkdownMkII.Core.Preview;
+﻿using MarkdownMkII.Core.Editor;
+using MarkdownMkII.Core.Preview;
 using MarkdownMkII.Core.Text;
 using MarkdownMkII.Services;
 using MarkdownMkII.Services.Localization;
+using MarkdownMkII.ViewModels;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
@@ -10,6 +13,9 @@ namespace MarkdownMkII.Views;
 
 public sealed partial class EditorPage
 {
+    // The text whose selection was last checked against the folds: only an edit since then unfolds around the caret.
+    private string? foldsCheckedText;
+
     private void ApplyHighlight()
     {
         if (ViewModel.CurrentNote is null)
@@ -19,8 +25,7 @@ public sealed partial class EditorPage
 
         if (composing)
         {
-            highlightTimer.Stop();
-            highlightTimer.Start();
+            ScheduleHighlight();
             return;
         }
 
@@ -33,29 +38,63 @@ public sealed partial class EditorPage
                 return;
             }
 
+            // Folded ranges come from the outline: one parsed before the latest keystrokes hides the wrong lines.
+            if (ViewModel.CurrentNote.FoldedHeadings.Count > 0 && ViewModel.CurrentNote.Parsed?.Text != ViewModel.CurrentNote.Text)
+            {
+                ViewModel.CurrentNote.Reparse();
+            }
+
+            // Text typed or inserted inside a fold would be hidden as it appears: an edit unfolds the folds around the caret.
+            if (!ReferenceEquals(foldsCheckedText, ViewModel.CurrentNote.Text))
+            {
+                foldsCheckedText = ViewModel.CurrentNote.Text;
+                var (start, length) = GetSelection();
+                if (EditorPageRules.RevealSelection(ViewModel.CurrentNote, start, length)) BindOutline();
+            }
+
+            // This pass also covers any highlight scheduled until now.
+            highlightTimer.Stop();
+            var hidden = HeadingFold.HiddenRanges(
+                ViewModel.CurrentNote.Text,
+                ViewModel.CurrentNote.Outline,
+                ViewModel.CurrentNote.FoldedHeadings);
+            // One search serves both the match count and the match highlighting.
+            var matches = FindBar.Visibility == Visibility.Visible && !string.IsNullOrEmpty(FindBox.Text)
+                ? FindReplace.FindAll(ViewModel.CurrentNote.Text, FindBox.Text, CurrentFindOptions())
+                : null;
+            FindCount.Text = matches is null ? string.Empty : Strings.Format(Strings.DefaultMap, "FindCount", matches.Count);
             highlighter.Apply(
                 EditorBox,
                 ViewModel.CurrentNote.Text,
                 MarkdownMkII.Core.DocumentParser.IsLarge(ViewModel.CurrentNote.Text),
                 ViewModel.CurrentNote.Parsed?.Text == ViewModel.CurrentNote.Text ? ViewModel.CurrentNote.Parsed.Syntax : null,
-                FindBar.Visibility == Visibility.Visible && !string.IsNullOrEmpty(FindBox.Text)
-                    ? FindReplace.FindAll(ViewModel.CurrentNote.Text, FindBox.Text, CurrentFindOptions())
-                    : null,
-                HeadingFold.HiddenRanges(
-                    ViewModel.CurrentNote.Text,
-                    ViewModel.CurrentNote.Outline,
-                    ViewModel.CurrentNote.FoldedHeadings));
+                matches,
+                hidden);
+            gutterHidden = GutterLayout.HiddenOffsets(hidden);
+            // Batched formatting (BatchDisplayUpdates) can move rows; place the numbers on the final layout.
+            RebuildLineNumbers();
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Editor", "Evidenziazione non applicata", ex);
+            DiagnosticsService.LogError("Editor", "Highlighting could not be applied", ex);
         }
+    }
+
+    private void ScheduleHighlight()
+    {
+        highlightTimer.Stop();
+        highlightTimer.Start();
     }
 
     private bool previewRefreshPending;
     private bool previewRefreshForce;
+    // The note the preview on screen was drawn for: no other note, possibly a protected one, may stay beside the editor.
+    private NoteEditorViewModel? previewShownFor;
 
-    private async void RefreshPreview(bool force = false)
+    // Callers start a refresh and move on; the refresh catches and logs its own failures.
+    private void RefreshPreview(bool force = false) => _ = Services.SafeTask.RunAsync("Preview", () => RefreshPreviewAsync(force));
+
+    private async Task RefreshPreviewAsync(bool force = false)
     {
         if (isRefreshingPreview)
         {
@@ -74,6 +113,7 @@ public sealed partial class EditorPage
         if (tab is null)
         {
             PreviewHost.Content = null;
+            previewShownFor = null;
             return;
         }
 
@@ -84,10 +124,10 @@ public sealed partial class EditorPage
 
         if (tab.ViewMode == MarkdownMkII.Core.Models.EditorViewMode.Editor)
         {
-            // Keep the outline current without building a hidden native visual
-            // tree (especially expensive for multi-megabyte paragraphs).
-            if (tab.Parsed?.Text != tab.Text) tab.Reparse();
-            BindOutline();
+            // Keep the outline current without building the preview IR or a hidden native visual
+            // tree (especially expensive for multi-megabyte paragraphs). A reparse rebinds it through Outline.
+            if (tab.Parsed?.Text != tab.Text) tab.Reparse(includePreview: false);
+            else BindOutline();
             TagsLine.Text = tab.Metadata?.Tags.Count > 0
                 ? string.Join("  ", tab.Metadata.Tags.Select(tag => "#" + tag)) : string.Empty;
             UpdateStatus();
@@ -99,13 +139,15 @@ public sealed partial class EditorPage
         {
             var session = NoteArchive.Database.SessionVersion;
             var text = tab.Text;
+            var previous = tab.NoteResources;
             if (tab.NoteId is { } noteId) tab.NoteResources = await ArchiveAssets.PreviewContextAsync(noteId, text);
             if (!IsLoaded) return;
             if (NoteSecurity.Blocking || session != NoteArchive.Database.SessionVersion || !ReferenceEquals(ViewModel.CurrentNote, tab) || tab.Text != text || tab.ViewMode == MarkdownMkII.Core.Models.EditorViewMode.Editor)
             {
                 parseTimer.Stop(); parseTimer.Start(); return;
             }
-            tab.Reparse();
+            var parsed = tab.Parsed;
+            if (EditorPageRules.NeedsReparse(tab, previous)) tab.Reparse();
             var offset = PreviewScroller.VerticalOffset;
             if (tab.DiffMode)
             {
@@ -115,7 +157,7 @@ public sealed partial class EditorPage
 
                     PreviewHost.Content = other is null
                         ? new TextBlock { Text = Strings.T("CompareFailed"), Opacity = 0.7 }
-                        : RenderDiff(TextDiff.Lines(tab.Text, other));
+                        : RenderDiff(DiffPreview.Rows(previous: other, current: tab.Text));
                 }
                 catch (IOException)
                 {
@@ -124,12 +166,15 @@ public sealed partial class EditorPage
             }
             else if (tab.KanbanMode)
             {
-                PreviewHost.Content = RenderKanban(MarkdownKanban.Extract(tab.Text));
+                // The parse above matches the text: its outline saves a second full parse.
+                PreviewHost.Content = RenderKanban(MarkdownKanban.Extract(tab.Text, tab.Outline));
             }
             else if (tab.Preview is not null)
             {
+                // One pass over the text for all blocks, instead of fence and list ranges rebuilt for each one.
+                var hiddenLines = tab.FoldedHeadings.Count > 0 ? HeadingFold.HiddenLines(tab.Text, tab.Outline, tab.FoldedHeadings) : [];
                 var blocks = tab.Preview.Blocks
-                    .Where(block => !HeadingFold.IsLineHidden(tab.Outline, tab.FoldedHeadings, block.SourceLine, tab.Text))
+                    .Where(block => block.SourceLine < 0 || block.SourceLine >= hiddenLines.Length || !hiddenLines[block.SourceLine])
                     .ToList();
                 var preview = new PreviewDocument(blocks, tab.Preview.FrontMatter, tab.Preview.FrontMatterRaw);
                 if (tab.SlideIndex >= 0)
@@ -159,19 +204,22 @@ public sealed partial class EditorPage
                 }
             }
 
-            BindOutline();
+            previewShownFor = tab;
+            // A new parse rebinds the outline through Outline; a reused one raises nothing.
+            if (ReferenceEquals(parsed, tab.Parsed)) BindOutline();
             TagsLine.Text = tab.Metadata?.Tags.Count > 0
                 ? string.Join("  ", tab.Metadata.Tags.Select(tag => "#" + tag))
                 : string.Empty;
             UpdateStatus();
-            _ = RefreshOutgoingAsync();
+            if (OutlinePanel.Visibility == Visibility.Visible) _ = SafeTask.RunAsync("Editor", RefreshOutgoingAsync);
+            // The new blocks have no layout yet: without it the sync reads every block at the top and scrolls there.
+            PreviewScroller.UpdateLayout();
             if (SettingsService.Instance.Preview.SyncScroll)
             {
                 SyncPreviewToEditor();
             }
             else
             {
-                PreviewScroller.UpdateLayout();
                 PreviewScroller.ChangeView(null, offset, null, true);
             }
         }
@@ -181,7 +229,12 @@ public sealed partial class EditorPage
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Preview", "Anteprima non aggiornata", ex);
+            DiagnosticsService.LogError("Preview", "Preview could not be refreshed", ex);
+            if (!ReferenceEquals(previewShownFor, ViewModel.CurrentNote))
+            {
+                PreviewHost.Content = ViewModel.CurrentNote is null ? null : new TextBlock { Text = Strings.T("PreviewFailed"), Opacity = 0.7 };
+                previewShownFor = null;
+            }
         }
         finally
         {
@@ -195,63 +248,97 @@ public sealed partial class EditorPage
         }
     }
 
-    private bool gutterRefreshQueued;
-    private void RebuildLineNumbers()
-    {
-        if (gutterRefreshQueued) return;
-        gutterRefreshQueued = true;
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-        {
-            gutterRefreshQueued = false;
-            RenderLineNumbers();
-        });
-    }
+    private Func<int, bool> gutterHidden = static _ => false;
+    private int gutterHint;
+    private (string Family, double Size, int Digits) gutterFont;
+    private double gutterWidth, gutterClipHeight = -1;
+    private double rowBaseline = double.NaN, labelBaseline = double.NaN;
+
+    private void RebuildLineNumbers() => QueueFrame(FrameWork.Gutter);
 
     private void RenderLineNumbers()
     {
-        if (!IsLoaded || !SettingsService.Instance.Editor.ShowLineNumbers || ViewModel.CurrentNote is not { } note) { LineNumbers.Children.Clear(); return; }
-        var visibleCount = 0;
+        if (!IsLoaded || !SettingsService.Instance.Editor.ShowLineNumbers || ViewModel.CurrentNote is not { } note
+            || editorScroller is null || LineNumberScroller.Visibility != Visibility.Visible)
+        {
+            LineNumbers.Children.Clear();
+            return;
+        }
         var map = note.Metrics.Lines;
-        var font = SettingsService.Instance.Editor;
-        var width = Math.Max(32, map.LineCount.ToString().Length * font.FontSize * 0.65 + 16);
-        LineNumbers.Width = width;
-        LineNumbers.Clip = new Microsoft.UI.Xaml.Media.RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, width, Math.Max(0, EditorBox.ActualHeight)) };
+        var fontSize = SettingsService.Instance.Editor.FontSize;
+        var font = (EditorBox.FontFamily.Source, fontSize, map.LineCount.ToString().Length);
+        if (font != gutterFont)
+        {
+            gutterFont = font;
+            gutterWidth = Math.Max(32, font.Item3 * fontSize * 0.65 + 16);
+            rowBaseline = labelBaseline = double.NaN;
+            LineNumbers.Width = gutterWidth;
+            gutterClipHeight = -1;
+            foreach (var label in LineNumbers.Children.OfType<TextBlock>()) StyleGutterLabel(label);
+        }
+        var height = Math.Max(0, EditorBox.ActualHeight);
+        if (height != gutterClipHeight)
+        {
+            gutterClipHeight = height;
+            LineNumbers.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, gutterWidth, height) };
+        }
+        var shown = 0;
         try
         {
-            // Native ranges account for wrapped lines and hidden (folded) sections.
-            // Draw only the visible logical lines instead of allocating a label for the entire note.
-            var first = Math.Max(0, FirstVisibleLine(note.Text) - 1);
-            var previousY = double.MinValue;
-            for (var line = first; line < map.LineCount && visibleCount < 200; line++)
+            var labels = GutterLayout.Labels(map.LineCount, EditorLineTop, line => gutterHidden(map.OffsetOfLine(line)),
+                editorScroller.VerticalOffset, height, EditorBox.FontSize * 1.35, gutterHint);
+            if (labels.Count == 0) return;
+            gutterHint = labels[0].Line;
+            if (double.IsNaN(rowBaseline)) rowBaseline = RowBaseline();
+            foreach (var item in labels)
             {
-                var offset = map.OffsetOfLine(line);
-                var range = EditorBox.Document.GetRange(offset, offset);
-                range.GetRect(Microsoft.UI.Text.PointOptions.Transform, out var rect, out _);
-                if (rect.Y > EditorBox.ActualHeight) break;
-                if (rect.Y < 0 || rect.Y <= previousY + 0.5) continue;
-                previousY = rect.Y;
-                var label = visibleCount < LineNumbers.Children.Count ? (TextBlock)LineNumbers.Children[visibleCount] : new TextBlock();
-                label.Text = (line + 1).ToString(); label.FontSize = font.FontSize;
-                label.FontFamily = EditorBox.FontFamily; label.Width = width - 8; label.TextAlignment = TextAlignment.Right;
-                label.Measure(new Windows.Foundation.Size(width, double.PositiveInfinity));
-                range.GetPoint(Microsoft.UI.Text.HorizontalCharacterAlignment.Left,
-                    Microsoft.UI.Text.VerticalCharacterAlignment.Baseline,
-                    Microsoft.UI.Text.PointOptions.Transform | Microsoft.UI.Text.PointOptions.ClientCoordinates, out var baseline);
-                range.GetPoint(Microsoft.UI.Text.HorizontalCharacterAlignment.Left,
-                    Microsoft.UI.Text.VerticalCharacterAlignment.Top,
-                    Microsoft.UI.Text.PointOptions.Transform | Microsoft.UI.Text.PointOptions.ClientCoordinates, out var top);
-                // Range rectangles exclude the RichEditBox padding. GetPoint uses host coordinates,
-                // so take only its baseline-to-top distance before positioning in the gutter.
-                Canvas.SetTop(label, EditorBox.Padding.Top + rect.Y + baseline.Y - top.Y - label.BaselineOffset);
-                if (visibleCount == LineNumbers.Children.Count) LineNumbers.Children.Add(label);
-                visibleCount++;
+                TextBlock label;
+                if (shown < LineNumbers.Children.Count) label = (TextBlock)LineNumbers.Children[shown];
+                else
+                {
+                    label = new TextBlock();
+                    StyleGutterLabel(label);
+                    LineNumbers.Children.Add(label);
+                }
+                var text = (item.Line + 1).ToString();
+                if (label.Text != text) label.Text = text;
+                if (double.IsNaN(labelBaseline))
+                {
+                    label.Measure(new Windows.Foundation.Size(gutterWidth, double.PositiveInfinity));
+                    labelBaseline = label.BaselineOffset;
+                }
+                Canvas.SetTop(label, item.Top + rowBaseline - labelBaseline);
+                shown++;
             }
         }
         catch (System.Runtime.InteropServices.COMException)
         {
             // A detached RichEdit document has no layout; the next load/resize redraws the gutter.
         }
-        while (LineNumbers.Children.Count > visibleCount) LineNumbers.Children.RemoveAt(LineNumbers.Children.Count - 1);
+        finally
+        {
+            while (LineNumbers.Children.Count > shown) LineNumbers.Children.RemoveAt(LineNumbers.Children.Count - 1);
+        }
+    }
+
+    private void StyleGutterLabel(TextBlock label)
+    {
+        label.FontSize = gutterFont.Size;
+        label.FontFamily = EditorBox.FontFamily;
+        label.Width = gutterWidth - 8;
+        label.TextAlignment = TextAlignment.Right;
+    }
+
+    /// <summary>Distance from the top of a row to its baseline; the same for every row in one font.</summary>
+    private double RowBaseline()
+    {
+        var range = EditorBox.Document.GetRange(0, 0);
+        // GetPoint uses host coordinates; only the distance between the two points is meaningful here.
+        range.GetPoint(Microsoft.UI.Text.HorizontalCharacterAlignment.Left, Microsoft.UI.Text.VerticalCharacterAlignment.Baseline,
+            Microsoft.UI.Text.PointOptions.Transform | Microsoft.UI.Text.PointOptions.ClientCoordinates, out var baseline);
+        range.GetPoint(Microsoft.UI.Text.HorizontalCharacterAlignment.Left, Microsoft.UI.Text.VerticalCharacterAlignment.Top,
+            Microsoft.UI.Text.PointOptions.Transform | Microsoft.UI.Text.PointOptions.ClientCoordinates, out var top);
+        return baseline.Y - top.Y;
     }
 
     private void UpdateStatus()
@@ -259,34 +346,23 @@ public sealed partial class EditorPage
         var tab = ViewModel.CurrentNote;
         if (tab is null)
         {
-            StatusPath.Text = string.Empty;
-            StatusWords.Text = string.Empty;
-            StatusChars.Text = string.Empty;
-            StatusRead.Text = string.Empty;
-            StatusLine.Text = string.Empty;
-            StatusHeading.Text = string.Empty;
-            StatusEncoding.Text = string.Empty;
+            ClearStatus();
             return;
         }
 
-        var (start, length) = GetSelection();
-        var stats = tab.Metrics.Statistics.IsCompletedSuccessfully ? tab.Metrics.Statistics.Result : tab.Stats;
-        var map = tab.Metrics.Lines;
-        QueueSelectionStatistics();
-        var line = map.LineOfOffset(start);
-        var column = start - map.OffsetOfLine(line);
-        StatusPath.Text = tab.Title;
-        StatusLine.Text = $"{line + 1}:{column + 1}";
-        var crumb = TocExtractor.Breadcrumb(tab.Outline, line);
-        StatusHeading.Text = crumb.Count == 0 ? string.Empty : string.Join(" › ", crumb);
-        // Selection statistics own these fields. Save-state notifications must not
-        // overwrite a completed selection count with the cached document totals.
-        if (length == 0)
-        {
-            StatusWords.Text = stats.Words + " " + Strings.T("Words");
-            StatusChars.Text = stats.Characters + " " + Strings.T("Characters");
-        }
-        StatusRead.Text = "~" + Math.Max(1, (int)Math.Ceiling(stats.ReadingTime.TotalMinutes)) + " min";
+        var selection = GetSelection();
+        QueueSelectionStatistics(tab, selection);
+        StatusPath.Text = tab.FilePath is { } filePath ? filePath + " · " + Strings.T("LocalFileBadge") : tab.Title;
+        ToolTipService.SetToolTip(StatusPath, tab.FilePath);
+        // A local file's path shows the file in File Explorer; a note's title renames the note.
+        var pathAction = Strings.T(tab.FilePath is null ? "CmdRename.Label" : "StatusShowInExplorer");
+        ToolTipService.SetToolTip(StatusPathButton, pathAction);
+        AutomationProperties.SetHelpText(StatusPathButton, pathAction);
+        StatusPathButton.IsEnabled = StatusLineButton.IsEnabled = true;
+        UpdateCaretStatus(tab, selection.Start);
+        // The debounced selection statistics own the counts once a note shows them; reading Metrics.Statistics
+        // here would start a full count on every keystroke.
+        if (!ReferenceEquals(statisticsShownFor, tab)) ShowStatistics(tab, tab.Stats, selected: false);
         StatusEncoding.Text = ViewModel.SaveStatus;
         RetrySaveButton.Visibility = ViewModel.SaveError is null ? Visibility.Collapsed : Visibility.Visible;
         var issues = tab.Parsed?.Diagnostics.Count ?? 0;
@@ -294,10 +370,34 @@ public sealed partial class EditorPage
         {
             StatusEncoding.Text += " · " + Strings.Format(Strings.DefaultMap, "IssueCount", issues);
         }
-        if (tab.IsLargeFile)
+
+        if (tab.IssueStatus is { } issue)
         {
-            StatusRead.Text += " · " + Strings.T("LargeFile");
+            StatusEncoding.Text += " · " + issue;
         }
+    }
+
+    private void ShowStatistics(NoteEditorViewModel tab, DocumentStats stats, bool selected)
+    {
+        statisticsShownFor = tab;
+        StatusWords.Text = Strings.Format(Strings.DefaultMap, "StatusWordCount", (selected ? stats.SelectedWords + "/" : "") + stats.Words);
+        StatusRead.Text = Strings.Format(Strings.DefaultMap, "ReadingTime", Math.Max(1, (int)Math.Ceiling(stats.ReadingTime.TotalMinutes)))
+            + (tab.IsLargeFile ? " · " + Strings.T("LargeFile") : "");
+    }
+
+    private void ClearStatus()
+    {
+        StatusPath.Text = string.Empty;
+        ToolTipService.SetToolTip(StatusPath, null);
+        ToolTipService.SetToolTip(StatusPathButton, null);
+        AutomationProperties.SetHelpText(StatusPathButton, string.Empty);
+        // Empty buttons would still take the focus.
+        StatusPathButton.IsEnabled = StatusLineButton.IsEnabled = false;
+        StatusWords.Text = string.Empty;
+        StatusRead.Text = string.Empty;
+        StatusLine.Text = string.Empty;
+        StatusEncoding.Text = string.Empty;
+        shownCaret = (-1, -1); statisticsShownFor = null;
     }
 
     private UIElement RenderKanban(IReadOnlyList<KanbanColumn> columns)
@@ -313,36 +413,28 @@ public sealed partial class EditorPage
             var stack = new StackPanel { Spacing = 8, Width = 220 };
             stack.Children.Add(new TextBlock
             {
-                Text = column.Name + " (" + column.Cards.Count + ")",
+                Text = Strings.Format(Strings.DefaultMap, "KanbanColumnTitle", column.Name, column.Cards.Count),
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
             });
             foreach (var card in column.Cards)
             {
                 var line = card.Line;
                 var body = new StackPanel { Spacing = 4 };
-                body.Children.Add(new TextBlock
-                {
-                    Text = (card.Done ? "☑ " : "☐ ") + card.Title,
-                    TextWrapping = TextWrapping.Wrap
-                });
+                // A check box makes the done state reachable from the keyboard and by screen readers.
+                var done = new CheckBox { Content = new TextBlock { Text = card.Title, TextWrapping = TextWrapping.Wrap }, IsChecked = card.Done };
+                AutomationProperties.SetName(done, card.Title);
+                done.Click += (_, _) => ViewModel.CycleKanbanCard(line);
+                body.Children.Add(done);
                 var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                var left = new Button { Content = "←" };
-                var right = new Button { Content = "→" };
-                left.Click += (_, _) => ViewModel.MoveKanbanCard(line, -1);
-                right.Click += (_, _) => ViewModel.MoveKanbanCard(line, 1);
-                actions.Children.Add(left);
-                actions.Children.Add(right);
+                actions.Children.Add(KanbanMoveButton("←", Strings.Format(Strings.DefaultMap, "KanbanMoveLeft", card.Title), () => ViewModel.MoveKanbanCard(line, -1)));
+                actions.Children.Add(KanbanMoveButton("→", Strings.Format(Strings.DefaultMap, "KanbanMoveRight", card.Title), () => ViewModel.MoveKanbanCard(line, 1)));
                 body.Children.Add(actions);
-                var border = new Border
+                var border = new Border { Style = (Style)Resources["KanbanCardStyle"], Child = body };
+                // Tapping the card outside its controls still toggles it; the controls handle their own taps.
+                border.Tapped += (_, args) =>
                 {
-                    Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
-                    BorderBrush = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"],
-                    BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(8),
-                    Padding = new Thickness(10),
-                    Child = body
+                    if (!WithinButton(args.OriginalSource as DependencyObject, border)) ViewModel.CycleKanbanCard(line);
                 };
-                border.Tapped += (_, _) => ViewModel.CycleKanbanCard(line);
                 stack.Children.Add(border);
             }
 
@@ -357,13 +449,43 @@ public sealed partial class EditorPage
         };
     }
 
+    private static Button KanbanMoveButton(string arrow, string name, Action move)
+    {
+        var button = new Button { Content = arrow };
+        AutomationProperties.SetName(button, name);
+        ToolTipService.SetToolTip(button, name);
+        button.Click += (_, _) => move();
+        return button;
+    }
+
+    private static bool WithinButton(DependencyObject? source, DependencyObject container)
+    {
+        for (var node = source; node is not null && !ReferenceEquals(node, container); node = VisualTreeHelper.GetParent(node))
+        {
+            if (node is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase) return true;
+        }
+
+        return false;
+    }
+
     private static UIElement RenderDiff(IReadOnlyList<DiffLine> lines)
     {
+        if (lines.Count == 0)
+        {
+            return new TextBlock { Text = Strings.T("DiffNoChanges"), Opacity = 0.7 };
+        }
+
         var stack = new StackPanel { Spacing = 2 };
         var limit = Math.Min(lines.Count, 400);
         for (var i = 0; i < limit; i++)
         {
             var line = lines[i];
+            if (line.Kind == DiffPreview.Gap)
+            {
+                stack.Children.Add(new TextBlock { Text = "…", Opacity = 0.7, Padding = new Thickness(8, 2, 8, 2) });
+                continue;
+            }
+
             var color = line.Kind switch
             {
                 '+' => Windows.UI.Color.FromArgb(40, 16, 124, 16),

@@ -18,7 +18,8 @@ try {
     }
 
     if ($IncludeApp) {
-        if (-not $IsWindows) { throw 'Building the WinUI application requires Windows.' }
+        # Not $IsWindows: it does not exist in Windows PowerShell 5.1.
+        if ($env:OS -ne 'Windows_NT') { throw 'Building the WinUI application requires Windows.' }
         if ($AppBuild -in @('Both', 'Unpackaged')) {
             dotnet build src/MarkdownMkII.App --nologo --configuration $Configuration -warnaserror `
                 -p:Platform=x64 -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true

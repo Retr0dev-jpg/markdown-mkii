@@ -1,52 +1,57 @@
-﻿using MarkdownMkII.Core.Text;
-using MarkdownMkII.Services;
-using MarkdownMkII.Services.Localization;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml;
+﻿using MarkdownMkII.Services;
+using MarkdownMkII.ViewModels;
 using Microsoft.UI.Xaml.Controls;
 
 namespace MarkdownMkII.Views;
 
 public sealed partial class EditorPage
 {
-    private bool selectionFrameQueued;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? selectionStatsTimer;
     private CancellationTokenSource? selectionStatsRequest;
     private (string Text, int Start, int Length)? statisticsSelection;
     private int currentHeadingLine = -1;
+    private (int Line, int Column) shownCaret = (-1, -1);
+    private NoteEditorViewModel? statisticsShownFor;
 
-    private void QueueSelectionChrome()
+    private void QueueSelectionChrome() => QueueFrame(FrameWork.Selection);
+
+    /// <summary>Selection-only status: everything else in the status bar follows text and save changes.</summary>
+    private void UpdateSelectionChrome()
     {
-        if (selectionFrameQueued || NoteSecurity.Blocking || !IsLoaded) return;
-        selectionFrameQueued = true;
-        CompositionTarget.Rendering += OnSelectionFrame;
+        if (ViewModel.CurrentNote is not { } tab) return;
+        var selection = GetSelection();
+        var line = UpdateCaretStatus(tab, selection.Start);
+        UpdateHeadingIndicator(tab, line);
+        QueueSelectionStatistics(tab, selection);
     }
-    private void OnSelectionFrame(object? sender, object e)
+
+    private int UpdateCaretStatus(NoteEditorViewModel tab, int start)
     {
-        CompositionTarget.Rendering -= OnSelectionFrame;
-        selectionFrameQueued = false;
-        if (NoteSecurity.Blocking || !IsLoaded || ViewModel.CurrentNote is null) return;
-        UpdateStatus(); UpdateCurrentLineHighlight(); UpdateHeadingIndicator();
+        var map = tab.Metrics.Lines;
+        var line = map.LineOfOffset(start);
+        (int Line, int Column) caret = (line, start - map.OffsetOfLine(line));
+        if (caret != shownCaret)
+        {
+            shownCaret = caret;
+            StatusLine.Text = $"{caret.Line + 1}:{caret.Column + 1}";
+        }
+        return line;
     }
-    private void UpdateHeadingIndicator()
+
+    private void UpdateHeadingIndicator(NoteEditorViewModel tab, int line)
     {
-        var tab = ViewModel.CurrentNote;
-        if (tab is null) return;
-        var line = tab.Metrics.Lines.LineOfOffset(GetSelection().Start);
         var heading = tab.Outline.LastOrDefault(h => h.SourceLine <= line)?.SourceLine ?? -1;
         if (heading == currentHeadingLine) return;
         currentHeadingLine = heading;
         foreach (var item in HeadingRailCanvas.Children.OfType<Border>())
         {
-            var active = item.Tag is int source && source == heading;
-            item.Background = (Brush)Application.Current.Resources[active ? "AccentFillColorDefaultBrush" : "DividerStrokeColorDefaultBrush"];
-            item.Opacity = active ? 0.95 : 0.4;
+            item.Style = HeadingRailMarkStyle(item.Tag is int source && source == heading);
         }
     }
-    private void QueueSelectionStatistics()
+
+    private void QueueSelectionStatistics(NoteEditorViewModel tab, (int Start, int Length) selection)
     {
-        if (ViewModel.CurrentNote is not { } tab || NoteSecurity.Blocking) return;
-        var selection = GetSelection();
+        if (NoteSecurity.Blocking) return;
         var current = (tab.Text, selection.Start, selection.Length);
         if (statisticsSelection is { } previous && ReferenceEquals(previous.Text, tab.Text) && previous.Start == selection.Start && previous.Length == selection.Length) return;
         statisticsSelection = current;
@@ -58,6 +63,7 @@ public sealed partial class EditorPage
         selectionStatsTimer.Tick += OnSelectionStatistics;
         selectionStatsTimer.Stop(); selectionStatsTimer.Start();
     }
+
     private async void OnSelectionStatistics(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
     {
         if (ViewModel.CurrentNote is not { } tab || statisticsSelection is not { } selected || NoteSecurity.Blocking) return;
@@ -67,16 +73,18 @@ public sealed partial class EditorPage
         {
             var stats = await tab.Metrics.SelectionAsync(selected.Start, selected.Length, request.Token);
             if (request.IsCancellationRequested || !IsLoaded || NoteSecurity.Blocking || !ReferenceEquals(tab, ViewModel.CurrentNote) || !ReferenceEquals(tab.Text, selected.Text) || GetSelection() != (selected.Start, selected.Length)) return;
-            StatusWords.Text = (selected.Length > 0 ? stats.SelectedWords + "/" : "") + stats.Words + " " + Strings.T("Words");
-            StatusChars.Text = (selected.Length > 0 ? stats.SelectedCharacters + "/" : "") + stats.Characters + " " + Strings.T("Characters");
-            StatusRead.Text = "~" + Math.Max(1, (int)Math.Ceiling(stats.ReadingTime.TotalMinutes)) + " min" + (tab.IsLargeFile ? " · " + Strings.T("LargeFile") : "");
+            ShowStatistics(tab, stats, selected.Length > 0);
         }
         catch (OperationCanceledException) { }
+        catch (Exception ex) { DiagnosticsService.LogError("Editor", "Selection statistics failed", ex); }
     }
+
     private void ClearSelectionWork()
     {
-        CompositionTarget.Rendering -= OnSelectionFrame; selectionFrameQueued = false;
+        ClearFrameWork();
         selectionStatsTimer?.Stop(); selectionStatsRequest?.Cancel();
         statisticsSelection = null; currentHeadingLine = -1;
+        resolvedLinks.Clear();
+        shownCaret = (-1, -1); statisticsShownFor = null;
     }
 }

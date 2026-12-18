@@ -1,0 +1,11 @@
+# Keeps the commit pins of the workflow actions current.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    # One pull request for all the actions; release.yml ignores .github/, so merging it publishes no release.
+    groups:
+      actions:
+        patterns: ["*"]

@@ -1,10 +1,13 @@
-﻿using System.Net;
-using System.Text;
+﻿using System.Text;
 using System.Text.RegularExpressions;
 
 namespace MarkdownMkII.Core.Text;
 
-public static class HtmlToMarkdown
+/// <summary>
+/// Converts clipboard HTML to Markdown in one pass over the tags. Text is escaped, so whatever a page shows
+/// literally, escaped markup included, stays text in the note.
+/// </summary>
+public static partial class HtmlToMarkdown
 {
     public static bool LooksLikeMarkdown(string text)
     {
@@ -24,58 +27,14 @@ public static class HtmlToMarkdown
     public static string Convert(string html)
     {
         html ??= string.Empty;
-        html = ExtractFragment(html);
-        if (string.IsNullOrWhiteSpace(html))
+        // Table cells arrive as bare fragments, whose leading text ExtractFragment would drop.
+        if (html.StartsWith("Version:", StringComparison.OrdinalIgnoreCase) ||
+            html.Contains("<!--StartFragment", StringComparison.OrdinalIgnoreCase))
         {
-            return string.Empty;
+            html = ExtractFragment(html);
         }
 
-        var codeFragments = new List<string>();
-        string ProtectCode(string fragment)
-        {
-            codeFragments.Add(fragment);
-            return "\uE000" + (codeFragments.Count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture) + "\uE001";
-        }
-
-        html = Regex.Replace(html, @"<script[\s\S]*?</script>", string.Empty, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        html = Regex.Replace(html, @"<style[\s\S]*?</style>", string.Empty, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        html = Regex.Replace(
-            html,
-            @"<pre[^>]*>([\s\S]*?)</pre>",
-            match => ProtectCode("\n```\n" + StripTags(match.Groups[1].Value) + "\n```\n"),
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        html = Regex.Replace(
-            html,
-            @"<h([1-6])[^>]*>([\s\S]*?)</h\1>",
-            match => "\n" + new string('#', int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)) + " " + Inner(match.Groups[2].Value) + "\n",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        html = Regex.Replace(
-            html,
-            @"<a[^>]*href\s*=\s*[""']([^""']+)[""'][^>]*>([\s\S]*?)</a>",
-            match => "[" + Inner(match.Groups[2].Value) + "](" + Decode(match.Groups[1].Value) + ")",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        html = Regex.Replace(html, @"<(strong|b)[^>]*>([\s\S]*?)</\1>", match => "**" + Inner(match.Groups[2].Value) + "**", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        html = Regex.Replace(html, @"<(em|i)[^>]*>([\s\S]*?)</\1>", match => "*" + Inner(match.Groups[2].Value) + "*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        html = Regex.Replace(html, @"<code[^>]*>([\s\S]*?)</code>", match => ProtectCode("`" + Inner(match.Groups[1].Value) + "`"), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        html = Regex.Replace(html, @"<li[^>]*>", "- ", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        html = Regex.Replace(html, @"</li>", "\n", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        html = Regex.Replace(html, @"<br\s*/?>", "\n", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        html = Regex.Replace(
-            html,
-            @"<table[\s\S]*?</table>",
-            match => "\n" + MarkdownTables.FromHtml(match.Value) + "\n",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        html = Regex.Replace(html, @"</p>", "\n\n", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        html = Regex.Replace(html, @"<p[^>]*>", string.Empty, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        html = Regex.Replace(html, @"<[^>]+>", string.Empty);
-        html = Decode(html).Replace("\r\n", "\n").Replace('\r', '\n');
-        html = Regex.Replace(html, @"\n{3,}", "\n\n");
-        for (var i = 0; i < codeFragments.Count; i++)
-        {
-            html = html.Replace("\uE000" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\uE001", Decode(codeFragments[i]), StringComparison.Ordinal);
-        }
-
-        return html.Trim();
+        return string.IsNullOrWhiteSpace(html) ? string.Empty : new Converter(html).Run();
     }
 
     public static string ExtractFragment(string html)
@@ -127,10 +86,4 @@ public static class HtmlToMarkdown
 
         return end > index && int.TryParse(html.AsSpan(index, end - index), out var offset) ? offset : -1;
     }
-
-    private static string Inner(string value) => StripTags(value).Trim();
-
-    private static string StripTags(string value) => Regex.Replace(value, @"<[^>]+>", string.Empty);
-
-    private static string Decode(string value) => WebUtility.HtmlDecode(value) ?? string.Empty;
 }

@@ -46,4 +46,34 @@ public sealed class LatestSaveQueueTests
         await queue.FlushAsync(Capture, (snapshot, _) => { saved = snapshot; return Task.CompletedTask; });
         Assert.Equal(text, saved);
     }
+
+    [Fact]
+    public async Task AThrowingStateHandlerDoesNotBlockLaterSaves()
+    {
+        var queue = new LatestSaveQueue<string>();
+        var throwOnce = true;
+        queue.StateChanged += (_, _) =>
+        {
+            if (!queue.IsSaving && throwOnce)
+            {
+                throwOnce = false;
+                throw new InvalidOperationException("Handler failed.");
+            }
+        };
+        var text = "first";
+        string? saved = null;
+        string? Capture(bool force) => text != saved ? text : null;
+        Task Persist(string snapshot, bool checkpoint)
+        {
+            saved = snapshot;
+            return Task.CompletedTask;
+        }
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => queue.FlushAsync(Capture, Persist));
+        text = "second";
+        var next = queue.FlushAsync(Capture, Persist);
+        Assert.Same(next, await Task.WhenAny(next, Task.Delay(TimeSpan.FromSeconds(5))));
+        Assert.True(await next);
+        Assert.Equal("second", saved);
+    }
 }

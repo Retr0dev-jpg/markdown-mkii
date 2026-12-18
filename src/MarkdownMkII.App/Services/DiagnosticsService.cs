@@ -38,6 +38,7 @@ public static class DiagnosticsService
         }
         catch
         {
+            // Logging must never fail its caller; Write tries again on every entry.
         }
     }
 
@@ -58,10 +59,9 @@ public static class DiagnosticsService
             return;
         }
 
-        var privateArchive = NoteArchive.Database.IsProtectionConfigured;
-        var text = exception is null
-            ? $"ERROR [{stage}] {message}"
-            : $"ERROR [{stage}] {message} :: {exception.GetType().Name}: {(privateArchive ? exception.HResult.ToString("X8") : exception.Message)}";
+        var text = $"ERROR [{stage}] {LogRedaction.RedactPaths(message)}";
+        if (exception is not null)
+            text += " :: " + LogRedaction.Describe(exception, NoteArchive.Database.IsProtectionConfigured);
         Write(text);
     }
 
@@ -91,6 +91,7 @@ public static class DiagnosticsService
         }
         catch
         {
+            // Logging must never fail its caller.
         }
     });
 
@@ -169,6 +170,7 @@ public static class DiagnosticsService
         }
         catch
         {
+            // Logging must never fail its caller; the line still reaches the debugger below.
         }
 
         System.Diagnostics.Debug.WriteLine(timestamped);

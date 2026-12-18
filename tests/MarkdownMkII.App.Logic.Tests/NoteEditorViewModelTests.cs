@@ -33,6 +33,76 @@ public sealed class NoteEditorViewModelTests
     }
 
     [Fact]
+    public void LocalFileLoadsCleanWithItsPathProfileAndNoArchiveIdentity()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "Appunti locali.md");
+        var stamp = new DateTimeOffset(2026, 10, 21, 9, 0, 0, TimeSpan.Zero);
+        var profile = new TextFileProfile(TextEncodingKind.Utf8Bom, NewlineKind.Crlf);
+        var tab = new NoteEditorViewModel();
+
+        tab.LoadLocalFile(new() { Path = path, Text = "# Titolo\n", Profile = profile, LastWriteTimeUtc = stamp });
+
+        Assert.True(tab.IsLocalFile);
+        Assert.Equal(path, tab.FilePath);
+        Assert.Equal(profile, tab.FileProfile);
+        Assert.Equal(stamp, tab.FileWriteTimeUtc);
+        Assert.Equal("Appunti locali", tab.Title);
+        Assert.Null(tab.NoteId);
+        Assert.Null(tab.Metadata);
+        Assert.False(tab.IsDirty);
+        Assert.False(tab.CanUndo);
+        Assert.Equal("Titolo", Assert.Single(tab.Outline).Title);
+    }
+
+    [Fact]
+    public void LocalSaveTracksWriteTimeAndKeepsLaterTypingDirty()
+    {
+        var tab = new NoteEditorViewModel();
+        tab.LoadLocalFile(new() { Path = Path.Combine(Path.GetTempPath(), "a.md"), Text = "Before" });
+        tab.SetTextFromEditor("After", 5, 0);
+        var snapshot = tab.CaptureSaveSnapshot();
+        tab.SetTextFromEditor("After more", 10, 0);
+        var written = DateTimeOffset.UtcNow;
+
+        tab.CompleteLocalSave(snapshot, written);
+
+        Assert.Equal(written, tab.FileWriteTimeUtc);
+        Assert.True(tab.IsDirty);
+        tab.CompleteLocalSave(tab.CaptureSaveSnapshot(), written);
+        Assert.False(tab.IsDirty);
+    }
+
+    [Fact]
+    public void LocalSaveKeepsTheEncodingTheFileWasWrittenWith()
+    {
+        // A character Windows-1252 cannot hold makes the codec write UTF-8 with a BOM; later saves must not switch back.
+        var ansi = new TextFileProfile(TextEncodingKind.Windows1252, NewlineKind.Crlf);
+        var utf8 = new TextFileProfile(TextEncodingKind.Utf8Bom, NewlineKind.Crlf);
+        var tab = new NoteEditorViewModel();
+        tab.LoadLocalFile(new() { Path = Path.Combine(Path.GetTempPath(), "ansi.md"), Text = "café", Profile = ansi });
+        tab.SetTextFromEditor("café 你好", 7, 0);
+
+        tab.CompleteLocalSave(tab.CaptureSaveSnapshot(), DateTimeOffset.UtcNow, utf8);
+        Assert.Equal(utf8, tab.FileProfile);
+        tab.CompleteLocalSave(tab.CaptureSaveSnapshot(), DateTimeOffset.UtcNow);
+        Assert.Equal(utf8, tab.FileProfile);
+    }
+
+    [Fact]
+    public void ClearingLocalFileForgetsItsPath()
+    {
+        var tab = new NoteEditorViewModel();
+        tab.LoadLocalFile(new() { Path = Path.Combine(Path.GetTempPath(), "a.md"), Text = "Text", LastWriteTimeUtc = DateTimeOffset.UtcNow });
+
+        tab.ClearSensitiveState();
+
+        Assert.False(tab.IsLocalFile);
+        Assert.Null(tab.FilePath);
+        Assert.Equal(default, tab.FileWriteTimeUtc);
+        Assert.Empty(tab.Text);
+    }
+
+    [Fact]
     public void MetadataChangesPreserveIdentityUnsavedTextAndUndoHistory()
     {
         var summary = new MarkdownMkII.Storage.NoteSummary("stable-id", "Before", "", DateTimeOffset.UtcNow,
@@ -42,8 +112,8 @@ public sealed class NoteEditorViewModelTests
         note.SetTextFromEditor(note.Text + " edited", 30, 0);
         note.UpdateArchiveMetadata(summary with { Title = "Renamed", Favorite = true, Tags = ["work"] });
         Assert.Equal("stable-id", note.NoteId);
-        Assert.Equal("Renamed", note.CardTitle);
-        Assert.Equal("work", Assert.Single(note.CardTags));
+        Assert.Equal("Renamed", note.Title);
+        Assert.Equal("work", Assert.Single(note.Metadata!.Tags));
         Assert.True(note.IsDirty);
         Assert.Contains("edited", note.Text);
         note.Undo();
@@ -205,7 +275,7 @@ public sealed class NoteEditorViewModelTests
     }
 
     [Fact]
-    public void ParsedSnapshotNotifiesPreviewOutlineAndCardBindings()
+    public void ParsedSnapshotNotifiesPreviewAndOutlineBindings()
     {
         var tab = new NoteEditorViewModel { Text = "# A title\n" };
         var changed = new List<string?>();
@@ -215,7 +285,6 @@ public sealed class NoteEditorViewModelTests
 
         Assert.Contains(nameof(tab.Preview), changed);
         Assert.Contains(nameof(tab.Outline), changed);
-        Assert.Contains(nameof(tab.CardTitle), changed);
-        Assert.Equal("A title", tab.CardTitle);
+        Assert.Equal("A title", Assert.Single(tab.Outline).Title);
     }
 }

@@ -1,5 +1,4 @@
 ﻿using CommunityToolkit.Mvvm.Input;
-using MarkdownMkII.Core.Text;
 using MarkdownMkII.Services.Localization;
 
 namespace MarkdownMkII.ViewModels;
@@ -10,6 +9,9 @@ public sealed record PaletteCommand(string Id, string Label, IRelayCommand Comma
     public string Category => CommandPresentation.Category(Id);
     public string Keywords => CommandPresentation.Keywords(Id);
     public bool IsGlobal => Id is "open" or "quickOpen" or "searchNotes" or "palette" or "lockNotes" or "unlockNotes" || Id.StartsWith("new", StringComparison.Ordinal);
+
+    // A ListViewItem takes its automation name from ToString(); the record's own would read out every member.
+    public override string ToString() => string.Join(", ", new[] { Label, Category, Shortcut }.Where(s => !string.IsNullOrEmpty(s)));
 }
 
 public static class EditorPalette
@@ -98,7 +100,7 @@ public static class EditorPalette
         new("fence", Strings.T("CmdFence.Label"), vm.CodeFenceCommand),
         new("rule", Strings.T("CmdRule.Label"), vm.HorizontalRuleCommand),
         new("definition", Strings.T("CmdDefinition.Label"), vm.DefinitionListCommand),
-        new("find", Strings.T("CmdFind.Label"), vm.ToggleFindCommand, "Ctrl+F"),
+        new("find", Strings.T("CmdFind.Label"), vm.ShowFindCommand, "Ctrl+F"),
         new("goToLine", Strings.T("GoToLine"), vm.GoToLineCommand, "Ctrl+G"),
         new("print", Strings.T("CmdPrint.Label"), vm.PrintCommand),
         new("export", Strings.T("CmdExport.Label"), vm.ExportHtmlCommand),
@@ -134,7 +136,7 @@ public static class EditorPalette
         new("moveHeadingUp", Strings.T("CmdMoveHeadingUp.Label"), vm.MoveHeadingUpCommand, "Alt+Up"),
         new("moveHeadingDown", Strings.T("CmdMoveHeadingDown.Label"), vm.MoveHeadingDownCommand, "Alt+Down"),
         new("selectHeading", Strings.T("CmdSelectHeading.Label"), vm.SelectHeadingCommand),
-        new("foldHeading", Strings.T("CmdFoldHeading.Label"), vm.ToggleFoldHeadingCommand, "Ctrl+Shift+["),
+        new("foldHeading", Strings.T("CmdFoldHeading.Label"), vm.ToggleFoldHeadingCommand, "Ctrl+Shift+Minus"),
         new("foldAll", Strings.T("CmdFoldAll.Label"), vm.FoldAllHeadingsCommand),
         new("unfoldAll", Strings.T("CmdUnfoldAll.Label"), vm.UnfoldAllHeadingsCommand),
         new("goToDefinition", Strings.T("CmdGoToDefinition.Label"), vm.GoToDefinitionCommand, "F12"),
@@ -177,7 +179,6 @@ public static class EditorPalette
         new("nextSlide", Strings.T("CmdNextSlide.Label"), vm.NextSlideCommand, "Ctrl+PageDown"),
         new("prevSlide", Strings.T("CmdPrevSlide.Label"), vm.PreviousSlideCommand, "Ctrl+PageUp"),
         new("kanban", Strings.T("CmdKanban.Label"), vm.ToggleKanbanCommand, "F6"),
-        new("splitVertical", Strings.T("CmdViewSplitVertical.Label"), vm.SplitVerticalCommand),
         new("focus", Strings.T("CmdFocus.Label"), vm.ToggleFocusCommand, "F10"),
         new("diff", Strings.T("CmdCompare.Label"), vm.ToggleDiffCommand),
         new("copyQuote", Strings.T("CmdCopyQuote.Label"), vm.CopyQuoteCommand),
@@ -215,7 +216,4 @@ public static class EditorPalette
         new("numberHeadings", Strings.T("CmdNumberHeadings.Label"), vm.NumberHeadingsCommand),
         new("bibliography", Strings.T("CmdBibliography.Label"), vm.InsertBibliographyCommand),
     ];
-
-    public static IReadOnlyList<PaletteCommand> Filter(EditorViewModel vm, string query)
-        => PaletteFilter.Apply(Commands(vm), command => string.Join(' ', command.Id, command.Label, command.Shortcut), query);
 }

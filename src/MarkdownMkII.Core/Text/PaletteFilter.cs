@@ -22,12 +22,6 @@ public static class PaletteFilter
         return true;
     }
 
-    public static bool MatchesAny(string query, params string?[] fields)
-    {
-        var haystack = string.Join(' ', fields.Where(field => !string.IsNullOrWhiteSpace(field)));
-        return Matches(haystack, query);
-    }
-
     public static IReadOnlyList<T> Apply<T>(IEnumerable<T> items, Func<T, string> label, string query)
         => items.Where(item => Matches(label(item), query)).ToList();
 }

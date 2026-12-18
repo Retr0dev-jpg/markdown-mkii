@@ -4,7 +4,6 @@ using MarkdownMkII.Core.Services;
 using MarkdownMkII.Core.Text;
 using MarkdownMkII.Services;
 using MarkdownMkII.Services.Interop;
-using MarkdownMkII.Services.Localization;
 using MarkdownMkII.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -12,7 +11,6 @@ using Microsoft.UI.Xaml.Input;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
 using Windows.System;
-using Path = System.IO.Path;
 
 namespace MarkdownMkII.Views;
 
@@ -25,7 +23,7 @@ public sealed partial class EditorPage
         if (tab is null || NoteSecurity.Blocking) { e.Handled = true; return; }
         DataPackageView view;
         try { view = Clipboard.GetContent(); }
-        catch (Exception ex) { DiagnosticsService.LogError("Editor", "Appunti non leggibili", ex); return; }
+        catch (Exception ex) { DiagnosticsService.LogError("Editor", "Clipboard could not be read", ex); return; }
         if (!view.Contains(StandardDataFormats.StorageItems) && !view.Contains(StandardDataFormats.Bitmap) && !view.Contains(StandardDataFormats.Text))
             return;
         e.Handled = true;
@@ -46,7 +44,8 @@ public sealed partial class EditorPage
                 }
             }
 
-            if (view.Contains(StandardDataFormats.Bitmap) && IsCurrent())
+            // Attachments live in the archive, so a local file only accepts images that already exist on disk.
+            if (view.Contains(StandardDataFormats.Bitmap) && IsCurrent() && !tab.IsLocalFile)
             {
                 var path = await SaveClipboardBitmapAsync(view, tab.NoteId);
                 if (!IsCurrent()) return;
@@ -62,42 +61,30 @@ public sealed partial class EditorPage
                 return;
             }
 
-            var pasted = await view.GetTextAsync();
-            pasted = DocumentStore.NormalizeNewlines(pasted);
-            if (view.Contains(StandardDataFormats.Html) && !HtmlToMarkdown.LooksLikeMarkdown(pasted))
+            var plain = DocumentStore.NormalizeNewlines(await view.GetTextAsync());
+            string? converted = null;
+            if (view.Contains(StandardDataFormats.Html) && !HtmlToMarkdown.LooksLikeMarkdown(plain))
             {
                 try
                 {
-                    var html = await view.GetHtmlFormatAsync();
-                    var converted = HtmlToMarkdown.Convert(html);
-                    if (!string.IsNullOrWhiteSpace(converted))
+                    var markdown = HtmlToMarkdown.Convert(await view.GetHtmlFormatAsync());
+                    if (!string.IsNullOrWhiteSpace(markdown))
                     {
-                        pasted = converted;
+                        converted = markdown;
                     }
                 }
                 catch (Exception ex)
                 {
-                    DiagnosticsService.LogError("Editor", "Incolla HTML non convertito", ex);
+                    DiagnosticsService.LogError("Editor", "Pasted HTML could not be converted", ex);
                 }
             }
 
             if (!IsCurrent()) return;
-            if (MarkdownEditing.LooksLikeWebUrl(pasted))
-            {
-                ViewModel.ApplyEdit((t, s, l) => MarkdownEditing.InsertLink(t, s, l, pasted.Trim()));
-            }
-            else if (MarkdownTables.TryFromDelimited(pasted, out var table))
-            {
-                ViewModel.ApplyEdit((t, s, l) => MarkdownEditing.InsertText(t, s, l, table));
-            }
-            else
-            {
-                ViewModel.ApplyEdit((t, s, l) => MarkdownEditing.InsertText(t, s, l, pasted));
-            }
+            ViewModel.ApplyEdit((t, s, l) => SmartPaste.Apply(t, s, l, plain, converted, tab.Parsed?.Text == t ? tab.Parsed.Syntax : null));
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Editor", "Incolla come testo semplice non riuscito", ex);
+            DiagnosticsService.LogError("Editor", "Paste failed", ex);
         }
     }
 
@@ -116,20 +103,18 @@ public sealed partial class EditorPage
             handled = true;
         }
 
-        foreach (var file in files.Where(file => DocumentStore.IsMarkdown(file.Path)))
+        var documents = files.Where(file => DocumentStore.IsMarkdown(file.Path)).Select(file => file.Path).ToArray();
+        if (documents.Length == 0) return handled;
+        try
         {
-            try
-            {
-                await ViewModel.OpenPathAsync(file.Path);
-                handled = true;
-            }
-            catch (Exception ex)
-            {
-                DiagnosticsService.LogError("Editor", "Apertura del file trascinato non riuscita", ex);
-            }
+            if (documents.Length == 1 && items.Count == 1) await ViewModel.OpenLocalFileAsync(documents[0]);
+            else await ArchiveDialogs.ImportAsync(documents);
         }
-
-        return handled;
+        catch (Exception ex)
+        {
+            DiagnosticsService.LogError("Editor", "Dropped file could not be opened", ex);
+        }
+        return true;
     }
 
     private async Task<string?> SaveClipboardBitmapAsync(DataPackageView view, string? noteId)
@@ -147,6 +132,8 @@ public sealed partial class EditorPage
         // While an IME composes, Enter/Tab/brackets confirm or navigate candidates.
         if (composing || e.Key == ImeProcessKey) return;
         if (ShortcutService.TryExecute(e.Key, ViewModel, editorFocus: true)) { e.Handled = true; return; }
+        // AltGr (Ctrl+Alt) types [ { ` on many layouts: it is text input, never a shortcut.
+        if (IsAltGrDown()) { if (TryHandleAutoPair(e)) e.Handled = true; return; }
         var gesture = ShortcutService.Current(e.Key);
         var control = gesture.Modifiers.HasFlag(MarkdownMkII.Core.Editor.GestureModifiers.Control);
         var shift = gesture.Modifiers.HasFlag(MarkdownMkII.Core.Editor.GestureModifiers.Shift);
@@ -178,47 +165,33 @@ public sealed partial class EditorPage
         }
     }
 
+    // Ctrl+Insert, Shift+Delete and any other native copy of protected text need the plaintext confirmation too.
+    private void OnEditorCopying(RichEditBox sender, TextControlCopyingToClipboardEventArgs e)
+    {
+        if (ViewModel.CurrentNote?.Metadata?.IsProtected != true) return;
+        e.Handled = true;
+        CopySelection(cut: false);
+    }
+
+    private void OnEditorCutting(RichEditBox sender, TextControlCuttingToClipboardEventArgs e)
+    {
+        if (ViewModel.CurrentNote?.Metadata?.IsProtected != true) return;
+        e.Handled = true;
+        CopySelection(cut: true);
+    }
+
+    private static bool IsAltGrDown()
+    {
+        static bool Down(VirtualKey key) => Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key)
+            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        return Down(VirtualKey.RightMenu) || Down(VirtualKey.Control) && Down(VirtualKey.Menu);
+    }
+
     private bool TryHandleAutoPair(KeyRoutedEventArgs e)
         => SettingsService.Instance.Editor.AutoPairBrackets &&
            KeyboardText.FromCurrentKey((uint)e.Key, e.KeyStatus.ScanCode) is { } character &&
            MarkdownEditing.IsAutoPairKey(character) &&
            ViewModel.TryAutoPair(character);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     private void OnDragOver(object sender, DragEventArgs e)
     {
@@ -243,7 +216,7 @@ public sealed partial class EditorPage
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Editor", "Trascinamento non riuscito", ex);
+            DiagnosticsService.LogError("Editor", "Drop failed", ex);
         }
     }
 
@@ -255,7 +228,7 @@ public sealed partial class EditorPage
                 .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down)))
         {
             var delta = point.Properties.MouseWheelDelta > 0 ? 0.1 : -0.1;
-            var zoom = Math.Clamp(SettingsService.Instance.Preview.Zoom + delta, 0.7, 2.0);
+            var zoom = Math.Round(Math.Clamp(SettingsService.Instance.Preview.Zoom + delta, 0.7, 2.0), 2);
             _ = SettingsService.Instance.UpdateAsync(SettingsArea.Preview, s => s.Preview.Zoom = zoom);
             e.Handled = true;
         }

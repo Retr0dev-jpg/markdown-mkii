@@ -1,4 +1,6 @@
-﻿namespace MarkdownMkII.Core.Text;
+﻿using System.Globalization;
+
+namespace MarkdownMkII.Core.Text;
 
 public static class MarkdownSnippets
 {
@@ -21,17 +23,16 @@ public static class MarkdownSnippets
         var stamp = now ?? DateTimeOffset.Now;
         var replacement = token.ToLowerInvariant() switch
         {
-            ":date" => stamp.ToString("yyyy-MM-dd"),
-            ":time" => stamp.ToString("HH:mm"),
-            ":now" => stamp.ToString("yyyy-MM-dd HH:mm"),
+            ":date" => stamp.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            ":time" => stamp.ToString("HH:mm", CultureInfo.InvariantCulture),
+            ":now" => stamp.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
             ":uuid" => Guid.NewGuid().ToString("N")[..8],
-            ":year" => stamp.Year.ToString(),
-            ":week" => System.Globalization.ISOWeek.GetYear(stamp.DateTime)
-                + "-W"
-                + System.Globalization.ISOWeek.GetWeekOfYear(stamp.DateTime).ToString("D2"),
+            ":year" => stamp.Year.ToString(CultureInfo.InvariantCulture),
+            ":week" => MarkdownTemplates.WeeklyStem(stamp.DateTime),
+            // Only the extension goes: a note's name is its title, which may contain '/' or '\'.
             ":filename" => string.IsNullOrWhiteSpace(fileName)
                 ? null
-                : Path.GetFileNameWithoutExtension(fileName),
+                : fileName[..^Path.GetExtension(fileName).Length],
             _ => null
         };
         if (replacement is null)

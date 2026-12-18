@@ -29,45 +29,47 @@ internal static class WindowsHelloProtection
         catch { return false; }
     }
 
+    /// <summary>False also when the key cannot be checked (PIN removed, TPM reset, provider disabled), so the password stays usable.</summary>
     internal static async Task<bool> IsEnabledAsync()
     {
         var archive = await NoteArchive.Database.ArchiveIdentityAsync();
         return await Task.Run(() =>
         {
-            var credential = Read();
-            return credential?.ArchiveId == archive && CngKey.Exists(credential.KeyName, Provider);
+            if (Read() is not { } credential || credential.ArchiveId != archive) return false;
+            try { return CngKey.Exists(credential.KeyName, Provider); }
+            catch (CryptographicException ex)
+            {
+                DiagnosticsService.LogError("Security", "Windows Hello key could not be checked", ex);
+                return false;
+            }
         });
     }
 
+    /// <summary>Whether this archive has an enrollment file, whatever the state of its key.</summary>
+    internal static async Task<bool> IsEnrolledAsync()
+    {
+        var archive = await NoteArchive.Database.ArchiveIdentityAsync();
+        return await Task.Run(() => Read()?.ArchiveId == archive);
+    }
+
+    // Windows Hello prompts run outside the archive's serialization, so an open prompt never holds up saves
+    // or a lock: the archive is entered only for the password check and the wrapping, which show no UI.
     internal static async Task<bool> EnableAsync(string password, nint window)
     {
+        // Checked first, so a wrong password never leads to a Windows Hello prompt.
+        if (await NoteArchive.Database.TryWrapForDeviceAsync(password, _ => []) is null) return false;
         var archive = await NoteArchive.Database.ArchiveIdentityAsync();
         var name = System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value + "//MarkdownMkII/" + archive + "/" + Guid.NewGuid().ToString("N");
         try
         {
-            var wrapped = await NoteArchive.Database.TryWrapForDeviceAsync(password, bytes =>
+            byte[]? wrapped;
+            using (var rsa = await Task.Run(() => CreateKey(name, window)))
+                wrapped = await NoteArchive.Database.TryWrapForDeviceAsync(password, bytes => rsa.Encrypt(bytes, RSAEncryptionPadding.OaepSHA256));
+            if (wrapped is null)
             {
-                var parameters = new CngKeyCreationParameters
-                {
-                    Provider = Provider, ExportPolicy = CngExportPolicies.None,
-                    KeyUsage = CngKeyUsages.Decryption, ParentWindowHandle = window
-                };
-                parameters.Parameters.Add(new CngProperty("Length", BitConverter.GetBytes(2048), CngPropertyOptions.None));
-                parameters.Parameters.Add(new CngProperty("NgcCacheType", BitConverter.GetBytes(1), CngPropertyOptions.None));
-                using var key = CngKey.Create(CngAlgorithm.Rsa, name, parameters);
-                RequireProtectedKey(key, window);
-                using var rsa = new RSACng(key);
-                var cipher = rsa.Encrypt(bytes, RSAEncryptionPadding.OaepSHA256);
-                // Enrollment must establish that this exact provider supports OAEP and user verification.
-                var unwrapped = rsa.Decrypt(cipher, RSAEncryptionPadding.OaepSHA256);
-                try
-                {
-                    if (!CryptographicOperations.FixedTimeEquals(bytes, unwrapped)) throw new CryptographicException();
-                }
-                finally { CryptographicOperations.ZeroMemory(unwrapped); }
-                return cipher;
-            });
-            if (wrapped is null) return false;
+                await Task.Run(() => DeleteKey(name));
+                return false;
+            }
             await Task.Run(() =>
             {
                 var previous = Read();
@@ -81,18 +83,63 @@ internal static class WindowsHelloProtection
         catch { await Task.Run(() => DeleteKey(name)); throw; }
     }
 
+    // Creates the device key and proves a full round trip, which needs the Hello gesture.
+    private static RSACng CreateKey(string name, nint window)
+    {
+        var parameters = new CngKeyCreationParameters
+        {
+            Provider = Provider, ExportPolicy = CngExportPolicies.None,
+            KeyUsage = CngKeyUsages.Decryption, ParentWindowHandle = window
+        };
+        parameters.Parameters.Add(new CngProperty("Length", BitConverter.GetBytes(2048), CngPropertyOptions.None));
+        parameters.Parameters.Add(new CngProperty("NgcCacheType", BitConverter.GetBytes(1), CngPropertyOptions.None));
+        using var key = CngKey.Create(CngAlgorithm.Rsa, name, parameters);
+        RequireProtectedKey(key, window);
+        var rsa = new RSACng(key);
+        try
+        {
+            // Enrollment must establish that this exact provider supports OAEP and user verification.
+            var probe = RandomNumberGenerator.GetBytes(32);
+            var unwrapped = DecryptPinned(rsa, rsa.Encrypt(probe, RSAEncryptionPadding.OaepSHA256));
+            try
+            {
+                if (!CryptographicOperations.FixedTimeEquals(probe, unwrapped)) throw new CryptographicException();
+            }
+            finally { CryptographicOperations.ZeroMemory(unwrapped); }
+            return rsa;
+        }
+        catch { rsa.Dispose(); throw; }
+    }
+
     internal static async Task UnlockAsync(nint window)
     {
         var archive = await NoteArchive.Database.ArchiveIdentityAsync();
-        await NoteArchive.Database.UnlockWithDeviceAsync(() =>
+        var key = await Task.Run(() =>
         {
             var credential = Read();
             if (credential is null || credential.ArchiveId != archive) throw new CryptographicException();
-            using var key = CngKey.Open(credential.KeyName, Provider);
-            RequireProtectedKey(key, window);
-            using var rsa = new RSACng(key);
-            return rsa.Decrypt(credential.WrappedKey, RSAEncryptionPadding.OaepSHA256);
+            using var cng = CngKey.Open(credential.KeyName, Provider);
+            RequireProtectedKey(cng, window);
+            using var rsa = new RSACng(cng);
+            return DecryptPinned(rsa, credential.WrappedKey);
         });
+        // The archive adopts and wipes the key; the final wipe covers a failure before it does.
+        try { await NoteArchive.Database.UnlockWithDeviceAsync(() => key); }
+        finally { CryptographicOperations.ZeroMemory(key); }
+    }
+
+    // The plaintext is written straight into pinned buffers, so the GC never leaves an unwiped copy of the key.
+    private static byte[] DecryptPinned(RSA rsa, byte[] cipher)
+    {
+        var buffer = GC.AllocateArray<byte>(rsa.KeySize / 8, pinned: true);
+        try
+        {
+            if (!rsa.TryDecrypt(cipher, buffer, RSAEncryptionPadding.OaepSHA256, out var written)) throw new CryptographicException();
+            var result = GC.AllocateArray<byte>(written, pinned: true);
+            buffer.AsSpan(0, written).CopyTo(result);
+            return result;
+        }
+        finally { CryptographicOperations.ZeroMemory(buffer); }
     }
 
     private static void RequireProtectedKey(CngKey key, nint window)

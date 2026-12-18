@@ -1,13 +1,14 @@
-﻿using MarkdownMkII.Core.Models;
-using MarkdownMkII.Core.Text;
+﻿using MarkdownMkII.Core.Editor;
+using MarkdownMkII.Core.Models;
 using MarkdownMkII.Services;
+using MarkdownMkII.Services.Localization;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Shapes;
 using Windows.System;
 
 namespace MarkdownMkII.Views;
@@ -16,6 +17,7 @@ public sealed partial class EditorPage
 {
     private void ApplyViewMode(EditorViewMode mode)
     {
+        if (!isApplyingText) AnchorEditorTopLine();
         var editor = SettingsService.Instance.Editor;
         var split = mode is EditorViewMode.Split or EditorViewMode.SplitVertical;
         EditorColumn.Width = mode == EditorViewMode.Preview
@@ -31,6 +33,7 @@ public sealed partial class EditorPage
             : Visibility.Visible;
         PreviewScroller.Visibility = mode == EditorViewMode.Editor ? Visibility.Collapsed : Visibility.Visible;
         EditorSplitter.Visibility = split ? Visibility.Visible : Visibility.Collapsed;
+        LineNumberColumn.Width = editor.ShowLineNumbers ? GridLength.Auto : new GridLength(0);
         LayoutEditorPreview(mode);
         var focus = ViewModel.CurrentNote?.FocusMode == true;
         var showOutline = SettingsService.Instance.Editor.ShowOutline && !focus;
@@ -41,10 +44,14 @@ public sealed partial class EditorPage
             ? new GridLength(editor.OutlinePaneWidth)
             : new GridLength(0);
         PreviewSplitter.Visibility = showOutline ? Visibility.Visible : Visibility.Collapsed;
+        var outlineShown = OutlinePanel.Visibility == Visibility.Visible;
         OutlinePanel.Visibility = showOutline ? Visibility.Visible : Visibility.Collapsed;
+        // A note load refreshes the link panels itself once its view is set.
+        if (showOutline && !outlineShown && !isApplyingText) RefreshLinkPanels();
         MinimapColumn.Width = editor.ShowMinimap && !focus ? new GridLength(76) : new GridLength(0);
         MinimapPanel.Visibility = editor.ShowMinimap && !focus ? Visibility.Visible : Visibility.Collapsed;
         DispatcherQueue.TryEnqueue(RebuildMinimap);
+        RebuildLineNumbers();
     }
 
     private void LayoutEditorPreview(EditorViewMode mode)
@@ -90,63 +97,59 @@ public sealed partial class EditorPage
             PreviewRow.Height = new GridLength(1, GridUnitType.Star);
         }
 
-        if (EditorSplitter.Child is Rectangle bar)
+        var bar = EditorSplitterBar;
+        if (vertical)
         {
-            if (vertical)
-            {
-                bar.Width = double.NaN;
-                bar.Height = 1;
-                bar.HorizontalAlignment = HorizontalAlignment.Stretch;
-                bar.VerticalAlignment = VerticalAlignment.Center;
-            }
-            else
-            {
-                bar.Width = 1;
-                bar.Height = double.NaN;
-                bar.HorizontalAlignment = HorizontalAlignment.Center;
-                bar.VerticalAlignment = VerticalAlignment.Stretch;
-            }
+            bar.Width = double.NaN;
+            bar.Height = 1;
+            bar.HorizontalAlignment = HorizontalAlignment.Stretch;
+            bar.VerticalAlignment = VerticalAlignment.Center;
+        }
+        else
+        {
+            bar.Width = 1;
+            bar.Height = double.NaN;
+            bar.HorizontalAlignment = HorizontalAlignment.Center;
+            bar.VerticalAlignment = VerticalAlignment.Stretch;
         }
     }
 
     private void ApplyEditorSettings()
     {
         var editor = SettingsService.Instance.Editor;
-        EditorBox.TextWrapping = editor.WordWrap ? TextWrapping.Wrap : TextWrapping.NoWrap;
-        EditorBox.FontFamily = new FontFamily(editor.FontFamily);
-        EditorBox.FontSize = editor.FontSize;
+        // Setting the font, wrapping or line spacing reflows the whole document even when the value is the same.
+        var wrapping = editor.WordWrap ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        if (EditorBox.TextWrapping != wrapping) EditorBox.TextWrapping = wrapping;
+        if (EditorBox.FontFamily?.Source != editor.FontFamily) EditorBox.FontFamily = new FontFamily(editor.FontFamily);
+        if (EditorBox.FontSize != editor.FontSize) EditorBox.FontSize = editor.FontSize;
         try
         {
             var spacing = (float)Math.Clamp(editor.LineHeight <= 0 ? 1.35 : editor.LineHeight, 1.0, 2.5);
-            EditorBox.Document.GetDefaultParagraphFormat().SetLineSpacing(
-                Microsoft.UI.Text.LineSpacingRule.Multiple,
-                spacing);
+            var format = EditorBox.Document.GetDefaultParagraphFormat();
+            if (format.LineSpacingRule != Microsoft.UI.Text.LineSpacingRule.Multiple || format.LineSpacing != spacing)
+                format.SetLineSpacing(Microsoft.UI.Text.LineSpacingRule.Multiple, spacing);
         }
         catch (Exception ex)
         {
-            DiagnosticsService.LogError("Editor", "Interlinea non applicata", ex);
+            DiagnosticsService.LogError("Editor", "Line spacing could not be applied", ex);
         }
         EditorBox.IsSpellCheckEnabled = editor.SpellCheck;
         EditorBox.DisabledFormattingAccelerators = DisabledFormattingAccelerators.All;
         // History lives in TextUndoHistory; a native stack would keep extra copies of deleted text.
         EditorBox.Document.UndoLimit = 0;
-        LineNumberColumn.Width = editor.ShowLineNumbers ? GridLength.Auto : new GridLength(0);
-        LineNumberScroller.Visibility = editor.ShowLineNumbers ? Visibility.Visible : Visibility.Collapsed;
-        MinimapColumn.Width = editor.ShowMinimap ? new GridLength(76) : new GridLength(0);
-        MinimapPanel.Visibility = editor.ShowMinimap ? Visibility.Visible : Visibility.Collapsed;
         highlightTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(50, editor.HighlightDebounceMs));
         parseTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(50, SettingsService.Instance.Preview.LivePreviewDelayMs));
-        RebuildLineNumbers();
-        ApplyPreviewZoom();
+        gutterFont = default;
+        // Line numbers, outline and minimap also depend on the view and focus modes: ApplyViewMode owns them.
+        ApplyViewMode(ViewModel.CurrentNote?.ViewMode ?? EditorViewMode.Editor);
         UpdateCurrentLineHighlight();
     }
 
-    private void ApplyPreviewZoom()
+    /// <summary>The settings a rendered preview depends on; the editor font and the panes do not matter.</summary>
+    private static (double Zoom, bool RemoteImages, bool LivePreview) PreviewSettings()
     {
-        if (ViewModel.CurrentNote?.Preview is not null)
-        {
-            RefreshPreview(force: true);
-        }
+        var preview = SettingsService.Instance.Preview;
+        return (preview.Zoom, preview.LoadRemoteImages, preview.LivePreview);
     }
 
     private void RebuildMinimap()
@@ -155,7 +158,8 @@ public sealed partial class EditorPage
         var tab = ViewModel.CurrentNote;
         var height = MinimapCanvas.ActualHeight;
         var width = MinimapCanvas.ActualWidth;
-        if (tab is null || height <= 1 || width <= 1 || !SettingsService.Instance.Editor.ShowMinimap)
+        // A rebuild queued before a lock or Unloaded must not draw the text again.
+        if (tab is null || !IsLoaded || NoteSecurity.Blocking || height <= 1 || width <= 1 || !SettingsService.Instance.Editor.ShowMinimap)
         {
             MinimapCanvas.Children.Clear();
             MinimapViewport.Visibility = Visibility.Collapsed;
@@ -168,35 +172,51 @@ public sealed partial class EditorPage
             minimapText = tab.Text;
             minimapHeight = height;
             minimapWidth = width;
-            MinimapCanvas.Children.Clear();
             var map = tab.Metrics.Lines;
             miniatureExtent = Math.Min(height, Math.Max(4, map.LineCount * 4.0));
             var step = Math.Max(1, (int)Math.Ceiling(map.LineCount / 400.0));
+            var glyphHeight = Math.Max(1, Math.Min(4, miniatureExtent * step / map.LineCount));
+            minimapFont ??= new FontFamily("Cascadia Code");
+            var shown = 0;
             for (var line = 0; line < map.LineCount; line += step)
             {
                 var text = map.LineText(line);
                 if (string.IsNullOrWhiteSpace(text)) continue;
                 var heading = text.TrimStart().StartsWith('#');
-                var glyph = new TextBlock
+                TextBlock glyph;
+                if (shown < MinimapCanvas.Children.Count) glyph = (TextBlock)MinimapCanvas.Children[shown];
+                else
                 {
-                    Text = text[..Math.Min(text.Length, 90)].Replace("\t", "  "),
-                    FontFamily = new FontFamily("Cascadia Code"),
-                    FontSize = 3,
-                    LineHeight = 4,
-                    MaxWidth = width,
-                    MaxHeight = Math.Max(1, Math.Min(4, miniatureExtent * step / map.LineCount)),
-                    TextWrapping = TextWrapping.NoWrap,
-                    Foreground = EditorBox.Foreground,
-                    FontWeight = heading ? FontWeights.Bold : FontWeights.Normal,
-                    Opacity = heading ? 0.9 : 0.6,
-                    IsHitTestVisible = false
-                };
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(glyph, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+                    glyph = new TextBlock { FontFamily = minimapFont, FontSize = 3, LineHeight = 4, TextWrapping = TextWrapping.NoWrap, IsHitTestVisible = false };
+                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(glyph, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+                    MinimapCanvas.Children.Add(glyph);
+                }
+                glyph.Text = text[..Math.Min(text.Length, 90)].Replace("\t", "  ");
+                glyph.MaxWidth = width;
+                glyph.MaxHeight = glyphHeight;
+                glyph.Foreground = EditorBox.Foreground;
+                glyph.FontWeight = heading ? FontWeights.Bold : FontWeights.Normal;
+                glyph.Opacity = heading ? 0.9 : 0.6;
                 Canvas.SetTop(glyph, line / (double)map.LineCount * miniatureExtent);
-                MinimapCanvas.Children.Add(glyph);
+                shown++;
             }
+            while (MinimapCanvas.Children.Count > shown) MinimapCanvas.Children.RemoveAt(MinimapCanvas.Children.Count - 1);
         }
         UpdateMinimapViewport();
+    }
+
+    // Typing changes the text on every key: rebuild the miniature once the text settles.
+    private void ScheduleMinimap()
+    {
+        if (minimapTimer is null)
+        {
+            minimapTimer = DispatcherQueue.CreateTimer();
+            minimapTimer.IsRepeating = false;
+            minimapTimer.Interval = TimeSpan.FromMilliseconds(400);
+            minimapTimer.Tick += (_, _) => RebuildMinimap();
+        }
+        minimapTimer.Stop();
+        minimapTimer.Start();
     }
 
     private void UpdateMinimapViewport()
@@ -213,20 +233,24 @@ public sealed partial class EditorPage
 
     private void OnMinimapSizeChanged(object sender, SizeChangedEventArgs e) => RebuildMinimap();
 
+    private double? minimapTarget;
+
+    // Like a scrollbar: only the view moves, never the caret or the focus, and at most once per frame.
     private void NavigateMinimap(PointerRoutedEventArgs e)
     {
-        if (ViewModel.CurrentNote is not { } tab || miniatureExtent <= 0) return;
-        var ratio = Math.Clamp(e.GetCurrentPoint(MinimapCanvas).Position.Y / miniatureExtent, 0, 1);
-        if (tab.ViewMode == EditorViewMode.Preview)
-            PreviewScroller.ChangeView(null, ratio * PreviewScroller.ScrollableHeight, null, true);
-        else
-        {
-            var map = tab.Metrics.Lines;
-            ViewModel.GoToSourceLine((int)(ratio * Math.Max(0, map.LineCount - 1)));
-            editorScroller?.ChangeView(null, ratio * editorScroller.ScrollableHeight, null, true);
-        }
-        UpdateMinimapViewport();
+        if (ViewModel.CurrentNote is null || miniatureExtent <= 0) return;
+        minimapTarget = Math.Clamp(e.GetCurrentPoint(MinimapCanvas).Position.Y / miniatureExtent, 0, 1);
+        anchorHeld = false;
+        QueueFrame(FrameWork.Minimap);
         e.Handled = true;
+    }
+
+    private void ApplyMinimapTarget()
+    {
+        if (minimapTarget is not { } ratio || ViewModel.CurrentNote is not { } tab) return;
+        minimapTarget = null;
+        var scroller = tab.ViewMode == EditorViewMode.Preview ? PreviewScroller : editorScroller;
+        scroller?.ChangeView(null, ratio * scroller.ScrollableHeight, null, true);
     }
 
     private void OnMinimapPressed(object sender, PointerRoutedEventArgs e)
@@ -237,7 +261,8 @@ public sealed partial class EditorPage
 
     private void OnMinimapMoved(object sender, PointerRoutedEventArgs e)
     {
-        if (draggingMinimap) NavigateMinimap(e);
+        // A release outside the window (Alt+Tab, a dialog) can leave the drag flag set: hovering must not scroll.
+        if (draggingMinimap && e.GetCurrentPoint(MinimapCanvas).IsInContact) NavigateMinimap(e);
     }
 
     private void OnMinimapReleased(object sender, PointerRoutedEventArgs e)
@@ -246,15 +271,22 @@ public sealed partial class EditorPage
         MinimapCanvas.ReleasePointerCapture(e.Pointer);
     }
 
-    private void OnStatusPathTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
-        => _ = ViewModel.RenameAsync();
-    private void OnStatusLineTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
-        => _ = ViewModel.GoToLineCommand.ExecuteAsync(null);
-    private void OnRetrySave(object sender, RoutedEventArgs e)
-        => _ = ViewModel.FlushAsync();
+    private void InitializeStatusActions()
+    {
+        var goToLine = Strings.T("GoToLine");
+        ToolTipService.SetToolTip(StatusLineButton, goToLine);
+        AutomationProperties.SetHelpText(StatusLineButton, goToLine);
+    }
 
-    private void OnStatusIssuesTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
-        => ViewModel.GoToNextIssue();
+    private void OnStatusPathClick(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.CurrentNote?.FilePath is { } path) LocalFileLauncher.RevealInExplorer(path);
+        else _ = SafeTask.RunAsync("Editor", ViewModel.RenameAsync);
+    }
+    private void OnStatusLineClick(object sender, RoutedEventArgs e)
+        => _ = SafeTask.RunAsync("Editor", () => ViewModel.GoToLineCommand.ExecuteAsync(null));
+    private void OnRetrySave(object sender, RoutedEventArgs e)
+        => _ = SafeTask.RunAsync("Editor", () => ViewModel.FlushAsync());
 
     private void OnEditorWheel(object sender, PointerRoutedEventArgs e)
     {
@@ -276,26 +308,25 @@ public sealed partial class EditorPage
 
     private void OnEditorSplitterPressed(object sender, PointerRoutedEventArgs e)
         => BeginSplit(
+            Splitter.EditorPreview,
             EditorPreviewHost,
-            0,
-            2,
             e,
             (UIElement)sender,
             ViewModel.CurrentNote?.ViewMode == EditorViewMode.SplitVertical);
 
     private void OnPreviewSplitterPressed(object sender, PointerRoutedEventArgs e)
-        => BeginSplit(WorkGrid, 0, 2, e, (UIElement)sender, false);
+        => BeginSplit(Splitter.Outline, WorkGrid, e, (UIElement)sender, false);
 
-    private void BeginSplit(Grid host, int left, int right, PointerRoutedEventArgs e, UIElement source, bool rows)
+    private void BeginSplit(Splitter kind, Grid host, PointerRoutedEventArgs e, UIElement source, bool rows)
     {
         isSplitting = true;
+        splitKind = kind;
         splitGrid = host;
         splitUsesRows = rows;
-        splitLeft = left;
-        splitRight = right;
-        lastSplitX = rows
+        lastSplitX = splitStartX = rows
             ? e.GetCurrentPoint(host).Position.Y
             : e.GetCurrentPoint(host).Position.X;
+        splitStartWidth = OutlineWidth();
         source.CapturePointer(e.Pointer);
         e.Handled = true;
     }
@@ -310,28 +341,82 @@ public sealed partial class EditorPage
         var position = splitUsesRows
             ? e.GetCurrentPoint(splitGrid).Position.Y
             : e.GetCurrentPoint(splitGrid).Position.X;
+        if (splitKind == Splitter.Outline)
+        {
+            // Only the outline column moves: the work area keeps its star width and follows the window.
+            OutlineColumn.Width = new GridLength(PaneSplit.DragOutline(splitStartWidth, position - splitStartX));
+            e.Handled = true;
+            return;
+        }
+
         var delta = position - lastSplitX;
         lastSplitX = position;
+        var (editorSize, previewSize) = MovedEditorSplit(splitUsesRows, delta);
         if (splitUsesRows)
         {
-            var left = splitGrid.RowDefinitions[splitLeft];
-            var right = splitGrid.RowDefinitions[splitRight];
-            var leftSize = Math.Max(80, left.ActualHeight + delta);
-            var rightSize = Math.Max(80, right.ActualHeight - delta);
-            left.Height = new GridLength(leftSize);
-            right.Height = new GridLength(rightSize);
+            EditorRow.Height = new GridLength(editorSize);
+            PreviewRow.Height = new GridLength(previewSize);
         }
         else
         {
-            var left = splitGrid.ColumnDefinitions[splitLeft];
-            var right = splitGrid.ColumnDefinitions[splitRight];
-            var leftWidth = Math.Max(left.MinWidth, left.ActualWidth + delta);
-            var rightWidth = Math.Max(right.MinWidth, right.ActualWidth - delta);
-            left.Width = new GridLength(leftWidth);
-            right.Width = new GridLength(rightWidth);
+            EditorColumn.Width = new GridLength(editorSize);
+            PreviewColumn.Width = new GridLength(previewSize);
         }
 
         e.Handled = true;
+    }
+
+    /// <summary>Editor and preview sizes once their splitter moves <paramref name="delta"/> pixels; stacked panes keep 80 px.</summary>
+    private (double Editor, double Preview) MovedEditorSplit(bool rows, double delta) => rows
+        ? (Math.Max(80, EditorRow.ActualHeight + delta), Math.Max(80, PreviewRow.ActualHeight - delta))
+        : (Math.Max(EditorColumn.MinWidth, EditorColumn.ActualWidth + delta), Math.Max(PreviewColumn.MinWidth, PreviewColumn.ActualWidth - delta));
+
+    private const double SplitterKeyStep = 16;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? splitSaveTimer;
+    private SplitLayout pendingSplitSave;
+
+    // The arrow keys move a focused splitter like a short drag: left and right, or up and down while the panes are stacked.
+    private void OnSplitterKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        var outline = ReferenceEquals(sender, PreviewSplitter);
+        var rows = !outline && ViewModel.CurrentNote?.ViewMode == EditorViewMode.SplitVertical;
+        var direction = e.Key switch
+        {
+            VirtualKey.Left when !rows => -1,
+            VirtualKey.Right when !rows => 1,
+            VirtualKey.Up when rows => -1,
+            VirtualKey.Down when rows => 1,
+            _ => 0
+        };
+        if (direction == 0 || isSplitting) return;
+        e.Handled = true;
+        var delta = direction * SplitterKeyStep;
+        var (editorSize, previewSize) = outline ? (0d, 0d) : MovedEditorSplit(rows, delta);
+        var layout = ApplySplit(
+            outline ? Splitter.Outline : Splitter.EditorPreview,
+            editorSize,
+            previewSize,
+            outline ? PaneSplit.DragOutline(OutlineWidth(), delta) : OutlineWidth());
+
+        // A held key repeats many times a second: save once the keys rest, as a drag saves once released.
+        pendingSplitSave = new(
+            layout.EditorStar ?? pendingSplitSave.EditorStar,
+            layout.PreviewStar ?? pendingSplitSave.PreviewStar,
+            layout.OutlineWidth ?? pendingSplitSave.OutlineWidth);
+        if (splitSaveTimer is null)
+        {
+            splitSaveTimer = DispatcherQueue.CreateTimer();
+            splitSaveTimer.IsRepeating = false;
+            splitSaveTimer.Interval = TimeSpan.FromMilliseconds(400);
+            splitSaveTimer.Tick += (_, _) =>
+            {
+                SaveSplit(pendingSplitSave);
+                pendingSplitSave = default;
+            };
+        }
+
+        splitSaveTimer.Stop();
+        splitSaveTimer.Start();
     }
 
     private void OnSplitterReleased(object sender, PointerRoutedEventArgs e)
@@ -356,36 +441,52 @@ public sealed partial class EditorPage
 
         isSplitting = false;
         splitGrid = null;
-        double editorStar;
-        var previewStar = 1d;
-        if (ViewModel.CurrentNote?.ViewMode == EditorViewMode.SplitVertical)
+        var vertical = ViewModel.CurrentNote?.ViewMode == EditorViewMode.SplitVertical;
+        SaveSplit(ApplySplit(
+            splitKind,
+            vertical ? EditorRow.ActualHeight : EditorColumn.ActualWidth,
+            vertical ? PreviewRow.ActualHeight : PreviewColumn.ActualWidth,
+            OutlineWidth()));
+    }
+
+    /// <summary>Sets the panes to what a moved splitter leaves: the editor/preview ratio in stars, or the outline width.</summary>
+    private SplitLayout ApplySplit(Splitter kind, double editorSize, double previewSize, double outlineWidth)
+    {
+        var mode = ViewModel.CurrentNote?.ViewMode ?? EditorViewMode.Editor;
+        var layout = PaneSplit.End(kind, mode, OutlinePanel.Visibility == Visibility.Visible, editorSize, previewSize, outlineWidth);
+        if (layout is { EditorStar: { } editorStar, PreviewStar: { } previewStar })
         {
-            var editorHeight = Math.Max(1, EditorRow.ActualHeight);
-            var previewHeight = Math.Max(1, PreviewRow.ActualHeight);
-            var totalHeight = editorHeight + previewHeight;
-            editorStar = Math.Clamp(editorHeight / totalHeight * 2, 0.2, 8);
-            previewStar = Math.Clamp(previewHeight / totalHeight * 2, 0.2, 8);
-            EditorRow.Height = new GridLength(editorStar, GridUnitType.Star);
-            PreviewRow.Height = new GridLength(previewStar, GridUnitType.Star);
-        }
-        else
-        {
-            var editorWidth = Math.Max(1, EditorColumn.ActualWidth);
-            var previewWidth = Math.Max(1, PreviewColumn.ActualWidth);
-            var total = editorWidth + previewWidth;
-            editorStar = Math.Clamp(editorWidth / total * 2, 0.2, 8);
-            previewStar = Math.Clamp(previewWidth / total * 2, 0.2, 8);
-            EditorColumn.Width = new GridLength(editorStar, GridUnitType.Star);
-            PreviewColumn.Width = new GridLength(previewStar, GridUnitType.Star);
+            if (mode == EditorViewMode.SplitVertical)
+            {
+                EditorRow.Height = new GridLength(editorStar, GridUnitType.Star);
+                PreviewRow.Height = new GridLength(previewStar, GridUnitType.Star);
+            }
+            else
+            {
+                EditorColumn.Width = new GridLength(editorStar, GridUnitType.Star);
+                PreviewColumn.Width = new GridLength(previewStar, GridUnitType.Star);
+            }
         }
 
-        var outline = Math.Clamp(OutlineColumn.ActualWidth, 140, 480);
-        OutlineColumn.Width = new GridLength(outline);
-        _ = SettingsService.Instance.UpdateStateAsync(s =>
-        {
-            s.Editor.EditorPaneStar = editorStar;
-            s.Editor.PreviewPaneStar = previewStar;
-            s.Editor.OutlinePaneWidth = outline;
-        });
+        if (layout.OutlineWidth is { } outline) OutlineColumn.Width = new GridLength(outline);
+        return layout;
     }
+
+    private static void SaveSplit(SplitLayout layout)
+    {
+        if (layout is { EditorStar: { } editorStar, PreviewStar: { } previewStar })
+        {
+            _ = SettingsService.Instance.UpdateStateAsync(s =>
+            {
+                s.Editor.EditorPaneStar = editorStar;
+                s.Editor.PreviewPaneStar = previewStar;
+            });
+        }
+
+        if (layout.OutlineWidth is { } outline)
+            _ = SettingsService.Instance.UpdateStateAsync(s => s.Editor.OutlinePaneWidth = outline);
+    }
+
+    // The width set during a drag, which layout may not have measured yet.
+    private double OutlineWidth() => OutlineColumn.Width.IsAbsolute ? OutlineColumn.Width.Value : OutlineColumn.ActualWidth;
 }

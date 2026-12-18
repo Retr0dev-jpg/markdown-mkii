@@ -67,7 +67,7 @@ public sealed record ListBlockIr(
             return Math.Max(1, total);
         }
 
-        return int.TryParse(start, out var parsed) ? parsed : 1;
+        return 1;
     }
 
     private static string Alphabetic(int number)
@@ -200,8 +200,6 @@ public sealed record LineBreakInline(bool IsHard) : PreviewInline;
 
 /// <summary>Inline formula, laid out at <see cref="RenderCache.MathFontSize"/>; its depth aligns it to the text baseline.</summary>
 public sealed record MathInline(string Expression, MathLayout Layout) : PreviewInline;
-
-public sealed record HtmlInlineStub(string Tag) : PreviewInline;
 
 public sealed record FootnoteRefInline(string Label) : PreviewInline;
 

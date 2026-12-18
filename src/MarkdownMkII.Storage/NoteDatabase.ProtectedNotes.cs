@@ -1,22 +1,40 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using Microsoft.Data.Sqlite;
 
 namespace MarkdownMkII.Storage;
 
 public sealed partial class NoteDatabase
 {
-    public Task<bool> HasProtectedContentAsync(string id) => Read(db =>
+    public Task<bool> HasProtectedContentAsync(string id) => HasProtectedContentAsync([id]);
+
+    /// <summary>
+    /// True when a note of the selection is protected, links a protected attachment, or embeds a note. One read
+    /// for the whole selection; a protected note answers before any text is parsed.
+    /// </summary>
+    public Task<bool> HasProtectedContentAsync(IReadOnlyCollection<string> ids)
     {
-        if (Protected(db, id)) return true;
-        var text = Scalar(db, "SELECT Markdown FROM Notes WHERE Id=$id", ("$id", id)) as string ?? "";
-        if (AttachmentIds(text).Any(asset => Scalar(db, "SELECT OwnerId FROM Attachments WHERE Id=$id", ("$id", asset)) is string)) return true;
-        // An ordinary note can embed a protected note; treat external rendering as an export too.
-        return MarkdownMkII.Core.Markdown.WikiLinks.Find(text).Any(link => link.IsEmbed);
-    });
+        var requested = System.Text.Json.JsonSerializer.Serialize(ids.Distinct().ToArray());
+        return Read(db =>
+        {
+            const string selection = "FROM json_each($ids) i JOIN Notes n ON n.Id=i.value";
+            if (Scalar(db, $"SELECT 1 {selection} WHERE n.Protected<>0 LIMIT 1", ("$ids", requested)) is not null) return true;
+            using var cmd = Command(db, $"SELECT n.Markdown {selection} WHERE n.Protected=0", ("$ids", requested));
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                var text = r.GetValue(0) as string ?? "";
+                // An ordinary note can embed a protected note; treat external rendering as an export too.
+                if (MarkdownMkII.Core.Markdown.WikiLinks.Find(text).Any(link => link.IsEmbed)
+                    || AttachmentIds(text).Any(asset => Scalar(db, "SELECT OwnerId FROM Attachments WHERE Id=$id", ("$id", asset)) is string))
+                    return true;
+            }
+            return false;
+        });
+    }
 
     private string CanonicalizeProtectedAttachments(SqliteConnection db, string id, string text)
     {
-        var metadata = ReadMetadata(db, id);
+        var (metadata, rebuilt) = EditableMetadata(db, id);
         var aliases = metadata.AttachmentAliases is null ? new Dictionary<string, string>() : new Dictionary<string, string>(metadata.AttachmentAliases);
         var introduced = new HashSet<string>();
         foreach (var asset in AttachmentIds(text).Distinct())
@@ -28,20 +46,22 @@ public sealed partial class NoteDatabase
             finally { CryptographicOperations.ZeroMemory(source.Value.Bytes); }
         }
         var canonical = RewriteAttachments(text, aliases);
-        if (introduced.Count > 0)
-        {
-            PutMetadata(db, id, metadata with { AttachmentAliases = aliases });
-            RemoveUnusedPublicAssets(db, introduced);
-        }
+        // A rebuilt record is stored before the save reads it back.
+        if (introduced.Count > 0 || rebuilt) PutMetadata(db, id, metadata with { AttachmentAliases = aliases });
+        if (introduced.Count > 0) RemoveUnusedPublicAssets(db, introduced);
         return canonical;
     }
 
     public Task SetPrivateCategoryAsync(string id, string name) => Write(db =>
     {
         RequireAccess(db, id);
-        var value = ReadMetadata(db, id);
+        var value = EditableMetadata(db, id).Value;
         name = CleanLabel(name);
-        var existing = Scalar(db, "SELECT Id FROM CatalogCategories WHERE normalize_label(Name)=$name LIMIT 1", ("$name", Normalize(name))) as string;
+        // An existing category keeps its own spelling, so one id never shows under two names.
+        string? existing = null;
+        using (var cmd = Command(db, "SELECT Id,Name FROM CatalogCategories WHERE normalize_label(Name)=$name LIMIT 1", ("$name", Normalize(name))))
+        using (var r = cmd.ExecuteReader())
+            if (r.Read()) (existing, name) = (r.GetString(0), r.GetString(1));
         PutMetadata(db, id, value with { CategoryId = existing ?? Id(), Category = name });
         Execute(db, "UPDATE Notes SET Modified=$now WHERE Id=$id", ("$now", Now()), ("$id", id));
         return true;
@@ -57,7 +77,7 @@ public sealed partial class NoteDatabase
         var key = SecretMemory.Random(32);
         try
         {
-            if (noteKeys.Remove(id, out var oldKey)) CryptographicOperations.ZeroMemory(oldKey);
+            ForgetNoteKey(id);
             noteKeys[id] = SecretMemory.Copy(key, resident: true);
             Execute(db, "UPDATE Notes SET Protected=1,WrappedKey=$key WHERE Id=$id", ("$id", id), ("$key", NoteCipher.Encrypt(Master, key, Context(id, "key"))));
             var map = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -76,10 +96,11 @@ public sealed partial class NoteDatabase
             foreach (var revision in revisions)
                 Execute(db, "UPDATE Revisions SET Markdown='',Cipher=$cipher WHERE Id=$revision", ("$revision", revision.Id),
                     ("$cipher", NoteCipher.EncryptText(key, RewriteAttachments(revision.Markdown, map), Context(id, "revision:" + revision.Id))));
-            PutMetadata(db, id, new(note.Summary.Title, note.Summary.Favorite, note.Summary.Color, note.Summary.CategoryId, note.Summary.Category, note.Summary.Tags.ToArray(), ExtractLinks(body).ToArray()));
+            // Only this note's public labels can lose their last user here.
+            if (hideDetails) RemovePublicDetails(db, "Id=$id", ("$id", id));
+            PutMetadata(db, id, new(note.Summary.Title, note.Summary.Favorite, note.Summary.Color, note.Summary.Category is null ? null : note.Summary.CategoryId, note.Summary.Category, note.Summary.Tags.ToArray(), ExtractLinks(body).ToArray()));
             Execute(db, "DELETE FROM NoteLinks WHERE NoteId=$id; DELETE FROM ImportSources WHERE NoteId=$id", ("$id", id));
             RemoveUnusedPublicAssets(db, map.Keys);
-            if (hideDetails) CleanPrivateLabels(db);
         }
         finally { CryptographicOperations.ZeroMemory(key); }
     }
@@ -89,7 +110,7 @@ public sealed partial class NoteDatabase
     {
         if (!Protected(db, noteId)) return;
         var note = Get(db, noteId)!;
-        var metadata = ReadMetadata(db, noteId);
+        var metadata = EditableMetadata(db, noteId).Value;
         var revisions = ReadRevisions(db, noteId);
         var map = new Dictionary<string, string>();
         foreach (var asset in AttachmentIds(note.Markdown).Concat(revisions.SelectMany(r => AttachmentIds(r.Markdown))).Distinct())
@@ -109,6 +130,7 @@ public sealed partial class NoteDatabase
         Execute(db, "DELETE FROM Attachments WHERE OwnerId=$id", ("$id", noteId));
         Execute(db, "DELETE FROM session.Metadata WHERE Id=$id; DELETE FROM session.Search WHERE Id=$id; DELETE FROM session.Links WHERE NoteId=$id; DELETE FROM session.Tags WHERE NoteId=$id", ("$id", noteId));
         IndexLinks(db, noteId, body);
+        ForgetNoteKey(noteId);
     }
 
     public Task<NoteDocument> DuplicateAsync(string sourceId, string title) => Write(db => Duplicate(db, sourceId, title));
@@ -142,7 +164,7 @@ public sealed partial class NoteDatabase
                 }
                 var body = RewriteAttachments(source.Markdown, map);
                 Execute(db, "UPDATE Notes SET Cipher=$cipher WHERE Id=$id", ("$id", id), ("$cipher", NoteCipher.EncryptText(key, body, BodyContext(id, 1))));
-                PutMetadata(db, id, new(title, source.Summary.Favorite, source.Summary.Color, source.Summary.CategoryId, source.Summary.Category, source.Summary.Tags.ToArray(), ExtractLinks(body).ToArray()));
+                PutMetadata(db, id, new(title, source.Summary.Favorite, source.Summary.Color, source.Summary.Category is null ? null : source.Summary.CategoryId, source.Summary.Category, source.Summary.Tags.ToArray(), ExtractLinks(body).ToArray()));
                 Checkpoint(db, id, body, true);
             }
             finally { CryptographicOperations.ZeroMemory(key); }
@@ -191,22 +213,24 @@ public sealed partial class NoteDatabase
         return text;
     }
 
+    // A removed plaintext copy stays in free pages until the cleanup runs.
     private static void RemoveUnusedPublicAssets(SqliteConnection db, IEnumerable<string> candidates)
     {
-        var unused = candidates.ToHashSet(StringComparer.Ordinal);
-        using (var cmd = Command(db, "SELECT Markdown FROM Notes WHERE Protected=0 UNION ALL SELECT r.Markdown FROM Revisions r JOIN Notes n ON n.Id=r.NoteId WHERE n.Protected=0"))
-        using (var r = cmd.ExecuteReader())
-            while (r.Read() && unused.Count > 0) unused.ExceptWith(AttachmentIds(r.GetString(0)));
-        var removed = 0;
-        foreach (var id in unused)
-            removed += Execute(db, "DELETE FROM Attachments WHERE Id=$id AND OwnerId IS NULL", ("$id", id));
-        if (removed > 0) Execute(db, "UPDATE Protection SET Maintenance=1 WHERE Id=1");
+        if (RemoveOrphanedAttachments(db, candidates) > 0) Execute(db, "UPDATE Protection SET Maintenance=1 WHERE Id=1");
     }
 
     private string AddProtectedAttachment(SqliteConnection db, string noteId, string name, byte[] bytes) => WithNoteKey(db, noteId, key =>
     {
-        // Keyed identifiers deduplicate within a note without exposing public content hashes.
-        var digest = HMACSHA256.HashData(key, bytes);
+        // Keyed identifiers deduplicate within a note without exposing public content hashes. Their HMAC key is
+        // derived, so the note key itself is only ever an AES-GCM key.
+        var idKey = SecretMemory.Pinned(32);
+        byte[] digest;
+        try
+        {
+            HKDF.DeriveKey(HashAlgorithmName.SHA256, key, idKey, ReadOnlySpan<byte>.Empty, "MarkdownMkII:asset-id"u8);
+            digest = HMACSHA256.HashData(idKey, bytes);
+        }
+        finally { CryptographicOperations.ZeroMemory(idKey); }
         var id = "p-" + noteId + "-" + Convert.ToHexString(digest).ToLowerInvariant();
         Execute(db, "INSERT OR IGNORE INTO Attachments(Id,Name,Data,OwnerId,CipherName) VALUES($id,'',$data,$owner,$name)",
             ("$id", id), ("$owner", noteId), ("$data", NoteCipher.EncryptPadded(key, bytes, Context(noteId, "asset:" + id))),

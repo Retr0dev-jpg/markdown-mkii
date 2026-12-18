@@ -6,21 +6,42 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
-    <PackageReference Include="xunit" Version="2.9.3" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/MarkdownMkII.Core/MarkdownMkII.Core.csproj" />
     <ProjectReference Include="../../src/MarkdownMkII.Storage/MarkdownMkII.Storage.csproj" />
     <Compile Include="../../src/MarkdownMkII.App/ViewModels/NoteEditorViewModel.cs" Link="ViewModels/NoteEditorViewModel.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/ViewModels/EditorRules.cs" Link="ViewModels/EditorRules.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/ViewModels/CommandPresentation.cs" Link="ViewModels/CommandPresentation.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/ViewModels/SettingsViewModel.cs" Link="ViewModels/SettingsViewModel.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Views/EditorPageRules.cs" Link="Views/EditorPageRules.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/SettingsService.cs" Link="Services/SettingsService.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/Localization/ResourceKey.cs" Link="Services/Localization/ResourceKey.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Editor/EditorContext.cs" Link="Editor/EditorContext.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Editor/HighlightSpans.cs" Link="Editor/HighlightSpans.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Preview/PreviewLinks.cs" Link="Preview/PreviewLinks.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Preview/CodeRuns.cs" Link="Preview/CodeRuns.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Preview/EmbedContextBuilder.cs" Link="Preview/EmbedContextBuilder.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Preview/PreviewSnapshot.cs" Link="Preview/PreviewSnapshot.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Preview/SceneColor.cs" Link="Preview/SceneColor.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Services/AttachmentFiles.cs" Link="Services/AttachmentFiles.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/RecoveryDocument.cs" Link="Services/RecoveryDocument.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Services/FileCleanup.cs" Link="Services/FileCleanup.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Services/IdleLock.cs" Link="Services/IdleLock.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Services/PasswordThrottle.cs" Link="Services/PasswordThrottle.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Services/LogRedaction.cs" Link="Services/LogRedaction.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/SettingsChangedEventArgs.cs" Link="Services/SettingsChangedEventArgs.cs" />
     <Compile Include="../../src/MarkdownMkII.App/Services/Interop/IntegrityAnchorStore.cs" Link="Services/Interop/IntegrityAnchorStore.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Services/Interop/KeyboardText.cs" Link="Services/Interop/KeyboardText.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Services/ExportPaths.cs" Link="Services/ExportPaths.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Services/ShortcutGestures.cs" Link="Services/ShortcutGestures.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Services/ErrorMessages.cs" Link="Services/ErrorMessages.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Services/AppLinks.cs" Link="Services/AppLinks.cs" />
+    <Compile Include="../../src/MarkdownMkII.App/Services/Localization/LocalizationService.Languages.cs" Link="Services/Localization/LocalizationService.Languages.cs" />
   </ItemGroup>
 </Project>

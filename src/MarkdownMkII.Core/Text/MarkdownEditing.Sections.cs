@@ -1,4 +1,6 @@
-﻿namespace MarkdownMkII.Core.Text;
+﻿using System.Text.RegularExpressions;
+
+namespace MarkdownMkII.Core.Text;
 
 public static partial class MarkdownEditing
 {
@@ -41,42 +43,38 @@ public static partial class MarkdownEditing
         }
 
         OutlineNode? sibling = null;
-        if (direction < 0)
+        var step = direction < 0 ? -1 : 1;
+        for (var i = index + step; i >= 0 && i < outline.Count; i += step)
         {
-            for (var i = index - 1; i >= 0; i--)
+            // A heading in a quote or list item has its section inside that block: it is a sibling only of nested
+            // headings before the next top-level one, and top-level sections step over it.
+            if (outline[i].Nested != current.Nested)
             {
-                if (outline[i].Level < current.Level)
+                if (current.Nested)
                 {
                     break;
                 }
 
-                if (outline[i].Level == current.Level)
-                {
-                    sibling = outline[i];
-                    break;
-                }
+                continue;
             }
-        }
-        else
-        {
-            for (var i = index + 1; i < outline.Count; i++)
-            {
-                if (outline[i].Level < current.Level)
-                {
-                    break;
-                }
 
-                if (outline[i].Level == current.Level)
-                {
-                    sibling = outline[i];
-                    break;
-                }
+            if (outline[i].Level < current.Level)
+            {
+                break;
+            }
+
+            if (outline[i].Level == current.Level)
+            {
+                sibling = outline[i];
+                break;
             }
         }
 
+        // Inside a section, null would make Alt+Up/Down move the heading line alone out of its section.
+        var unchanged = new EditResult(text, Math.Clamp(start, 0, text.Length), 0);
         if (sibling is null)
         {
-            return null;
+            return unchanged;
         }
 
         var first = current.SourceLine <= sibling.SourceLine ? current : sibling;
@@ -87,15 +85,16 @@ public static partial class MarkdownEditing
         var bEnd = map.OffsetOfLine(second.SourceEndLine + 1);
         if (aEnd > bStart)
         {
-            return null;
+            return unchanged;
         }
 
-        var blockA = EnsureTrailingNewline(text[aStart..aEnd]);
-        var blockB = EnsureTrailingNewline(text[bStart..bEnd]);
+        var newline = PreferredNewline(text);
+        var blockA = EnsureTrailingNewline(text[aStart..aEnd], newline);
+        var blockB = EnsureTrailingNewline(text[bStart..bEnd], newline);
         var middle = text[aEnd..bStart];
         var rebuilt = text[..aStart] + blockB + middle + blockA + text[bEnd..];
         var caret = direction < 0 ? aStart : aStart + blockB.Length + middle.Length;
-        return new EditResult(rebuilt, Math.Clamp(caret, 0, rebuilt.Length), 0);
+        return Selected(rebuilt, Math.Clamp(caret, 0, rebuilt.Length), 0);
     }
 
     public static EditResult? SelectHeadingSection(string text, int start)
@@ -134,14 +133,11 @@ public static partial class MarkdownEditing
         }
 
         var block = text.Substring(selected.Value.SelectionStart, selected.Value.SelectionLength);
-        if (!block.EndsWith('\n'))
-        {
-            block += "\n";
-        }
-
         var insertAt = selected.Value.SelectionStart + selected.Value.SelectionLength;
-        var rebuilt = text[..insertAt] + block + text[insertAt..];
-        return new EditResult(rebuilt, insertAt, block.Length);
+        // The last section of a note often has no final line break: the copy then starts on a new line.
+        var separator = block.EndsWith('\n') || block.EndsWith('\r') ? string.Empty : PreferredNewline(text);
+        var rebuilt = text[..insertAt] + separator + block + text[insertAt..];
+        return new EditResult(rebuilt, insertAt + separator.Length, block.Length);
     }
 
     public static EditResult WrapDetails(string text, int start, int length, string? summary = null)
@@ -159,14 +155,23 @@ public static partial class MarkdownEditing
         {
             var first = selected.Split('\n')[0].Trim().TrimStart('#', '-', '*', ' ');
             title = first.Length == 0 ? "Details" : first;
-            if (title.Length > 80)
+            var characters = new System.Globalization.StringInfo(title);
+            if (characters.LengthInTextElements > 80)
             {
-                title = title[..80].Trim();
+                title = characters.SubstringByTextElements(0, 80).Trim();
             }
+
+            // The text becomes HTML element content.
+            title = title.Replace("&", "&amp;", StringComparison.Ordinal)
+                .Replace("<", "&lt;", StringComparison.Ordinal)
+                .Replace(">", "&gt;", StringComparison.Ordinal);
         }
 
-        var wrapped = "<details>\n<summary>" + title + "</summary>\n\n" + selected + "\n</details>\n";
-        return Replace(text, start, length, wrapped, start, wrapped.Length);
+        var newline = PreferredNewline(text);
+        // An HTML block starts only at a line start and ends at a blank line, so text after it needs one.
+        var (before, after) = BlockLineBreaks(text, start, start + length, newline);
+        var wrapped = "<details>" + newline + "<summary>" + title + "</summary>" + newline + newline + selected + newline + "</details>" + newline;
+        return Replace(text, start, length, before + wrapped + after, start + before.Length, wrapped.Length);
     }
 
     public static EditResult? UnwrapDetails(string text, int start)
@@ -178,69 +183,93 @@ public static partial class MarkdownEditing
         }
 
         start = Math.Clamp(start, 0, text.Length);
-        var searchFrom = text.Length == 0 ? 0 : Math.Min(start, text.Length - 1);
-        var open = text.LastIndexOf("<details>", searchFrom, StringComparison.OrdinalIgnoreCase);
-        if (open < 0)
+        var map = new LineMap(text);
+        var code = MarkdownFence.CodeLines(map);
+        var opened = new Stack<(int Start, int InnerStart)>();
+        (int Open, int InnerStart, int Close, int End)? block = null;
+        foreach (Match tag in DetailsTag().Matches(text))
         {
-            open = text.IndexOf("<details>", StringComparison.OrdinalIgnoreCase);
+            var line = map.LineOfOffset(tag.Index);
+            if (code[line] || InCodeSpan(map.LineText(line), tag.Index - map.OffsetOfLine(line)))
+            {
+                continue;
+            }
+
+            if (tag.Value[1] != '/')
+            {
+                opened.Push((tag.Index, tag.Index + tag.Length));
+                continue;
+            }
+
+            if (opened.Count == 0)
+            {
+                continue;
+            }
+
+            // Pairs close inner first, so the innermost block around the caret has the latest opening tag.
+            var (open, innerStart) = opened.Pop();
+            var close = tag.Index + tag.Length;
+            if (start >= open && start <= close && (block is null || open > block.Value.Open))
+            {
+                block = (open, innerStart, tag.Index, close);
+            }
         }
 
-        if (open < 0)
+        if (block is not { } found)
         {
             return null;
         }
 
-        var close = text.IndexOf("</details>", open, StringComparison.OrdinalIgnoreCase);
-        if (close < 0)
+        var inner = text[found.InnerStart..found.Close];
+        var content = inner.Length - inner.TrimStart().Length;
+        if (inner.AsSpan(content).StartsWith("<summary", StringComparison.OrdinalIgnoreCase))
         {
-            return null;
-        }
-
-        var innerStart = open + "<details>".Length;
-        var inner = text[innerStart..close];
-        var summaryOpen = inner.IndexOf("<summary>", StringComparison.OrdinalIgnoreCase);
-        var summaryClose = inner.IndexOf("</summary>", StringComparison.OrdinalIgnoreCase);
-        if (summaryOpen >= 0 && summaryClose > summaryOpen)
-        {
-            inner = inner[(summaryClose + "</summary>".Length)..];
+            var summaryClose = inner.IndexOf("</summary>", content, StringComparison.OrdinalIgnoreCase);
+            if (summaryClose >= 0)
+            {
+                inner = inner[(summaryClose + "</summary>".Length)..];
+            }
         }
 
         inner = inner.Trim('\r', '\n');
         if (inner.Length > 0)
         {
-            inner += "\n";
+            inner += PreferredNewline(text);
         }
 
-        var end = close + "</details>".Length;
+        var end = found.End;
         if (end < text.Length && text[end] is '\n' or '\r')
         {
             end += text[end] == '\r' && end + 1 < text.Length && text[end + 1] == '\n' ? 2 : 1;
         }
 
-        return Replace(text, open, end - open, inner, open, inner.Length);
+        return Replace(text, found.Open, end - found.Open, inner, found.Open, inner.Length);
     }
+
+    [GeneratedRegex(@"<details(?=[\s>/])[^>]*>|</details\s*>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DetailsTag();
+
+    /// <summary>A thematic break such as <c>* * *</c>, which is not a list item.</summary>
+    [GeneratedRegex(@"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$", RegexOptions.CultureInvariant)]
+    private static partial Regex ThematicBreak();
+
+    /// <summary>The optional closing run of '#' of an ATX heading, which must follow a space (or be the whole title).</summary>
+    [GeneratedRegex(@"(?:^|\s+)#+\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex AtxClosingSequence();
 
     public static EditResult NormalizeListMarkers(string text)
     {
         text ??= string.Empty;
         var map = new LineMap(text);
-        var fences = FenceFold.Ranges(text);
+        // CodeLines also covers a fence left open, which runs to the end of the note.
+        var code = MarkdownFence.CodeLines(map);
         var rebuilt = new System.Text.StringBuilder(text.Length);
         for (var line = 0; line < map.LineCount; line++)
         {
-            if (line > 0)
-            {
-                rebuilt.Append('\n');
-            }
-
             var raw = map.LineText(line);
-            if (FenceFold.At(fences, line) is { } fence && line > fence.StartLine && line < fence.EndLine)
-            {
-                rebuilt.Append(raw);
-                continue;
-            }
-
-            rebuilt.Append(NormalizeListLine(raw));
+            var span = map.LineSpan(line);
+            rebuilt.Append(code[line] || ThematicBreak().IsMatch(raw) ? raw : NormalizeListLine(raw));
+            rebuilt.Append(text, span.Start + raw.Length, span.Length - raw.Length);
         }
 
         return new EditResult(rebuilt.ToString(), 0, 0);
@@ -256,11 +285,13 @@ public static partial class MarkdownEditing
 
         var map = new LineMap(text);
         var line = map.LineOfOffset(Math.Clamp(start, 0, text.Length));
-        var range = TocExtractor.RangeAt(TocExtractor.Extract(text), line);
-        if (range is not null)
+        // Before the first heading the line can be front matter or code that only looks like a heading.
+        if (TocExtractor.RangeAt(TocExtractor.Extract(text), line) is not { } range)
         {
-            line = range.Value.StartLine;
+            return null;
         }
+
+        line = range.StartLine;
 
         var raw = map.LineText(line);
         var level = HeadingLevel(raw);
@@ -275,7 +306,7 @@ public static partial class MarkdownEditing
             return null;
         }
 
-        var title = StripHeading(raw).Trim();
+        var title = AtxClosingSequence().Replace(StripHeading(raw).Trim(), string.Empty);
         if (title.Length == 0)
         {
             return null;
@@ -285,7 +316,13 @@ public static partial class MarkdownEditing
         var lines = Lines(map);
         lines[line] = title;
         lines.Insert(line + 1, underline);
-        return RebuildLines(lines, text, map.OffsetOfLine(line), title.Length);
+        // A setext heading takes in the paragraph lines right above it.
+        if (line > 0 && !string.IsNullOrWhiteSpace(lines[line - 1]))
+        {
+            lines.Insert(line++, string.Empty);
+        }
+
+        return RebuildLines(lines, text, RebuiltLineStart(lines, line, text), title.Length);
     }
 
     public static EditResult? FromSetextHeading(string text, int start)
@@ -298,11 +335,13 @@ public static partial class MarkdownEditing
 
         var map = new LineMap(text);
         var line = map.LineOfOffset(Math.Clamp(start, 0, text.Length));
-        var range = TocExtractor.RangeAt(TocExtractor.Extract(text), line);
-        if (range is not null)
+        // Before the first heading the line can be front matter or code that only looks like a heading.
+        if (TocExtractor.RangeAt(TocExtractor.Extract(text), line) is not { } range)
         {
-            line = range.Value.StartLine;
+            return null;
         }
+
+        line = range.StartLine;
 
         var raw = map.LineText(line);
         if (HeadingLevel(raw) is >= 1 and <= 6)
@@ -331,8 +370,8 @@ public static partial class MarkdownEditing
         return RebuildLines(lines, text, map.OffsetOfLine(line), atx.Length);
     }
 
-    private static string EnsureTrailingNewline(string block)
-        => block.Length == 0 || block.EndsWith('\n') ? block : block + "\n";
+    private static string EnsureTrailingNewline(string block, string newline)
+        => block.Length == 0 || block.EndsWith('\n') || block.EndsWith('\r') ? block : block + newline;
 
     public static EditResult DuplicateLines(string text, int start, int length)
     {

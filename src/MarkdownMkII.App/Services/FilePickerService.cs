@@ -1,4 +1,5 @@
-﻿using Windows.Storage;
+﻿using MarkdownMkII.Core.Services;
+using Windows.Storage;
 using Windows.Storage.Pickers;
 using WinRT.Interop;
 
@@ -30,14 +31,16 @@ public static class FilePickerService
         return await Paused(picker.PickSingleFileAsync);
     }
 
+    /// <summary>Where to save a copy of a local document; the copy keeps the document's own extension.</summary>
     public static async Task<StorageFile?> SaveMarkdownAsync(string suggestedName)
     {
         var picker = new FileSavePicker();
         Initialize(picker);
-        picker.SuggestedFileName = string.IsNullOrWhiteSpace(suggestedName) ? "documento.md" : suggestedName;
-        picker.FileTypeChoices.Add("Markdown", [".md", ".markdown"]);
-        picker.FileTypeChoices.Add("Testo", [".txt"]);
-        picker.DefaultFileExtension = ".md";
+        var extension = Path.GetExtension(suggestedName);
+        if (!DocumentStore.IsMarkdown(suggestedName)) extension = ".md";
+        picker.SuggestedFileName = ExportPaths.SafeFileName(Path.GetFileName(suggestedName), Localization.Strings.T("Untitled") + extension);
+        picker.FileTypeChoices.Add(Localization.Strings.T("MarkdownFileType"), [extension.ToLowerInvariant()]);
+        picker.DefaultFileExtension = extension.ToLowerInvariant();
         return await Paused(picker.PickSaveFileAsync);
     }
 
@@ -55,7 +58,7 @@ public static class FilePickerService
     {
         var picker = new FileSavePicker();
         Initialize(picker);
-        picker.SuggestedFileName = Path.ChangeExtension(suggestedName, ".html") ?? "export.html";
+        picker.SuggestedFileName = ExportPaths.SafeFileName(Path.ChangeExtension(suggestedName, ".html"), Localization.Strings.T("Untitled") + ".html");
         picker.FileTypeChoices.Add("HTML", [".html"]);
         picker.DefaultFileExtension = ".html";
         return await Paused(picker.PickSaveFileAsync);
@@ -67,18 +70,8 @@ public static class FilePickerService
         Initialize(picker);
         var extension = Path.GetExtension(name);
         if (string.IsNullOrWhiteSpace(extension) || extension.Any(c => !char.IsLetterOrDigit(c) && c != '.')) extension = ".bin";
-        picker.SuggestedFileName = Path.GetFileName(name);
+        picker.SuggestedFileName = ExportPaths.SafeFileName(Path.GetFileName(name), Localization.Strings.T("Untitled") + extension);
         picker.FileTypeChoices.Add(Localization.Strings.T("SecurityAssetFileType"), [extension]);
-        return await Paused(picker.PickSaveFileAsync);
-    }
-
-    public static async Task<StorageFile?> SaveJsonAsync(string suggestedName)
-    {
-        var picker = new FileSavePicker();
-        Initialize(picker);
-        picker.SuggestedFileName = Path.ChangeExtension(suggestedName, ".json") ?? "grafo.json";
-        picker.FileTypeChoices.Add("JSON", [".json"]);
-        picker.DefaultFileExtension = ".json";
         return await Paused(picker.PickSaveFileAsync);
     }
 

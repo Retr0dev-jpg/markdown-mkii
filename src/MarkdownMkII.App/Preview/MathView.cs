@@ -16,7 +16,7 @@ namespace MarkdownMkII.Preview;
 internal static class MathView
 {
     /// <summary>Inline formula; the negative bottom margin puts its baseline on the text baseline.</summary>
-    public static FrameworkElement Inline(string expression, MathLayout layout, double fontSize)
+    public static FrameworkElement Inline(string expression, MathLayout layout, double fontSize, PreviewPalette palette)
     {
         if (layout.Error is { } error)
         {
@@ -25,13 +25,12 @@ internal static class MathView
                 Text = expression,
                 FontFamily = new FontFamily("Cascadia Code"),
                 FontSize = fontSize,
-                Foreground = Brush("SystemFillColorCriticalBrush"),
-                IsTextScaleFactorEnabled = false
+                Foreground = palette.Brush("SystemFillColorCriticalBrush")
             }.WithTip(Describe(error));
         }
 
-        var scale = fontSize / RenderCache.MathFontSize;
-        var canvas = Draw(layout, scale);
+        var scale = fontSize * palette.TextScale / RenderCache.MathFontSize;
+        var canvas = Draw(layout, scale, palette.Brush("TextFillColorPrimaryBrush"));
         canvas.Margin = new Thickness(0, 0, 0, -layout.Depth * scale);
         ToolTipService.SetToolTip(canvas, expression);
         AutomationName(canvas, expression);
@@ -39,26 +38,27 @@ internal static class MathView
     }
 
     /// <summary>Display formula centered in the column, with its \tag at the right margin.</summary>
-    public static FrameworkElement Block(string expression, MathLayout layout, double fontSize)
+    public static FrameworkElement Block(string expression, MathLayout layout, double fontSize, PreviewPalette palette, bool selectable)
     {
         if (layout.Error is { } error)
         {
-            return ErrorBox(Strings.T("MathErrorTitle"), Describe(error), expression);
+            return ErrorBox(Strings.T("MathErrorTitle"), Describe(error), expression, palette, selectable);
         }
 
-        var scale = fontSize / RenderCache.MathFontSize;
+        var scale = fontSize * palette.TextScale / RenderCache.MathFontSize;
         var grid = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var formula = Draw(layout, scale);
+        var foreground = palette.Brush("TextFillColorPrimaryBrush");
+        var formula = Draw(layout, scale, foreground);
         formula.VerticalAlignment = VerticalAlignment.Center;
         AutomationName(formula, expression);
         Grid.SetColumn(formula, 1);
         grid.Children.Add(formula);
         if (layout.Tag is { } tag)
         {
-            var tagView = Draw(tag, scale);
+            var tagView = Draw(tag, scale, foreground);
             tagView.HorizontalAlignment = HorizontalAlignment.Right;
             tagView.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(tagView, 2);
@@ -77,10 +77,11 @@ internal static class MathView
     public static string Describe(MathError error) =>
         Strings.Format(Strings.DefaultMap, "MathErrorAt", Strings.T("MathError_" + error.Code), error.Position + 1);
 
-    public static Border ErrorBox(string title, string detail, string source)
+    /// <param name="selectable">Whether the source can be selected and copied; off for protected notes.</param>
+    public static Border ErrorBox(string title, string detail, string source, PreviewPalette palette, bool selectable)
     {
         var stack = new StackPanel { Spacing = 4 };
-        stack.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, Foreground = Brush("SystemFillColorCriticalBrush") });
+        stack.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, Foreground = palette.Brush("SystemFillColorCriticalBrush") });
         stack.Children.Add(new TextBlock { Text = detail, TextWrapping = TextWrapping.Wrap });
         stack.Children.Add(new TextBlock
         {
@@ -90,12 +91,12 @@ internal static class MathView
             TextWrapping = TextWrapping.Wrap,
             MaxLines = 6,
             TextTrimming = TextTrimming.CharacterEllipsis,
-            IsTextSelectionEnabled = true
+            IsTextSelectionEnabled = selectable
         });
         return new Border
         {
-            Background = Brush("SystemFillColorCriticalBackgroundBrush"),
-            BorderBrush = Brush("SystemFillColorCriticalBrush"),
+            Background = palette.Brush("SystemFillColorCriticalBackgroundBrush"),
+            BorderBrush = palette.Brush("SystemFillColorCriticalBrush"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(12, 8, 12, 8),
@@ -103,7 +104,7 @@ internal static class MathView
         };
     }
 
-    private static Canvas Draw(MathLayout layout, double scale)
+    private static Canvas Draw(MathLayout layout, double scale, Brush foreground)
     {
         var canvas = new Canvas
         {
@@ -111,7 +112,6 @@ internal static class MathView
             Height = Math.Max(1, layout.TotalHeight * scale),
             IsHitTestVisible = true
         };
-        var foreground = Brush("TextFillColorPrimaryBrush");
         var fills = new Dictionary<string, PathGeometry>(StringComparer.Ordinal);
         PathGeometry Fill(string? color)
         {
@@ -235,32 +235,12 @@ internal static class MathView
     internal static Brush Paint(string? color, Brush fallback) =>
         color is not null && TryParse(color, out var parsed) ? new SolidColorBrush(parsed) : fallback;
 
-    /// <summary>#RGB, #RRGGBB or #RRGGBBAA, as written by both libraries.</summary>
     internal static bool TryParse(string text, out Windows.UI.Color color)
     {
-        color = default;
-        var hex = text.AsSpan().TrimStart('#');
-        if (hex.Length == 3)
-        {
-            Span<char> wide = [hex[0], hex[0], hex[1], hex[1], hex[2], hex[2]];
-            return TryParse("#" + new string(wide), out color);
-        }
-
-        if ((hex.Length != 6 && hex.Length != 8) || !uint.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out var value))
-        {
-            return false;
-        }
-
-        if (hex.Length == 6)
-        {
-            value = (value << 8) | 0xFF;
-        }
-
-        color = Windows.UI.Color.FromArgb((byte)value, (byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8));
-        return true;
+        var parsed = SceneColor.TryParse(text, out var argb);
+        color = Windows.UI.Color.FromArgb(argb.A, argb.R, argb.G, argb.B);
+        return parsed;
     }
-
-    internal static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
 
     private static void AutomationName(UIElement element, string name) =>
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(element, name);

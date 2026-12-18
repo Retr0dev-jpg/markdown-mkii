@@ -1,4 +1,5 @@
-﻿using Markdig.Extensions.TaskLists;
+﻿using Markdig.Extensions.Tables;
+using Markdig.Extensions.TaskLists;
 using Markdig.Extensions.Yaml;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
@@ -18,7 +19,6 @@ public enum MarkdownSpanKind
     Quote,
     ListMarker,
     TablePipe,
-    Html,
     FrontMatter,
     Strikethrough,
     TaskMarker,
@@ -32,7 +32,7 @@ public readonly record struct MarkdownSpan(int Start, int Length, MarkdownSpanKi
 public static class MarkdownSpanClassifier
 {
     /// <summary>
-    /// Classifica il testo sorgente. Per file enormi si limitano gli span a heading e fence.
+    /// Classifies source spans; for large files only block-level spans (headings, fences, math, breaks, front matter) are produced.
     /// </summary>
     public static IReadOnlyList<MarkdownSpan> Classify(string markdown, bool largeFile = false)
     {
@@ -58,6 +58,15 @@ public static class MarkdownSpanClassifier
             {
                 case YamlFrontMatterBlock yaml:
                     Add(spans, yaml.Span, MarkdownSpanKind.FrontMatter);
+                    if (!largeFile)
+                    {
+                        // Go to definition follows these links, so they are colored over the front matter.
+                        foreach (var link in WikiLinks.FrontMatterLinks(document))
+                        {
+                            Add(spans, link.Span, LinkKind(markdown, link));
+                        }
+                    }
+
                     break;
                 case HeadingBlock heading:
                     Add(spans, heading.Span, MarkdownSpanKind.Heading);
@@ -65,14 +74,14 @@ public static class MarkdownSpanClassifier
                 case QuoteBlock quote:
                     if (!largeFile)
                     {
-                        Add(spans, quote.Span.Start, 1, MarkdownSpanKind.Quote);
+                        ClassifyQuoteMarkers(quote, markdown, spans);
                     }
 
                     break;
-                case ListBlock:
+                case ListItemBlock item:
                     if (!largeFile)
                     {
-                        Add(spans, block.Span.Start, Math.Min(2, block.Span.Length), MarkdownSpanKind.ListMarker);
+                        ClassifyListMarker(item, markdown, spans);
                     }
 
                     break;
@@ -89,9 +98,6 @@ public static class MarkdownSpanClassifier
                     }
 
                     break;
-                case HtmlBlock:
-                    Add(spans, block.Span, MarkdownSpanKind.Html);
-                    break;
                 case ThematicBreakBlock:
                     Add(spans, block.Span, MarkdownSpanKind.ThematicBreak);
                     break;
@@ -104,7 +110,7 @@ public static class MarkdownSpanClassifier
 
             if (block is LeafBlock { Inline: { } inline })
             {
-                ClassifyInlines(inline, spans);
+                ClassifyInlines(inline, markdown, spans);
             }
         }
 
@@ -115,15 +121,31 @@ public static class MarkdownSpanClassifier
                 Add(spans, task.Span, MarkdownSpanKind.TaskMarker);
             }
 
-            ClassifyTablePipes(markdown, spans);
-            ClassifyWikiLinks(markdown, spans);
+            foreach (var table in document.Descendants<Table>())
+            {
+                ClassifyTablePipes(table, markdown, spans);
+            }
         }
 
-        spans.Sort((a, b) => a.Start.CompareTo(b.Start));
+        spans.Sort(CompareSpans);
         return spans;
     }
 
-    private static void ClassifyInlines(ContainerInline root, List<MarkdownSpan> spans)
+    // The highlighter applies spans in order, the last one winning: outer spans go first, so a nested span sharing their
+    // start (a bold word opening a setext heading) colors over them, the same way on every pass.
+    private static int CompareSpans(MarkdownSpan a, MarkdownSpan b)
+    {
+        var byStart = a.Start.CompareTo(b.Start);
+        if (byStart != 0)
+        {
+            return byStart;
+        }
+
+        var byLength = b.Length.CompareTo(a.Length);
+        return byLength != 0 ? byLength : a.Kind.CompareTo(b.Kind);
+    }
+
+    private static void ClassifyInlines(ContainerInline root, string markdown, List<MarkdownSpan> spans)
     {
         foreach (var inline in root.FindDescendants<Inline>())
         {
@@ -142,17 +164,11 @@ public static class MarkdownSpanClassifier
                 case CodeInline:
                     Add(spans, inline.Span, MarkdownSpanKind.Code);
                     break;
-                case LinkInline { IsImage: true }:
-                    Add(spans, inline.Span, MarkdownSpanKind.Image);
-                    break;
-                case LinkInline:
-                    Add(spans, inline.Span, MarkdownSpanKind.Link);
+                case LinkInline link:
+                    Add(spans, inline.Span, LinkKind(markdown, link));
                     break;
                 case AutolinkInline:
                     Add(spans, inline.Span, MarkdownSpanKind.Link);
-                    break;
-                case HtmlInline:
-                    Add(spans, inline.Span, MarkdownSpanKind.Html);
                     break;
                 case Markdig.Extensions.Mathematics.MathInline:
                     Add(spans, inline.Span, MarkdownSpanKind.Math);
@@ -161,37 +177,94 @@ public static class MarkdownSpanClassifier
         }
     }
 
-    private static void ClassifyWikiLinks(string markdown, List<MarkdownSpan> spans)
+    private static MarkdownSpanKind LinkKind(string markdown, LinkInline link)
+        => IsWikiLink(markdown, link.Span) ? MarkdownSpanKind.WikiLink : link.IsImage ? MarkdownSpanKind.Image : MarkdownSpanKind.Link;
+
+    // The wikilink parser turns [[x]] and ![[x]] into links; code never reaches it.
+    private static bool IsWikiLink(string markdown, Markdig.Syntax.SourceSpan span)
+        => span.Start >= 0 && span.Start < markdown.Length &&
+           (markdown.AsSpan(span.Start).StartsWith("[[", StringComparison.Ordinal) || markdown.AsSpan(span.Start).StartsWith("![[", StringComparison.Ordinal));
+
+    // The bullet, or the number or letter with its delimiter: -, 10., a), iv.
+    private static void ClassifyListMarker(ListItemBlock item, string markdown, List<MarkdownSpan> spans)
     {
-        foreach (var hit in WikiLinks.Find(markdown))
+        var start = item.Span.Start;
+        var end = start;
+        while (end >= 0 && end < markdown.Length && end - start < 12 && !char.IsWhiteSpace(markdown[end]))
         {
-            spans.Add(new MarkdownSpan(hit.Start, hit.Length, MarkdownSpanKind.WikiLink));
+            end++;
+        }
+
+        Add(spans, start, end - start, MarkdownSpanKind.ListMarker);
+    }
+
+    // The '>' opening each line of the quote, at the quote's column after up to three spaces; lazy continuation lines have none.
+    private static void ClassifyQuoteMarkers(QuoteBlock quote, string markdown, List<MarkdownSpan> spans)
+    {
+        var start = quote.Span.Start;
+        if (start < 0 || start >= markdown.Length)
+        {
+            return;
+        }
+
+        var end = Math.Min(quote.Span.End, markdown.Length - 1);
+        var lineStart = markdown.AsSpan(0, start).LastIndexOfAny('\r', '\n') + 1;
+        var column = start - lineStart;
+        while (lineStart <= end)
+        {
+            var lineEnd = markdown.AsSpan(lineStart).IndexOfAny('\r', '\n');
+            lineEnd = lineEnd < 0 ? markdown.Length : lineStart + lineEnd;
+            var marker = lineStart + column;
+            for (var spaces = 0; spaces < 3 && marker < lineEnd && markdown[marker] == ' '; spaces++)
+            {
+                marker++;
+            }
+
+            if (marker < lineEnd && marker <= end && markdown[marker] == '>')
+            {
+                spans.Add(new MarkdownSpan(marker, 1, MarkdownSpanKind.Quote));
+            }
+
+            if (lineEnd >= markdown.Length)
+            {
+                break;
+            }
+
+            lineStart = lineEnd + (markdown[lineEnd] == '\r' && lineEnd + 1 < markdown.Length && markdown[lineEnd + 1] == '\n' ? 2 : 1);
         }
     }
 
-    private static void ClassifyTablePipes(string markdown, List<MarkdownSpan> spans)
+    // Every unescaped pipe of a real table, except those inside a cell's code or math.
+    private static void ClassifyTablePipes(Table table, string markdown, List<MarkdownSpan> spans)
     {
-        for (var i = 0; i < markdown.Length; i++)
+        var start = Math.Max(0, table.Span.Start);
+        var end = Math.Min(markdown.Length - 1, table.Span.End);
+        var skipped = table.Descendants<LeafBlock>()
+            .Where(leaf => leaf.Inline is not null)
+            .SelectMany(leaf => leaf.Inline!.FindDescendants<Inline>())
+            .Where(inline => inline is CodeInline or Markdig.Extensions.Mathematics.MathInline)
+            .Select(inline => inline.Span)
+            .OrderBy(span => span.Start)
+            .ToList();
+        var next = 0;
+        for (var i = start; i <= end; i++)
         {
-            if (markdown[i] == '|' && (i == 0 || markdown[i - 1] == '\n' || markdown[i - 1] == ' '))
+            if (markdown[i] != '|' || (i > 0 && markdown[i - 1] == '\\'))
             {
-                // Heuristic: pipes on lines that look like tables. Cheap and good enough for highlighting.
-                var lineStart = markdown.LastIndexOf('\n', Math.Max(0, i - 1)) + 1;
-                var lineEnd = markdown.IndexOf('\n', i);
-                if (lineEnd < 0)
-                {
-                    lineEnd = markdown.Length;
-                }
-
-                var line = markdown[lineStart..lineEnd];
-                if (line.Contains('|', StringComparison.Ordinal) && line.Count(ch => ch == '|') >= 2)
-                {
-                    if (markdown[i] == '|')
-                    {
-                        spans.Add(new MarkdownSpan(i, 1, MarkdownSpanKind.TablePipe));
-                    }
-                }
+                continue;
             }
+
+            while (next < skipped.Count && skipped[next].End < i)
+            {
+                next++;
+            }
+
+            if (next < skipped.Count && skipped[next].Start <= i)
+            {
+                continue;
+            }
+
+            spans.Add(new MarkdownSpan(i, 1, MarkdownSpanKind.TablePipe));
         }
     }
 
