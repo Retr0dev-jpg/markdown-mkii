@@ -2,6 +2,11 @@
 
 # Markdown MkII
 
+> [!IMPORTANT]
+> **This project is archived.** Markdown MkII has been rebuilt from scratch on a new codebase: **[markdown-mkii-rust](https://github.com/Retr0dev-jpg/markdown-mkii-rust)**, a completely redesigned version written in Rust. This repository is no longer maintained.
+>
+> Thank you to everyone who used the app, tested it and reported issues over time. Your support helped build the new version.
+
 A fast, local Markdown note manager for Windows. Written in C# with WinUI 3.
 
 Notes live in a single archive on your PC: no cloud, no account. You can protect the most private notes with a password.
